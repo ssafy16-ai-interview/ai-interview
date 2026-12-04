@@ -7,7 +7,11 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.context.SpringBootTest;
 
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.List;
+
+import org.springframework.core.io.ClassPathResource;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -45,6 +49,29 @@ class LanguageFeedbackSmokeTest {
         f.rubric().forEach(r -> System.out.println("FEEDBACK_SMOKE rubric " + r.key() + " " + r.verdict() + " " + r.evidenceSpanIds()));
         f.cards().forEach(c -> System.out.println("FEEDBACK_SMOKE card " + c.priority() + " " + c.observation() + " / " + c.suggestion()));
         System.out.println("FEEDBACK_SMOKE followup " + f.followup());
+        assertThat(f.rubric()).hasSize(RubricKey.values().length);
+    }
+
+    /** 약 4분 20초짜리 합성 답변으로 긴 답변의 시간과 판정을 본다. */
+    @Test
+    void longAnswerTiming() throws Exception {
+        List<TranscriptSpan> spans = new ArrayList<>();
+        String text = new ClassPathResource("feedback/long-answer-synthetic.txt").getContentAsString(StandardCharsets.UTF_8);
+        int n = 0;
+        for (String line : text.split("\\R")) {
+            if (line.isBlank() || line.startsWith("#")) {
+                continue;
+            }
+            String[] c = line.split("\\|", 3);
+            spans.add(new TranscriptSpan("s" + (++n), Integer.parseInt(c[0]), Integer.parseInt(c[1]), c[2]));
+        }
+        long t0 = System.nanoTime();
+        LanguageFeedback f = new LanguageFeedbackService(model, modelName).evaluate("어려운 문제를 해결한 경험을 말해 주세요.", spans);
+        long ms = (System.nanoTime() - t0) / 1_000_000;
+        System.out.println("FEEDBACK_LONG elapsed_ms=" + ms + " spans=" + spans.size() + " syllables_per_min=" + f.metrics().syllablesPerMin());
+        f.rubric().forEach(r -> System.out.println("FEEDBACK_LONG rubric " + r.key() + " " + r.verdict() + " " + r.evidenceSpanIds()));
+        f.cards().forEach(c -> System.out.println("FEEDBACK_LONG card " + c.priority() + " " + c.observation()));
+        System.out.println("FEEDBACK_LONG followup " + f.followup());
         assertThat(f.rubric()).hasSize(RubricKey.values().length);
     }
 }

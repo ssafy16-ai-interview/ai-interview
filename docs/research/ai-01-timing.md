@@ -196,7 +196,8 @@ AI-02 C-3(고개 각도, 표정)에는 Face Landmarker의 `output_face_blendshap
 
 - 경로: ai-worker `LanguageFeedbackService`(Spring AI 2.0.2) → GMS → `gpt-4.1-mini`, 1회 호출. 입력은 합성 답변 4문장(70초 분량)이다.
 - 결과: **17.4초**. 예산 "Spring AI 평가 40초" 안이다. 판정 6개, 카드 5개, 꼬리질문 1개를 받았고 근거 ID 검증까지 마쳤다.
-- 5분 답변은 전사가 약 4~5배 길다. 입력 토큰보다 출력 길이가 시간을 더 좌우하므로, 실제 5분 답변으로 다시 재야 한다.
+- 긴 답변: 합성 STAR 답변 19문장(약 4분 20초, `src/test/resources/feedback/long-answer-synthetic.txt`)으로 다시 쟀다. **12.6초**로 짧은 답변(17.4초)과 같은 범위다. 입력 길이보다 출력 길이와 GMS 응답 상태가 시간을 정한다. 호출 1번 값이라 흔들림은 아직 모른다.
+- 긴 답변에서는 6개 항목이 모두 MET 라 꼬리질문이 없었다(`pickFollowup` 이 미충족·부분 항목만 고른다). 모든 항목을 충족한 답변의 꼬리질문 정책은 팀이 정해야 한다.
 
 ### 재현
 
