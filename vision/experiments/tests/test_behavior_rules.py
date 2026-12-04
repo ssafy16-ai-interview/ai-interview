@@ -129,6 +129,15 @@ class C3RulesTest(unittest.TestCase):
         s = br.blend_scores({"mouthSmileLeft": 0.6, "mouthSmileRight": 0.4})
         self.assertAlmostEqual(s["smile"], 0.5)
         self.assertEqual(s["brow_down"], 0.0)
+        s = br.blend_scores({"eyeLookDownLeft": 0.5, "eyeLookDownRight": 0.3, "eyeLookUpLeft": 0.1})
+        self.assertAlmostEqual(s["look_down"], 0.4)
+        self.assertAlmostEqual(s["look_up"], 0.05)
+
+    def test_drop_near_occlusion(self):
+        segs = [br.Segment(1.0, 1.4), br.Segment(5.0, 5.3)]
+        times = [i / 10 for i in range(80)]
+        occl = [6.0 <= t < 7.0 for t in times]  # 5.3초 동작 0.7초 뒤 가림 → 버림
+        self.assertEqual(br.drop_near(segs, times, occl, within_s=1.0), [segs[0]])
 
     def test_hair_touch_above_face(self):
         hand = make_hand({4: (0.45, 0.33), 8: (0.48, 0.34), 12: (0.5, 0.35)})

@@ -34,7 +34,17 @@ bash scripts/check.sh
 2. 승규: `docs/STRUCTURE.md`에 파일 구조 작성. 진영: S3 버킷, 승규 형 Organization 초대
 3. 승규: AUTH-01의 실제 이메일 인증을 연결하고 FE-01의 나머지 화면을 구현한다. ENV-01 실제 모델 호출은 별도 확인한다.
 4. AI-01: 측정 기록은 `docs/research/ai-01-timing.md`(1차 노션 test, 2차 VCD 공개 영상 5분, 3차 손 추론 5fps 제안). 남은 것: 640px JPEG 실시간 수신 경로 측정, AI-02 행동 단위 재현율, STT·LLM 단계 시간
+5. AI-02: 기록은 `docs/research/ai-02-behavior.md`에 있다.
+   - 1차: `hand_near_face` 교차 검수
+   - 2차: 규칙 v1
+   - 3차: C-3 행동 첫 적용
+   - 남은 것:
+     - 대본 촬영 3종(시선·고개, 미소, 머리·안경)
+     - `review.csv` 사람 검수
+     - 시선 정책 결정
 
 ## 물어볼 것
 
-- (없음)
+- 승규: ObservationBatch 계약 초안 PR #4(`contracts/openapi/internal.yaml`) 확인. 노션 원문에 없는 제안 5개(stream_id 등)가 있다.
+- 승규: C-04 표정·인상 피드백이 POL-22(감정 라벨 금지)와 충돌하는지
+- 팀: 모니터를 보느라 시선이 살짝 아래로 가는 것을 "카메라를 보지 않음"으로 칠지 (ai-02-behavior.md 3차)

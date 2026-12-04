@@ -85,17 +85,19 @@ def dist(values) -> dict | None:
 def behaviors(rows: list[dict], baseline_s: float, frame_s: float) -> tuple[dict, dict, dict]:
     t = [r["t"] for r in rows]
     get = lambda k: [r.get(k) for r in rows]  # noqa: E731
-    base = {k: br.baseline(get(k), t, baseline_s) for k in ("yaw", "pitch", "gaze")}
+    base = {k: br.baseline(get(k), t, baseline_s) for k in ("yaw", "pitch", "gaze", "look_down")}
 
     def delta(k):
         b = base[k]
         return [None if (v is None or b is None) else v - b for v in get(k)]
 
-    d_yaw, d_pitch, d_gaze = delta("yaw"), delta("pitch"), delta("gaze")
+    d_yaw, d_pitch, d_gaze, d_down = delta("yaw"), delta("pitch"), delta("gaze"), delta("look_down")
     turn = [d is not None and abs(d) >= br.HEAD_TURN_DEG for d in d_yaw]
     # pitch 는 고개를 숙이면 + (p02 실측: +13° 숙여 턱 괴기, −11° 정면보다 듦)
     down = [d is not None and d >= br.HEAD_DOWN_DEG for d in d_pitch]
-    gaze_off = [d is not None and abs(d) >= br.GAZE_OFF_RATIO and not tu for d, tu in zip(d_gaze, turn)]
+    # 가로(홍채 위치) 또는 세로(eyeLookDown) 시선이 기준에서 벗어남. 고개를 돌리거나 숙인 프레임은 그 행동 쪽이다
+    gaze_off = [((g is not None and abs(g) >= br.GAZE_OFF_RATIO) or (v is not None and v >= br.GAZE_DOWN_DELTA))
+                and not tu and not dn for g, v, tu, dn in zip(d_gaze, d_down, turn, down)]
     hair = [bool(r.get("hair")) for r in rows]
     # 안경을 만지는 손가락도 얼굴 상자 안이라 프레임 단위 near 는 함께 켜진다.
     # 1초 이상 이어진 hand_near_face 구간 안의 프레임만 그쪽 행동으로 보고 뺀다.
@@ -109,7 +111,8 @@ def behaviors(rows: list[dict], baseline_s: float, frame_s: float) -> tuple[dict
         "head_down": br.to_segments(t, down, frame_s, min_s=br.HEAD_DOWN_MIN_S),
         "gaze_away": br.to_segments(t, gaze_off, frame_s, min_s=br.GAZE_OFF_MIN_S),
         "hair_touch": br.to_segments(t, hair, frame_s, min_s=0.5),
-        "glasses_touch": br.short_events(t, glasses, frame_s),
+        "glasses_touch": br.drop_near(br.short_events(t, glasses, frame_s), t,
+                                      [bool(r.get("occlusion")) for r in rows], br.OCCLUSION_GUARD_S),
         "smile": br.to_segments(t, smile, frame_s, min_s=0.5),
     }
     face_frames = sum(r["face"] for r in rows) or 1
@@ -122,6 +125,7 @@ def behaviors(rows: list[dict], baseline_s: float, frame_s: float) -> tuple[dict
         "gaze_shift_per_min": round(br.count_transitions(gaze_off) / minutes, 2),  # 짧은 이동 포함(참고값)
         "glasses_per_5min": round(len(segs["glasses_touch"]) / minutes * 5, 2),
         "distributions": {"d_yaw": dist(d_yaw), "d_pitch": dist(d_pitch), "d_gaze": dist(d_gaze),
+                          "d_look_down": dist(d_down), "look_down": dist(get("look_down")),
                           "smile": dist(get("smile")), "brow_down": dist(get("brow_down"))},
     }
     flags = {"head_turn": turn, "head_down": down, "gaze_away": gaze_off, "hair_touch": hair,

@@ -143,6 +143,8 @@ HAIR_HEIGHT = 0.60          # 머리 영역: 얼굴 위쪽 끝에서 얼굴 높�
 GLASSES_RADIUS = 0.15       # 콧등·눈꼬리에서 얼굴 폭의 15% 안
 GLASSES_MAX_S = 2.0         # 안경 고쳐 쓰기는 짧은 동작
 GLASSES_MIN_S = 0.2
+GAZE_DOWN_DELTA = 0.20       # eyeLookDown − 기준 ≥ 0.20 [임시] (세로 시선, 3차에서 분포 보고 조정)
+OCCLUSION_GUARD_S = 1.0      # 카메라 가림 전후 1초 [임시] 안의 짧은 손 동작은 버린다
 
 # Face Mesh: 눈꼬리(바깥·안쪽)와 눈동자 중심 (사람 기준 오른쪽 눈 = 화면 왼쪽)
 R_EYE_OUT, R_EYE_IN, R_IRIS = 33, 133, 468
@@ -189,6 +191,9 @@ def blend_scores(blendshapes: dict[str, float]) -> dict[str, float]:
         "smile": avg("mouthSmileLeft", "mouthSmileRight"),
         "brow_down": avg("browDownLeft", "browDownRight"),
         "frown": avg("mouthFrownLeft", "mouthFrownRight"),
+        # 홍채 가로 비율(gaze_ratio)은 위아래 시선을 못 본다. 세로는 표정 수치로 본다(ai-02-behavior.md 3차)
+        "look_down": avg("eyeLookDownLeft", "eyeLookDownRight"),
+        "look_up": avg("eyeLookUpLeft", "eyeLookUpRight"),
     }
 
 
@@ -231,6 +236,15 @@ def short_events(times_s: list[float], flags: list[bool], frame_s: float,
     """min_s 이상 max_s 이하로 짧게 나타난 구간만 (안경 고쳐 쓰기처럼 '횟수'로 세는 동작)."""
     segs = to_segments(times_s, flags, frame_s, gap_s=0.2, min_s=min_s)
     return [s for s in segs if s.duration_s <= max_s + 1e-9]
+
+
+def drop_near(segs: list[Segment], times_s: list[float], flags: list[bool], within_s: float) -> list[Segment]:
+    """flags 가 참인 프레임이 구간 앞뒤 within_s 초 안에 있으면 그 구간을 뺀다.
+
+    예: 카메라를 가리기 직전·직후의 손은 아직 작게 잡혀 안경 만지기처럼 보인다(p02 52.4초).
+    """
+    hits = [t for t, f in zip(times_s, flags) if f]
+    return [s for s in segs if not any(s.start_s - within_s <= t <= s.end_s + within_s for t in hits)]
 
 
 def baseline(values: list[float | None], times_s: list[float], until_s: float) -> float | None:
