@@ -14,7 +14,7 @@
 | --- | --- | --- | --- | --- | --- | --- |
 | ENV-01 | 공통 | 개발 환경·버전·CI | 없음 | 둘 다 | 진행 중 | `ApiApplicationTest`, `AiWorkerApplicationTest`, `router.test.mjs`, `docs/research/env-01-versions.md` |
 | AUTH-01 | BE | JWT 인증 및 V5 마이그레이션 + 이메일 가입·Google·네이버·카카오 로그인(C-03) | ENV-01 | 승규 | 진행 중 (V1~V5 SQL·ERD·MySQL 검증 완료, 인증 확장 마이그레이션·Spring 구현 미착수) | 노션 09-1 검증 로그 |
-| FE-01 | FE | Vue 공통 골격·14개 화면 | ENV-01 | 승규 | 미착수 | |
+| FE-01 | FE | Vue 공통 골격·10개 주요 화면(C-02) | ENV-01 | 승규 | 진행 중 | S01·S02·S03·S08 미리보기, `frontend/test/router.test.mjs`, `docs/HANDOFF.md` |
 | FE-04 | FE/BE | 처리 동의·계정·개인정보 화면 | AUTH-01, FE-01 | 승규 | 미착수 | |
 | CORE-01 | BE | 질문·세션·ROOT 라운드 | AUTH-01 | 승규 | 미착수 | |
 | AI-01 | AI | 5분 실영상 PoC·시간 예산 | ENV-01 | 진영 | 진행 중 (5분 공개 영상 측정 완료: 실시간 대비 0.51~0.53배. 서비스 경로 측정·STT·LLM 남음) | `vision/experiments/scripts/ai01_timing.py`, 단위 테스트 7개, `docs/research/ai-01-timing.md` 2차 측정 |

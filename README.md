@@ -65,6 +65,8 @@ npm run build
 npm run dev
 ```
 
+브라우저에서 `http://localhost:5173/`을 열면 로그인·회원가입·홈·마이페이지를 미리 볼 수 있다. 회원가입에서 `preview@example.com`처럼 테스트용 이메일과 영문·숫자가 포함된 테스트 비밀번호를 사용한다. 미리보기 인증은 Vite 개발 모드에서 동작하고 새로고침 시 지워진다.
+
 데이터 서비스 종료는 저장소 루트에서 `docker compose --env-file .env -f infra/compose/compose.local.yml down`을 실행한다. 볼륨에는 개발 데이터가 유지된다.
 
 ### 버전과 모델 확인

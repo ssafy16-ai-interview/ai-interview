@@ -3,7 +3,18 @@ import test from 'node:test'
 import { createMemoryHistory } from 'vue-router'
 import { createAppRouter } from '../src/router.ts'
 
-test('the home URL resolves to the application entry view', () => {
+test('the four account screens resolve to their designated URLs', () => {
   const router = createAppRouter(createMemoryHistory())
-  assert.equal(router.resolve('/').name, 'home')
+  assert.equal(router.resolve('/').name, 'login')
+  assert.equal(router.resolve('/signup').name, 'signup')
+  assert.equal(router.resolve('/home').name, 'home')
+  assert.equal(router.resolve('/account').name, 'account')
+})
+
+test('only login and registration are guest routes', () => {
+  const router = createAppRouter(createMemoryHistory())
+  assert.equal(router.resolve('/').meta.guest, true)
+  assert.equal(router.resolve('/signup').meta.guest, true)
+  assert.equal(router.resolve('/home').meta.account, true)
+  assert.equal(router.resolve('/account').meta.account, true)
 })
