@@ -1,0 +1,37 @@
+# 비밀 값
+.env
+.env.*
+!.env.example
+
+# Java / Gradle
+.gradle/
+build/
+out/
+*.class
+
+# Node / Vue
+node_modules/
+dist/
+*.log
+
+# Python (vision)
+.venv/
+__pycache__/
+
+# IDE·OS
+.idea/
+.vscode/
+*.iml
+.DS_Store
+Thumbs.db
+
+# 테스트 영상·음성은 저장소에 넣지 않는다 (AGENTS.md 2절)
+*.mp4
+*.webm
+*.mov
+*.mkv
+*.wav
+*.m4a
+
+# Claude Code 개인 설정
+.claude/settings.local.json
