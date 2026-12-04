@@ -133,6 +133,8 @@ components:
         metric_definitions.metric_key (V1 E1). 방향(direction)은 C-3 을 따른다.
         HAND_NEAR_FACE·HEAD_TURN·HEAD_DOWN·GAZE_AWAY·HAIR_TOUCH·HEAD_DIRECTION_CHANGE·BODY_SWAY = LOWER_BETTER,
         GLASSES_TOUCH = LOWER_BETTER(빈도로 판정), SMILE = HIGHER_BETTER, BROW_DOWN = LOWER_BETTER.
+        vision 코드(behavior_rules.py·ai02_features.py)의 행동 이름은 소문자로 같고, 예외는
+        head_shake → HEAD_DIRECTION_CHANGE 하나다(metric_definitions 예시 이름을 따랐다).
       enum: [HAND_NEAR_FACE, HEAD_TURN, HEAD_DOWN, GAZE_AWAY, HAIR_TOUCH, GLASSES_TOUCH,
              HEAD_DIRECTION_CHANGE, BODY_SWAY, SMILE, BROW_DOWN]
     Error:
