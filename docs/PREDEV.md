@@ -27,7 +27,7 @@
 
 | 항목 | 상태 | 지금 안 | 근거·위치 |
 | --- | --- | --- | --- |
-| 역할 분담 | 합의 필요 (잠정) | 진영: AI + 서버 2개(영상 분석 `vision/`, LLM 호출 `backend/ai-worker/`). 승규: 프론트, API 서버, DB | 노션 feature & Workflow 메모, `TEAM.md` 「맡은 일」 |
+| 역할 분담 | 완료 (12-04) | 진영: AI + 서버 2개(영상 분석 `vision/`, LLM 호출 `backend/ai-worker/`). 승규: 프론트, API 서버, DB | 노션 feature & Workflow 메모, `TEAM.md` 「맡은 일」 |
 | AI가 무엇을 검출할지 (평가 기준) | 합의 필요 | 초안: `docs/spec/evaluation-criteria.md` | 노션 feature & Workflow TODO "확정" |
 | 비언어 기준 근거 (취업 프로 검토 여부) | 합의 필요 | 관찰 목록과 영상 몇 개로 취업 프로님께 검토 요청(MM) | 같은 TODO |
 | 브랜치·PR·폴더 담당 규칙 | 진행 중 | `AGENTS.md` 3절. 이 PR에서 합의 | |

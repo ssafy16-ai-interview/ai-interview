@@ -25,7 +25,7 @@ bash scripts/check.sh
 
 ## 다음 할 일
 
-1. `docs/PREDEV.md`의 「합의 필요」 항목을 화·목 회의에서 정한다: 역할(잠정), 평가 기준 초안, 공개 여부, 첫 데모 범위
+1. `docs/PREDEV.md`의 「합의 필요」 항목을 화·목 회의에서 정한다: 평가 기준 초안, 공개 여부, 첫 데모 범위
 2. 승규: `docs/STRUCTURE.md`에 파일 구조 작성. 진영: S3 버킷, 승규 형 Organization 초대
 3. ENV-01: Gradle 멀티모듈(api, ai-worker) + Vue 프로젝트 생성, 버전 고정, Docker Compose로 MySQL·RabbitMQ·Qdrant 로컬 기동, 노션 09-1의 V1~V5 SQL을 Flyway 경로로 옮기기
 4. AI-01: 1차 측정(노션 test)은 `docs/research/ai-01-timing.md`. 5분 실영상으로 STT·비전·LLM 단계별 시간 측정

@@ -29,7 +29,7 @@
 
 ## 맡은 일
 
-**잠정 (12-04 대화 기준, 확정 전).** 노션 feature & Workflow 메모의 "AI랑 서버 2개"를 설계 v2.0의 실행 단위에 맞춘 것이다. 작업별 담당은 `docs/REQUIREMENTS.md`.
+**확정 (2026-12-04).** 각자 아래 영역을 맡아 개발을 진행한다. 노션 feature & Workflow 메모의 "AI랑 서버 2개"를 설계 v2.0의 실행 단위에 맞춘 것이다. 작업별 담당은 `docs/REQUIREMENTS.md`.
 
 | 사람 | 맡는 것 | 폴더 |
 | --- | --- | --- |
@@ -37,7 +37,7 @@
 | 승규 | 프론트(Vue 화면 14개, 촬영·업로드, 보고서·근거 재생 UI), API 서버(인증·세션·업로드·보고서 게시·SSE), DB | `frontend/`, `backend/api/` |
 | 같이 | 서버 내부 계약(노션 10), DB 마이그레이션, `backend/common/`, `infra/` | |
 
-- 이대로면 작업 수가 승규 쪽에 몰린다(약 12 : 7). MEDIA-01(S3 원본 저장), REPORT-01(보고서 조립), DATA-01(보관 만료)을 진영 쪽으로 옮길지 정한다.
+- 작업 수가 승규 쪽에 많다(약 12 : 7). 일정이 밀리면 MEDIA-01(S3 원본 저장), REPORT-01(보고서 조립), DATA-01(보관 만료)부터 진영 쪽으로 옮긴다.
 
 ## 일하는 방식
 
@@ -104,6 +104,6 @@ bash scripts/check.sh
 
 - [ ] **이 작업 규칙(`AGENTS.md`)에 동의하는가.** 특히 0절 "시작 전에 최신과 문서 파악, 끝나면 문서 갱신"
 - [x] **브랜치 규칙:** 작업별 브랜치 + PR, Squash and merge. 본인이 합쳐도 되지만 「같이 쓰는 곳」(infra, DB 마이그레이션, API 모양, 규칙·스크립트)을 바꾼 PR은 상대 확인 후 합친다 (`AGENTS.md` 3절)
-- [ ] **역할 분담** (위 표). 폴더 담당이 이 표를 따르므로 브랜치 규칙이 제대로 돌려면 먼저 정해야 한다
+- [x] **역할 분담:** 진영 AI(vision·ai-worker), 승규 프론트·API·DB (위 표, 12-04 확정)
 - [x] **팀 GitHub 저장소:** `github.com/ssafy16-ai-interview/ai-interview` (Organization, 공개 예정). 커밋 이메일은 각자 GitHub noreply 주소로 설정한다: `git config user.email "<숫자>+<아이디>@users.noreply.github.com"` (GitHub Settings → Emails에서 확인). 저장소에 실명이 들어가는 것에 동의하는지도 확인해 주세요
 - [ ] **범위 조정 여부.** 비전 처리를 Python 서버 대신 브라우저 MediaPipe로 옮기면 VISION EC2·프레임 WSS가 빠진다 (논의 후 `docs/spec/CHANGES.md`에 기록)
