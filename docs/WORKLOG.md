@@ -33,3 +33,4 @@
 | 12-04 22:45 | 진영 | COMPARE-01 첫 구현: feedback_comparisons 결과값·제약에 맞춘 비교 규칙(FeedbackComparator)과 테스트 8개 | 이 커밋 |
 | 12-04 22:55 | 진영 | AI-01 7차: 실시간 JPEG 경로 녹화 후 잔여 0.012초(서버 0.24배). AI-02 5차: 머리 만지기 공개 데이터 조사(Charades 얼굴 검출률 중앙값 0%로 사용 불가) | 이 커밋 |
 | 12-05 07:40 | 진영 | AI-03 긴 답변 LLM 시간(12.6초), RAG-01 Qdrant 스모크 테스트(Docker 미기동으로 미실행), COMPARE-01 말하기 지표 → report_metrics 줄 → 비교기 연결과 테스트 4개 | 이 커밋들 |
+| 12-05 07:45 | 진영 | 1시간 점검(vision 55개·ai-worker 36개 통과, Docker 엔진 여전히 500). COMPARE-01 비언어 ObservationBatch → report_metrics 줄 변환과 테스트 3개. GMS 누적: 이번 점검 0회 | 이 커밋 |
