@@ -1,0 +1,67 @@
+name: Local stack checks
+
+on:
+  pull_request:
+    paths:
+      - 'frontend/**'
+      - 'backend/**'
+      - 'infra/compose/**'
+      - '.github/workflows/env01.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'frontend/**'
+      - 'backend/**'
+      - 'infra/compose/**'
+      - '.github/workflows/env01.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.19.0'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+
+  backend:
+    runs-on: ubuntu-latest
+    env:
+      MYSQL_URL: 'jdbc:mysql://127.0.0.1:13306/interview?connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true'
+      MYSQL_USER: interview
+      RABBITMQ_HOST: 127.0.0.1
+      RABBITMQ_USER: interview
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+      - name: Generate isolated service passwords
+        run: |
+          mysql_pwd="$(openssl rand -hex 24)"
+          rabbit_pwd="$(openssl rand -hex 24)"
+          echo "::add-mask::$mysql_pwd"
+          echo "::add-mask::$rabbit_pwd"
+          {
+            echo "MYSQL_PASSWORD=$mysql_pwd"
+            echo "RABBITMQ_PASSWORD=$rabbit_pwd"
+          } >> "$GITHUB_ENV"
+      - run: docker compose -f infra/compose/compose.local.yml up -d --wait --wait-timeout 180
+      - run: curl --fail --retry 12 --retry-connrefused --retry-delay 2 http://127.0.0.1:6333/readyz
+      - run: bash backend/gradlew -p backend build
+      - if: always()
+        run: docker compose -f infra/compose/compose.local.yml down
