@@ -5,7 +5,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 
-from timing_stats import StageTimes, percentile, project_seconds  # noqa: E402
+from timing_stats import StageTimes, compare_presence, hold_last, percentile, project_seconds  # noqa: E402
 
 
 class PercentileTest(unittest.TestCase):
@@ -47,6 +47,26 @@ class ProjectTest(unittest.TestCase):
 
     def test_zero_duration(self):
         self.assertIsNone(project_seconds(10.0, 0))
+
+
+class PresenceTest(unittest.TestCase):
+    def test_hold_last_fills_skipped(self):
+        self.assertEqual(hold_last([None, True, None, False, None]), [False, True, True, False, False])
+
+    def test_every_other_frame_vs_base(self):
+        base = [False, True, True, True, False, False]
+        half = [False, None, True, None, False, None]  # 1프레임 늦게 잡고 1프레임 늦게 놓친다
+        r = compare_presence(base, half)
+        self.assertEqual(r["base_positive"], 3)
+        self.assertEqual(r["recall"], round(2 / 3, 4))
+        self.assertEqual(r["agreement"], round(5 / 6, 4))
+
+    def test_no_positive_has_no_recall(self):
+        self.assertIsNone(compare_presence([False, False], [False, None])["recall"])
+
+    def test_length_mismatch(self):
+        with self.assertRaises(ValueError):
+            compare_presence([True], [True, False])
 
 
 if __name__ == "__main__":
