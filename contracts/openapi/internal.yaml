@@ -1,0 +1,143 @@
+openapi: 3.1.0
+info:
+  title: AI 면접 도우미 내부 API (vision → api)
+  version: 0.1.0-draft
+  description: |
+    초안. 원본은 노션 10 「관찰·피드백·비교 API」의 ObservationBatch 와
+    `POST /internal/v1/rounds/{round_id}/observations` 이다.
+    - 외부 gateway 는 `/internal/**` 를 차단한다. 서비스 인증만 받는다.
+    - 이 API 는 "후보 관측"만 받는다. 검증 완료(verification)는 받지 않는다(VISION_VERIFY 결과를 Java 가 커밋).
+    - 영상 바이너리·랜드마크 원본 좌표는 보내지 않는다. 원시 특징은 vision 이 S3 에 쓰고
+      observation_batches.object_key 로 참조한다(V1 C5).
+    - 노션 원문에 없는 것은 description 에 "제안" 으로 표시했다. 승규 확인 후 확정한다.
+servers:
+  - url: http://api:8080
+paths:
+  /internal/v1/rounds/{round_id}/observations:
+    post:
+      operationId: postObservationBatch
+      summary: 관찰 배치 하나를 받는다 (배치 상한 이벤트 100개·시간 범위 10초)
+      parameters:
+        - name: round_id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ObservationBatchRequest' }
+      responses:
+        '202':
+          description: 받음. 같은 (round_id, stream_id, batch_sequence) 를 다시 보내면 duplicate=true.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [accepted_sequence, duplicate]
+                properties:
+                  accepted_sequence: { type: integer, minimum: 0 }
+                  duplicate: { type: boolean }
+        '409':
+          description: BATCH_CONFLICT (같은 순번에 다른 내용) / REVISION_CONFLICT (input_revision 이 최신이 아님)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '422':
+          description: INVALID_TIME_RANGE (start_ms > end_ms, 배치 시간 범위 10초 초과 등)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+components:
+  schemas:
+    ObservationBatchRequest:
+      type: object
+      additionalProperties: false
+      required: [schema_version, input_revision, stream_id, batch_sequence, events, quality]
+      properties:
+        schema_version: { type: string, const: '1' }
+        input_revision:
+          type: integer
+          minimum: 1
+          description: 노션 10 "ObservationBatch + input_revision".
+        stream_id:
+          type: string
+          format: uuid
+          description: 제안. 노션 원문 ObservationBatch 에는 없지만 V1 C5 의 UNIQUE(round_id, stream_id, batch_sequence) 때문에 필요하다.
+        batch_sequence: { type: integer, minimum: 0 }
+        object_key:
+          type: string
+          maxLength: 1024
+          description: 제안. vision 이 S3 에 쓴 원시 특징(압축) 위치. observation_batches.object_key.
+        payload_hash:
+          type: string
+          pattern: '^[0-9a-f]{64}$'
+          description: 제안. object_key 내용의 sha256. observation_batches.payload_hash.
+        events:
+          type: array
+          maxItems: 100
+          items: { $ref: '#/components/schemas/ObservationEvent' }
+        quality:
+          type: array
+          description: 지표별 관측 품질. 노션 원문은 객체 하나지만 지표마다 유효 구간이 달라 배열을 제안한다.
+          items: { $ref: '#/components/schemas/ObservationQuality' }
+    ObservationEvent:
+      type: object
+      additionalProperties: false
+      required: [type, start_ms, end_ms, measurements]
+      properties:
+        type: { $ref: '#/components/schemas/MetricKey' }
+        start_ms:
+          type: integer
+          minimum: 0
+          description: 라운드 녹화 시작 기준 밀리초 (video WS header 의 capture_ms 와 같은 기준).
+        end_ms: { type: integer, minimum: 0 }
+        measurements:
+          type: object
+          description: |
+            판정 근거 값. 보고서 근거로 쓴다. 타입별 키 (docs/spec/evaluation-criteria.md C-1·C-3):
+            - HAND_NEAR_FACE: region(chin_cheek|mouth|eyes_forehead), max_points(int)
+            - HEAD_TURN: max_abs_yaw_delta_deg, baseline_yaw_deg
+            - HEAD_DOWN: max_pitch_delta_deg, baseline_pitch_deg
+            - GAZE_AWAY: max_abs_gaze_delta, baseline_gaze
+            - HAIR_TOUCH, GLASSES_TOUCH: (없음)
+            - SMILE: mean_smile_score
+            - HEAD_DIRECTION_CHANGE: direction_changes, amplitude_deg
+          additionalProperties: { type: [number, string, integer, boolean] }
+        rubric_version:
+          type: string
+          description: 제안. 판정 규칙 버전 (예 nonverbal-v1). metric_definitions.definition_version 과 맞춘다.
+    ObservationQuality:
+      type: object
+      additionalProperties: false
+      required: [metric_key, valid_intervals, effective_fps, quality_flags]
+      properties:
+        metric_key: { $ref: '#/components/schemas/MetricKey' }
+        valid_intervals:
+          type: array
+          description: 이 지표를 관측할 수 있었던 구간 [start_ms, end_ms]. 얼굴 미검출·가림 구간은 빠진다(POL-20).
+          items:
+            type: array
+            minItems: 2
+            maxItems: 2
+            items: { type: integer, minimum: 0 }
+        effective_fps: { type: number, minimum: 0 }
+        quality_flags:
+          type: array
+          items:
+            type: string
+            enum: [FACE_NOT_DETECTED, HAND_OCCLUSION, LOW_FPS, LOW_LIGHT, NO_BASELINE, FRAME_DROPPED]
+    MetricKey:
+      type: string
+      description: |
+        metric_definitions.metric_key (V1 E1). 방향(direction)은 C-3 을 따른다.
+        HAND_NEAR_FACE·HEAD_TURN·HEAD_DOWN·GAZE_AWAY·HAIR_TOUCH·HEAD_DIRECTION_CHANGE·BODY_SWAY = LOWER_BETTER,
+        GLASSES_TOUCH = LOWER_BETTER(빈도로 판정), SMILE = HIGHER_BETTER, BROW_DOWN = LOWER_BETTER.
+      enum: [HAND_NEAR_FACE, HEAD_TURN, HEAD_DOWN, GAZE_AWAY, HAIR_TOUCH, GLASSES_TOUCH,
+             HEAD_DIRECTION_CHANGE, BODY_SWAY, SMILE, BROW_DOWN]
+    Error:
+      type: object
+      required: [code, message]
+      properties:
+        code: { type: string }
+        message: { type: string }
