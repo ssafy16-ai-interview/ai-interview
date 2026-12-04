@@ -1,6 +1,6 @@
 """AI-02: 영상에서 hand_near_face 후보 구간을 뽑고, 구간마다 검수용 프레임을 저장한다.
 
-C-1(nonverbal-v0) 규칙으로 프레임 상태를 정하고 구간으로 묶는다. 검수(사람·다른 모델)를 위해
+C-1 규칙(behavior_rules.RUBRIC_VERSION)으로 프레임 상태를 정하고 구간으로 묶는다. 검수(사람·다른 모델)를 위해
 - candidate: 규칙을 통과한 구간
 - short: 손이 얼굴 근처에 갔지만 최소 지속 시간보다 짧은 구간 (놓침 확인용)
 - occlusion: 손이 카메라 앞을 가린 구간 (제외 규칙 확인용)
@@ -53,7 +53,7 @@ def analyze(video: Path, fps: float, long_side: int, hand_every: int):
         if n % hand_every == 0:  # 건너뛴 프레임은 직전 손 결과 유지 (AI-01 3차)
             hr = hand_lm.detect_for_video(image, ts)
             hands = [[(p.x, p.y) for p in h] for h in hr.hand_landmarks]
-        s = br.hand_face_state(face, hands)
+        s = br.hand_face_state(face, hands, aspect=rgb.shape[1] / rgb.shape[0])
         s["face"] = face is not None
         times.append(pos / 1000.0)
         states.append(s)
@@ -142,9 +142,10 @@ def main() -> int:
                 "frames": save_frames(args.video, seg, out, seg_id, args.long_side),
             })
     report = {
-        "video": args.video.name, "rubric": "nonverbal-v0", "behavior": "hand_near_face",
+        "video": args.video.name, "rubric": br.RUBRIC_VERSION, "behavior": "hand_near_face",
         "settings": {"fps": args.fps, "hand_every": args.hand_every, "long_side": args.long_side,
                      "min_points": br.MIN_POINTS_INSIDE, "margin": br.FACE_BOX_MARGIN,
+                     "occlusion_palm_ratio": br.OCCLUSION_PALM_RATIO,
                      "min_duration_s": br.MIN_DURATION_S, "gap_merge_s": br.GAP_MERGE_S},
         "face_ratio": round(sum(s["face"] for s in states) / len(states), 3) if states else None,
         "items": items,

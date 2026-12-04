@@ -1,21 +1,31 @@
-"""AI-02 행동 판정 규칙 (docs/spec/evaluation-criteria.md C-1, nonverbal-v0 초안).
+"""AI-02 행동 판정 규칙 (docs/spec/evaluation-criteria.md C-1).
 
 MediaPipe 없이 테스트할 수 있게 좌표(정규화 0~1)만 받는다. 숫자는 모두 [임시] 값이다.
+v1 (12-04): 카메라 가림은 손바닥 길이로, 부위는 손가락 끝으로 판단한다(docs/research/ai-02-behavior.md 2차).
 """
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
+
+RUBRIC_VERSION = "nonverbal-v1"
 
 # C1-1 hand_near_face [임시]
 FACE_BOX_MARGIN = 0.10      # 얼굴 상자를 얼굴 폭의 10%씩 넓힌다
 MIN_POINTS_INSIDE = 3       # 손 관절 21개 중 3개 이상
-OCCLUSION_HAND_RATIO = 1.5  # 손 상자 폭 ≥ 얼굴 폭 × 1.5 → 카메라 앞 가림
+# 손바닥 길이(손목~가운데 손가락 뿌리) ≥ 얼굴 높이 × 0.70 → 손이 카메라 쪽에 있어 크게 보인다(가림).
+# p01·p02 실측: 얼굴에 댄 손 0.19~0.60, 카메라 가림 0.69~1.09. 간격이 좁아 새 영상으로 다시 확인한다.
+OCCLUSION_PALM_RATIO = 0.70
 GAP_MERGE_S = 0.4
 MIN_DURATION_S = 1.0
 
 # Face Mesh 랜드마크 번호
+FOREHEAD_TOP, CHIN = 10, 152
 NOSE_BRIDGE, NOSE_TIP, LOWER_LIP, MOUTH_LEFT, MOUTH_RIGHT = 168, 1, 17, 61, 291
+# Hand 랜드마크 번호
+WRIST, MIDDLE_MCP = 0, 9
+FINGERTIPS = (4, 8, 12, 16, 20)
 
 
 def _box(points):
@@ -24,12 +34,22 @@ def _box(points):
     return min(xs), min(ys), max(xs), max(ys)
 
 
+def palm_ratio(face, hand, aspect: float = 1.0) -> float:
+    """손바닥 길이 / 얼굴 높이. aspect = 이미지 폭/높이 (정규화 좌표를 픽셀 비율로 되돌린다)."""
+    face_h = abs(face[CHIN][1] - face[FOREHEAD_TOP][1])
+    if face_h <= 0:
+        return 0.0
+    dx = (hand[MIDDLE_MCP][0] - hand[WRIST][0]) * aspect
+    dy = hand[MIDDLE_MCP][1] - hand[WRIST][1]
+    return math.hypot(dx, dy) / face_h
+
+
 def hand_face_state(face: list[tuple[float, float]] | None,
-                    hands: list[list[tuple[float, float]]]) -> dict:
+                    hands: list[list[tuple[float, float]]], aspect: float = 1.0) -> dict:
     """프레임 하나의 상태: near(bool), occlusion(bool), points(int), region(str|None).
 
     face: 얼굴 랜드마크 (x, y) 목록 (478개), 없으면 None. hands: 손마다 관절 21개 (x, y).
-    좌표는 이미지 기준 정규화 값이라 가로세로 비율이 다르다. 폭 비교는 같은 축(x)끼리만 한다.
+    aspect: 이미지 폭/높이. 정규화 좌표는 가로세로 단위가 달라서 길이를 잴 때 쓴다.
     """
     state = {"near": False, "occlusion": False, "points": 0, "region": None}
     if not face or not hands:
@@ -39,30 +59,37 @@ def hand_face_state(face: list[tuple[float, float]] | None,
     mx, my = fw * FACE_BOX_MARGIN, fh * FACE_BOX_MARGIN
     bx0, by0, bx1, by1 = fx0 - mx, fy0 - my, fx1 + mx, fy1 + my
 
-    best_points, best_inside = 0, []
+    best_inside: list[tuple[int, tuple[float, float]]] = []
     for hand in hands:
-        hx0, _, hx1, _ = _box(hand)
-        if fw > 0 and (hx1 - hx0) >= fw * OCCLUSION_HAND_RATIO:
+        inside = [(i, p) for i, p in enumerate(hand) if bx0 <= p[0] <= bx1 and by0 <= p[1] <= by1]
+        if not inside:
+            continue
+        if palm_ratio(face, hand, aspect) >= OCCLUSION_PALM_RATIO:
             state["occlusion"] = True
             continue
-        inside = [p for p in hand if bx0 <= p[0] <= bx1 and by0 <= p[1] <= by1]
-        if len(inside) > best_points:
-            best_points, best_inside = len(inside), inside
-    state["points"] = best_points
-    if best_points >= MIN_POINTS_INSIDE:
+        if len(inside) > len(best_inside):
+            best_inside = inside
+    state["points"] = len(best_inside)
+    if len(best_inside) >= MIN_POINTS_INSIDE:
         state["near"] = True
-        state["region"] = classify_region(face, best_inside)
+        tips = [p for i, p in best_inside if i in FINGERTIPS]
+        state["region"] = classify_region(face, tips or [p for _, p in best_inside])
     return state
 
 
-def classify_region(face, inside) -> str:
-    """얼굴 상자 안 손 관절이 가장 많이 몰린 곳: eyes_forehead / mouth / chin_cheek."""
+def classify_region(face, points) -> str:
+    """점들이 가장 많이 몰린 얼굴 부위: eyes_forehead / mouth / chin_cheek.
+
+    손가락 끝을 넘기는 것이 기본이다. 손바닥·손목까지 세면 눈을 비벼도 아래쪽으로 기운다(v0 오류).
+    눈 영역은 콧등과 코끝의 중간까지로 본다(눈 바로 아래를 비비는 손가락 포함).
+    """
     bridge_y = face[NOSE_BRIDGE][1]
     tip_y, lip_y = face[NOSE_TIP][1], face[LOWER_LIP][1]
+    eyes_y = (bridge_y + tip_y) / 2
     mouth_x0, mouth_x1 = sorted((face[MOUTH_LEFT][0], face[MOUTH_RIGHT][0]))
     counts = {"eyes_forehead": 0, "mouth": 0, "chin_cheek": 0}
-    for x, y in inside:
-        if y < bridge_y:
+    for x, y in points:
+        if y < eyes_y:
             counts["eyes_forehead"] += 1
         elif tip_y <= y <= lip_y and mouth_x0 <= x <= mouth_x1:
             counts["mouth"] += 1

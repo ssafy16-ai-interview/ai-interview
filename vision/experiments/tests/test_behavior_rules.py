@@ -18,11 +18,22 @@ def make_face():
     return face
 
 
-def hand_at(x, y, n_inside, spread=0.01):
-    """관절 n_inside 개는 (x, y) 근처, 나머지는 화면 아래쪽 멀리."""
-    pts = [(x + i * 0.001, y) for i in range(n_inside)]
-    pts += [(0.5 + i * spread * 0.1, 0.95) for i in range(21 - n_inside)]
+def make_hand(placed: dict[int, tuple[float, float]], palm: float = 0.08):
+    """관절 21개. placed 에 준 번호만 그 위치에 두고, 나머지는 화면 아래(얼굴 밖)에 둔다.
+
+    손목(0)~가운데 손가락 뿌리(9) 길이 = palm. 얼굴 높이 0.2 기준 palm 0.08 → 비율 0.4(얼굴에 댄 손).
+    """
+    pts = [(0.3, 0.95)] * 21
+    pts[br.WRIST], pts[br.MIDDLE_MCP] = (0.3, 0.95), (0.3, 0.95 - palm)
+    for i, p in placed.items():
+        pts[i] = p
     return pts
+
+
+def hand_at(x, y, n_inside):
+    """손가락 끝이 아닌 관절 n_inside 개를 (x, y) 근처에 둔다."""
+    idx = [i for i in range(1, 21) if i not in br.FINGERTIPS and i != br.MIDDLE_MCP][:n_inside]
+    return make_hand({i: (x + k * 0.001, y) for k, i in enumerate(idx)})
 
 
 class HandFaceStateTest(unittest.TestCase):
@@ -41,11 +52,25 @@ class HandFaceStateTest(unittest.TestCase):
     def test_mouth_region(self):
         self.assertEqual(br.hand_face_state(make_face(), [hand_at(0.49, 0.53, 6)])["region"], "mouth")
 
-    def test_big_hand_is_occlusion_not_near(self):
-        big = [(0.2 + i * 0.03, 0.5) for i in range(21)]  # 폭 0.6 ≥ 얼굴 0.2 × 1.5
-        s = br.hand_face_state(make_face(), [big])
+    def test_region_follows_fingertips_not_palm(self):
+        # v0 오류 재현: 손가락 끝 2개는 눈, 손바닥 관절 4개는 뺨 → 눈·이마
+        placed = {4: (0.47, 0.44), 8: (0.48, 0.45), 1: (0.45, 0.58), 2: (0.45, 0.59), 3: (0.46, 0.59), 5: (0.46, 0.6)}
+        s = br.hand_face_state(make_face(), [make_hand(placed)])
+        self.assertTrue(s["near"])
+        self.assertEqual(s["region"], "eyes_forehead")
+
+    def test_big_palm_is_occlusion_not_near(self):
+        # 손바닥 0.16 / 얼굴 높이 0.2 = 0.8 ≥ 0.70 → 카메라 앞 가림
+        hand = make_hand({i: (0.45 + i * 0.005, 0.5) for i in (1, 2, 3, 5, 6)}, palm=0.16)
+        s = br.hand_face_state(make_face(), [hand])
         self.assertTrue(s["occlusion"])
         self.assertFalse(s["near"])
+
+    def test_palm_ratio_uses_aspect(self):
+        # 가로 0.1 이동, 16:9 영상이면 픽셀 길이는 세로 0.178 과 같다
+        hand = make_hand({}, palm=0.0)
+        hand[br.MIDDLE_MCP] = (hand[br.WRIST][0] + 0.1, hand[br.WRIST][1])
+        self.assertAlmostEqual(br.palm_ratio(make_face(), hand, aspect=16 / 9), 0.1 * 16 / 9 / 0.2)
 
     def test_no_face(self):
         self.assertFalse(br.hand_face_state(None, [hand_at(0.5, 0.5, 21)])["near"])
