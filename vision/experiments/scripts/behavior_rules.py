@@ -125,3 +125,123 @@ def to_segments(times_s: list[float], flags: list[bool], frame_s: float,
         else:
             raw.append(Segment(t, t + frame_s))
     return [s for s in raw if s.duration_s + 1e-9 >= min_s]
+
+
+# ---------------------------------------------------------------------------
+# C-3 행동 (12-04 추가). 숫자는 모두 [임시] 이고 p01·p02 분포를 본 뒤 정한 시작값이다.
+
+HEAD_TURN_DEG = 25.0        # C1-2 |yaw − 기준| ≥ 25°
+HEAD_TURN_MIN_S = 1.5
+HEAD_DOWN_DEG = 20.0        # C1-3 pitch − 기준 ≥ 20° (아래)
+HEAD_DOWN_MIN_S = 2.0
+GAZE_OFF_RATIO = 0.12       # 눈동자 가로 위치(0~1)가 기준에서 0.12 이상 벗어남
+GAZE_OFF_MIN_S = 1.5
+SMILE_SCORE = 0.30          # mouthSmileLeft/Right 평균
+BROW_DOWN_SCORE = 0.40      # browDownLeft/Right 평균
+HAIR_SIDE_MARGIN = 0.20     # 머리 영역: 얼굴 폭의 20%씩 좌우로 넓힘
+HAIR_HEIGHT = 0.60          # 머리 영역: 얼굴 위쪽 끝에서 얼굴 높이의 60%까지 위
+GLASSES_RADIUS = 0.15       # 콧등·눈꼬리에서 얼굴 폭의 15% 안
+GLASSES_MAX_S = 2.0         # 안경 고쳐 쓰기는 짧은 동작
+GLASSES_MIN_S = 0.2
+
+# Face Mesh: 눈꼬리(바깥·안쪽)와 눈동자 중심 (사람 기준 오른쪽 눈 = 화면 왼쪽)
+R_EYE_OUT, R_EYE_IN, R_IRIS = 33, 133, 468
+L_EYE_IN, L_EYE_OUT, L_IRIS = 362, 263, 473
+
+
+def euler_deg(m) -> tuple[float, float, float]:
+    """4x4(또는 3x3) 회전 행렬 → (pitch, yaw, roll) 도. ZYX 순서.
+
+    부호 방향(아래를 볼 때 pitch 가 +인지)은 실제 영상으로 확인해야 한다. 판정은 본인 기준값과의
+    차이로 하므로 고개 돌림(|yaw 차이|)은 부호와 무관하다.
+    """
+    r = [[m[i][j] for j in range(3)] for i in range(3)]
+    yaw = math.degrees(math.atan2(-r[2][0], math.hypot(r[0][0], r[1][0])))
+    pitch = math.degrees(math.atan2(r[2][1], r[2][2]))
+    roll = math.degrees(math.atan2(r[1][0], r[0][0]))
+    return pitch, yaw, roll
+
+
+def gaze_ratio(face) -> float | None:
+    """두 눈의 눈동자 가로 위치 평균. 0=바깥 눈꼬리, 1=안쪽 눈꼬리 쪽. 정면이면 약 0.5.
+
+    두 눈 모두 '바깥→안쪽' 방향으로 재서, 같은 쪽을 볼 때 한 눈은 커지고 한 눈은 작아진다.
+    그래서 화면 기준 좌우 하나의 값으로 만들려면 오른쪽 눈 값과 (1 − 왼쪽 눈 값)을 평균한다.
+    """
+    if face is None or len(face) <= L_IRIS:
+        return None
+    def ratio(out_i, in_i, iris_i):
+        x0, x1 = face[out_i][0], face[in_i][0]
+        if abs(x1 - x0) < 1e-6:
+            return None
+        return (face[iris_i][0] - x0) / (x1 - x0)
+    r, l = ratio(R_EYE_OUT, R_EYE_IN, R_IRIS), ratio(L_EYE_OUT, L_EYE_IN, L_IRIS)
+    if r is None or l is None:
+        return None
+    return (r + (1 - l)) / 2
+
+
+def blend_scores(blendshapes: dict[str, float]) -> dict[str, float]:
+    """표정 수치에서 미소·미간 찌푸림·입꼬리 내림 점수(0~1)를 뽑는다."""
+    def avg(a, b):
+        return (blendshapes.get(a, 0.0) + blendshapes.get(b, 0.0)) / 2
+    return {
+        "smile": avg("mouthSmileLeft", "mouthSmileRight"),
+        "brow_down": avg("browDownLeft", "browDownRight"),
+        "frown": avg("mouthFrownLeft", "mouthFrownRight"),
+    }
+
+
+def hair_touch(face, hands, aspect: float = 1.0) -> bool:
+    """손가락 끝 2개 이상이 머리 영역(얼굴 위쪽)에 있다. 카메라 가림은 제외."""
+    if not face or not hands:
+        return False
+    fx0, fy0, fx1, fy1 = _box(face)
+    fw, fh = fx1 - fx0, fy1 - fy0
+    x0, x1 = fx0 - fw * HAIR_SIDE_MARGIN, fx1 + fw * HAIR_SIDE_MARGIN
+    y0, y1 = fy0 - fh * HAIR_HEIGHT, fy0 + fh * FACE_BOX_MARGIN
+    for hand in hands:
+        if palm_ratio(face, hand, aspect) >= OCCLUSION_PALM_RATIO:
+            continue
+        tips = [hand[i] for i in FINGERTIPS if x0 <= hand[i][0] <= x1 and y0 <= hand[i][1] <= y1]
+        if len(tips) >= 2:
+            return True
+    return False
+
+
+def glasses_touch(face, hands, aspect: float = 1.0) -> bool:
+    """손가락 끝이 콧등이나 눈꼬리 바로 옆에 있다(안경 고쳐 쓰기 후보). 카메라 가림은 제외."""
+    if not face or not hands:
+        return False
+    fx0, _, fx1, _ = _box(face)
+    radius = (fx1 - fx0) * GLASSES_RADIUS * aspect
+    anchors = [face[NOSE_BRIDGE], face[R_EYE_OUT], face[L_EYE_OUT]]
+    for hand in hands:
+        if palm_ratio(face, hand, aspect) >= OCCLUSION_PALM_RATIO:
+            continue
+        for i in FINGERTIPS:
+            for a in anchors:
+                if math.hypot((hand[i][0] - a[0]) * aspect, hand[i][1] - a[1]) <= radius:
+                    return True
+    return False
+
+
+def short_events(times_s: list[float], flags: list[bool], frame_s: float,
+                 min_s: float = GLASSES_MIN_S, max_s: float = GLASSES_MAX_S) -> list[Segment]:
+    """min_s 이상 max_s 이하로 짧게 나타난 구간만 (안경 고쳐 쓰기처럼 '횟수'로 세는 동작)."""
+    segs = to_segments(times_s, flags, frame_s, gap_s=0.2, min_s=min_s)
+    return [s for s in segs if s.duration_s <= max_s + 1e-9]
+
+
+def baseline(values: list[float | None], times_s: list[float], until_s: float) -> float | None:
+    """until_s 이전 값들의 중앙값(본인 기준값). 값이 없으면 None."""
+    vals = sorted(v for v, t in zip(values, times_s) if v is not None and t < until_s)
+    if not vals:
+        return None
+    mid = len(vals) // 2
+    return vals[mid] if len(vals) % 2 else (vals[mid - 1] + vals[mid]) / 2
+
+
+def count_transitions(flags: list[bool]) -> int:
+    """거짓→참으로 바뀐 횟수 (시선이 벗어난 횟수 등)."""
+    return sum(1 for a, b in zip(flags, flags[1:]) if not a and b)

@@ -62,7 +62,8 @@ def face_roi(face_landmarks, width: int, height: int) -> tuple[int, int, int, in
     return x0, y0, x1, y1
 
 
-def create_landmarkers():
+def create_landmarkers(face_extras: bool = False):
+    """face_extras: 표정 수치(blendshape)와 머리 자세 행렬도 출력한다(AI-02 표정·고개 각도용)."""
     for name in ("face_landmarker.task", "hand_landmarker.task"):
         if not (MODEL_DIR / name).exists():
             sys.exit(f"모델 없음: {MODEL_DIR / name} → download_models.py 를 먼저 실행")
@@ -71,6 +72,8 @@ def create_landmarkers():
             base_options=mp_tasks.BaseOptions(model_asset_path=str(MODEL_DIR / "face_landmarker.task")),
             running_mode=vision.RunningMode.VIDEO,
             num_faces=1,
+            output_face_blendshapes=face_extras,
+            output_facial_transformation_matrixes=face_extras,
         )
     )
     hand = vision.HandLandmarker.create_from_options(
@@ -84,14 +87,14 @@ def create_landmarkers():
 
 
 def measure(video_path: Path, target_fps: float, long_side: int,
-            hand_every: int = 1, hand_roi: str = "full") -> dict:
+            hand_every: int = 1, hand_roi: str = "full", face_extras: bool = False) -> dict:
     cap = cv2.VideoCapture(str(video_path))
     if not cap.isOpened():
         sys.exit(f"영상을 열 수 없음: {video_path.name}")
     source_fps = cap.get(cv2.CAP_PROP_FPS) or 0.0
     source_size = (int(cap.get(cv2.CAP_PROP_FRAME_WIDTH)), int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT)))
 
-    face, hand = create_landmarkers()
+    face, hand = create_landmarkers(face_extras)
     decode, face_t, hand_t = StageTimes(), StageTimes(), StageTimes()
     interval_ms = 1000.0 / target_fps
     next_sample_ms = 0.0
@@ -164,7 +167,8 @@ def measure(video_path: Path, target_fps: float, long_side: int,
             "frames_read": frames_read,
         },
         "settings": {"target_fps": target_fps, "long_side_px": long_side, "running_mode": "VIDEO",
-                     "num_faces": 1, "num_hands": 2, "hand_every": hand_every, "hand_roi": hand_roi},
+                     "num_faces": 1, "num_hands": 2, "hand_every": hand_every, "hand_roi": hand_roi,
+                     "face_extras": face_extras},
         "result": {
             "wall_s": round(wall_s, 2),
             "realtime_factor": round(wall_s / video_s, 3) if video_s else None,
@@ -199,6 +203,7 @@ def main() -> int:
     parser.add_argument("--hand-every", type=int, default=1, help="손 추론을 N 분석 프레임마다 1번 (1=매 프레임)")
     parser.add_argument("--hand-roi", choices=("full", "face"), default="full",
                         help="손 추론 입력: full=전체 화면, face=얼굴 주변만 (얼굴 없으면 전체 화면)")
+    parser.add_argument("--face-extras", action="store_true", help="표정 수치·머리 자세 행렬도 출력 (비용 측정용)")
     parser.add_argument("--tag", default="", help="결과 파일 이름에 붙일 표시")
     args = parser.parse_args()
     if args.fps <= 0:
@@ -208,7 +213,7 @@ def main() -> int:
     if not args.video.is_file():
         parser.error(f"파일 없음: {args.video}")
 
-    report = measure(args.video, args.fps, args.long_side, args.hand_every, args.hand_roi)
+    report = measure(args.video, args.fps, args.long_side, args.hand_every, args.hand_roi, args.face_extras)
     RESULT_DIR.mkdir(parents=True, exist_ok=True)
     stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
     tag = f"-{args.tag}" if args.tag else ""

@@ -108,5 +108,50 @@ class ReviewStatusTest(unittest.TestCase):
         self.assertEqual(review_status(False, ["error", "no"]), "disagree")
 
 
+class C3RulesTest(unittest.TestCase):
+    def test_euler_identity_and_yaw(self):
+        import math
+        self.assertEqual(tuple(round(v, 6) for v in br.euler_deg([[1, 0, 0], [0, 1, 0], [0, 0, 1]])), (0, 0, 0))
+        a = math.radians(30)  # y축 30° 회전
+        m = [[math.cos(a), 0, math.sin(a)], [0, 1, 0], [-math.sin(a), 0, math.cos(a)]]
+        self.assertAlmostEqual(br.euler_deg(m)[1], 30.0)
+
+    def test_gaze_ratio_center_and_side(self):
+        face = make_face()
+        face[br.R_EYE_OUT], face[br.R_EYE_IN] = (0.42, 0.47), (0.48, 0.47)
+        face[br.L_EYE_IN], face[br.L_EYE_OUT] = (0.52, 0.47), (0.58, 0.47)
+        face[br.R_IRIS], face[br.L_IRIS] = (0.45, 0.47), (0.55, 0.47)
+        self.assertAlmostEqual(br.gaze_ratio(face), 0.5)
+        face[br.R_IRIS], face[br.L_IRIS] = (0.43, 0.47), (0.53, 0.47)  # 둘 다 화면 왼쪽으로
+        self.assertLess(br.gaze_ratio(face), 0.4)
+
+    def test_blend_scores(self):
+        s = br.blend_scores({"mouthSmileLeft": 0.6, "mouthSmileRight": 0.4})
+        self.assertAlmostEqual(s["smile"], 0.5)
+        self.assertEqual(s["brow_down"], 0.0)
+
+    def test_hair_touch_above_face(self):
+        hand = make_hand({4: (0.45, 0.33), 8: (0.48, 0.34), 12: (0.5, 0.35)})
+        self.assertTrue(br.hair_touch(make_face(), [hand]))
+        self.assertFalse(br.hair_touch(make_face(), [make_hand({})]))
+
+    def test_glasses_touch_near_bridge(self):
+        hand = make_hand({8: (0.5, 0.455)})
+        self.assertTrue(br.glasses_touch(make_face(), [hand]))
+        self.assertFalse(br.glasses_touch(make_face(), [make_hand({8: (0.5, 0.58)})]))
+
+    def test_short_events_keep_only_brief(self):
+        times = [i / 10 for i in range(60)]
+        flags = [5 <= i < 10 or 20 <= i < 50 for i in range(60)]  # 0.5초, 3초
+        segs = br.short_events(times, flags, 0.1)
+        self.assertEqual(len(segs), 1)
+        self.assertAlmostEqual(segs[0].start_s, 0.5)
+
+    def test_baseline_and_transitions(self):
+        self.assertEqual(br.baseline([1.0, None, 3.0, 9.0], [0, 1, 2, 5], until_s=3), 2.0)
+        self.assertIsNone(br.baseline([None], [0], 3))
+        self.assertEqual(br.count_transitions([False, True, True, False, True]), 2)
+
+
 if __name__ == "__main__":
     unittest.main()

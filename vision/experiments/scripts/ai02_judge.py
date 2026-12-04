@@ -41,6 +41,33 @@ Reply with JSON only:
  "camera_occlusion": true | false,
  "reason": "<one short sentence>"}"""
 
+_HEADER = """You are labeling webcam frames from a mock job interview for a research dataset.
+The frames are evenly spaced samples from one short time segment of a single person.
+
+"""
+_FOOTER = """
+Answer "unsure" if the frames do not let you decide.
+
+Reply with JSON only:
+{"label": "yes" | "no" | "unsure", "reason": "<one short sentence>"}"""
+
+# 행동별 질문 (docs/spec/evaluation-criteria.md C-3). candidates.json 의 behavior 로 고른다.
+PROMPTS = {
+    "hand_near_face": PROMPT,
+    "head_turn": _HEADER + """Question: during most of this segment, is the person's head clearly turned to the left or right
+(about 25 degrees or more) away from facing the camera? Small natural movements do not count.""" + _FOOTER,
+    "head_down": _HEADER + """Question: during most of this segment, is the person's head clearly tilted down (or up) by about
+20 degrees or more compared with facing the camera straight, e.g. looking down at notes?""" + _FOOTER,
+    "gaze_away": _HEADER + """Question: during most of this segment, are the person's EYES looking away from the camera
+(to the side, up, or down) while the head stays roughly facing the camera? Looking at the camera counts as "no".""" + _FOOTER,
+    "hair_touch": _HEADER + """Question: during this segment, does the person touch their hair or the top/side of their head with
+a hand (e.g. running fingers through hair, scratching the head)? Touching the face below the hairline is "no".""" + _FOOTER,
+    "glasses_touch": _HEADER + """Question: during this segment, does the person touch or adjust their glasses (bridge of the nose or
+the frame next to the eyes) with a finger? A hand merely passing near the face is "no".""" + _FOOTER,
+    "smile": _HEADER + """Question: during most of this segment, is the person smiling (corners of the mouth clearly raised,
+a visible smile)? A neutral or serious mouth is "no".""" + _FOOTER,
+}
+
 
 def post(url: str, body: dict, headers: dict, retries: int = 3) -> dict:
     data = json.dumps(body).encode()
@@ -74,8 +101,8 @@ def parse_answer(text: str) -> dict:
     return ans
 
 
-def ask_gpt(model: str, key: str, images: list[bytes]) -> dict:
-    content = [{"type": "text", "text": PROMPT}] + [
+def ask_gpt(model: str, key: str, images: list[bytes], prompt: str = PROMPT) -> dict:
+    content = [{"type": "text", "text": prompt}] + [
         {"type": "image_url", "image_url": {"url": "data:image/jpeg;base64," + base64.b64encode(b).decode()}}
         for b in images]
     body = {"model": model, "messages": [{"role": "user", "content": content}],
@@ -84,8 +111,8 @@ def ask_gpt(model: str, key: str, images: list[bytes]) -> dict:
     return parse_answer(r["choices"][0]["message"]["content"])
 
 
-def ask_gemini(model: str, key: str, images: list[bytes]) -> dict:
-    parts = [{"text": PROMPT}] + [
+def ask_gemini(model: str, key: str, images: list[bytes], prompt: str = PROMPT) -> dict:
+    parts = [{"text": prompt}] + [
         {"inline_data": {"mime_type": "image/jpeg", "data": base64.b64encode(b).decode()}} for b in images]
     body = {"contents": [{"parts": parts}], "generationConfig": {"responseMimeType": "application/json"}}
     url = GMS + f"generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={key}"
@@ -107,8 +134,12 @@ def main() -> int:
     cand = json.loads((args.segment_dir / "candidates.json").read_text(encoding="utf-8"))
     out_path = args.segment_dir / "judgments.json"
     done = json.loads(out_path.read_text(encoding="utf-8")) if out_path.exists() else {}
-    judges = {f"gpt:{args.gpt_model}": lambda imgs: ask_gpt(args.gpt_model, key, imgs),
-              f"gemini:{args.gemini_model}": lambda imgs: ask_gemini(args.gemini_model, key, imgs)}
+    behavior = cand.get("behavior", "hand_near_face")
+    if behavior not in PROMPTS:
+        sys.exit(f"질문이 없는 행동: {behavior}")
+    prompt = PROMPTS[behavior]
+    judges = {f"gpt:{args.gpt_model}": lambda imgs: ask_gpt(args.gpt_model, key, imgs, prompt),
+              f"gemini:{args.gemini_model}": lambda imgs: ask_gemini(args.gemini_model, key, imgs, prompt)}
 
     items = cand["items"][:]
     random.Random(args.seed).shuffle(items)
