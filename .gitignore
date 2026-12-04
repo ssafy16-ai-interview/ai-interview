@@ -35,3 +35,7 @@ Thumbs.db
 
 # Claude Code 개인 설정
 .claude/settings.local.json
+
+# vision 모델 파일·실험 결과 (AI-01)
+vision/models/
+vision/experiments/results/

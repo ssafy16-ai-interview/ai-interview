@@ -16,6 +16,20 @@
 - "5분 영상 환산"은 영상 길이에 비례한다고 가정한 계산이다. **5분 영상으로 직접 잰 값이 아니다.**
 - 결론(1차): 행동 감지는 MediaPipe(비전 모델 + 코드), LLM은 텍스트만 받는 설계(노션 08)가 시간 면에서 맞다. LLM에 영상을 직접 넣는 방식은 120초 목표를 지킬 수 없다.
 
+## 측정 도구 (2026-12-04)
+
+`vision/experiments/scripts/ai01_timing.py` (사용법: `vision/experiments/README.md`)
+
+- 설계 조건: 긴 변 640px, 목표 10fps, Face Landmarker(얼굴 1개) + Hand Landmarker(손 2개, 관절 전부), VIDEO 모드, CPU(XNNPACK)
+- 디코딩·리사이즈, 얼굴 추론, 손 추론 시간을 따로 잰다(p50·p95·최대). 5분 환산은 비례 추정이다.
+- 버전: mediapipe 1.2.3, OpenCV 5.1.0, Python 3.12.10. 모델은 공식 가이드 링크에서 받음(face 3.76MB, hand 7.82MB)
+
+### 동작 확인 (측정값 아님)
+
+진영 PC(i5-7300HQ 4코어, RAM 7.9GB, Windows 10, GPU 미사용)에서 **얼굴이 없는 합성 영상** 20초를 10fps로 돌려 도구가 끝까지 도는 것만 확인했다. 처리 6.1초, 손 추론 p50 15.6ms, 얼굴 추론 p50 2.6ms. 얼굴·손이 없으면 검출기만 돌고 랜드마크 추론이 생략되므로 **실제 영상보다 빠르게 나온다. 이 값을 근거로 쓰지 않는다.**
+
+알려진 경고: 실행 중 MediaPipe가 "NORM_RECT without IMAGE_DIMENSIONS is only supported for the square ROI" 경고를 출력한다. 정사각형이 아닌 영상에서 랜드마크 위치에 영향이 있는지는 미확인이다(AI-02에서 확인).
+
 ## 이 측정에 빠진 조건 (다음 측정에서 채운다)
 
 - 하드웨어: CPU·GPU 모델, 메모리

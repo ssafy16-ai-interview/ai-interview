@@ -43,6 +43,22 @@ if [ -f frontend/package.json ]; then
 else
   note "frontend/package.json 없음 (ENV-01 전). 프론트 미검증"
 fi
+
+echo "== 2-1. vision 단위 테스트"
+vpy=""
+for c in vision/.venv/Scripts/python.exe vision/.venv/bin/python; do [ -x "$c" ] && { vpy="$c"; break; }; done
+if [ -z "$vpy" ]; then
+  note "vision/.venv 없음. vision 미검증 (vision/experiments/README.md 참고)"
+else
+  for d in vision/tests vision/experiments/tests; do
+    [ -d "$d" ] || continue
+    if "$vpy" -m unittest discover -s "$d" >"$LOG/aii-vision.log" 2>&1; then
+      ok "$d 통과 ($(grep -oE 'Ran [0-9]+ tests?' "$LOG/aii-vision.log"))"; ran_tests=1
+    else
+      ng "$d 실패 ($LOG/aii-vision.log)"; tail -8 "$LOG/aii-vision.log"
+    fi
+  done
+fi
 [ $ran_tests -eq 0 ] && note "이번 점검에서 실행된 테스트 0건 → 기능 작업이라면 '미검증'으로 보고한다"
 
 echo "== 3. 키·토큰 하드코딩"
