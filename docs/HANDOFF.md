@@ -6,7 +6,7 @@
 
 - 완료: 작업 규칙(`AGENTS.md`), 팀 안내(`TEAM.md`), 진행 문서(`docs/`), 점검 도구(`scripts/`), Claude Code 설정(`.claude/`)
 - 설계: 노션 01~12(v2.0)에 있다. DB는 V1~V5 SQL과 MySQL 8.4.7 실행 검증까지 끝났다(노션 09-1). SQL 파일은 아직 이 저장소에 없다
-- 코드: **없음.** `backend/`, `frontend/` 폴더는 ENV-01에서 만든다
+- 코드: **없음.** 최상위 폴더(`frontend/`, `backend/`, `vision/`, `contracts/`, `infra/`, `tests/`)에는 역할·담당을 적은 README만 있다. 실제 프로젝트 생성은 ENV-01
 
 ## 실행 방법
 

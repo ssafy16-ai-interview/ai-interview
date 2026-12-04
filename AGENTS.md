@@ -96,7 +96,7 @@
 | `vision/`, `backend/ai-worker/` | 진영 (AI·서버 2개) |
 | `frontend/`, `backend/api/` | 승규 (프론트·API·DB) |
 | `docs/STRUCTURE.md` | 승규 |
-| 같이 쓰는 곳: `contracts/`(서비스 간 통신 규격), `backend/common/`, DB 마이그레이션(`backend/common/src/main/resources/db/migration/`), `infra/`, `.env.example`, 서버 내부 계약·API 모양(노션 10), `AGENTS.md`, `scripts/` | 둘 다. **바꾸기 전에 상대에게 알리고, PR은 상대 확인 후 합친다** |
+| 같이 쓰는 곳: `contracts/`(서비스 간 통신 규격), `backend/common/`, DB 마이그레이션(`backend/api/src/main/resources/db/migration/`), `infra/`, `.env.example`, 서버 내부 계약·API 모양(노션 10), `AGENTS.md`, `scripts/` | 둘 다. **바꾸기 전에 상대에게 알리고, PR은 상대 확인 후 합친다** |
 
 - DB 마이그레이션 파일은 한 번 `main`에 들어가면 고치지 않고 다음 번호(V6, V7…)로 새로 만든다. 번호가 겹치지 않게 만들기 전에 상대에게 번호를 말한다.
 - API 요청·응답 모양을 바꾸면 노션 10번과 다르게 되므로 `docs/spec/CHANGES.md`에 한 줄 적고, 프론트·백엔드 양쪽이 같은 PR 또는 연달아 맞춘다.

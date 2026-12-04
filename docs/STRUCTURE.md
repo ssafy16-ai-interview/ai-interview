@@ -14,11 +14,19 @@
 ## 2. 최상위 구조
 
 ```text
-interview-coach/
+ai-interview/
 ├── README.md                         # 프로젝트 소개·실행 방법
-├── AGENTS.md                         # 개발 에이전트 작업 규칙
+├── AGENTS.md                         # 개발 에이전트 작업 규칙 (모든 AI 도구 공통)
+├── CLAUDE.md                         # Claude Code용, AGENTS.md를 불러옴
+├── TEAM.md                           # 팀 안내·역할·일하는 방식
 ├── .gitignore
+├── .gitattributes                    # 줄바꿈·WORKLOG 병합 방식
 ├── .env.example                      # 비밀값 없는 환경 변수 예시
+├── .claude/                          # Claude Code 설정·절차(handoff, review)
+├── .github/
+│   ├── pull_request_template.md
+│   └── workflows/                    # CI: 폴더별 경로 필터 (ENV-01)
+├── scripts/                          # session_start.sh, check.sh, env_check.sh
 ├── frontend/                         # Vue 웹 애플리케이션
 ├── backend/                          # Spring API + Spring AI Worker
 ├── vision/                           # Python 영상 분석
@@ -158,11 +166,14 @@ backend/
         │   │   ├── rag/              # 검색·문맥 구성·출처 검증
         │   │   ├── indexing/         # 문서 분할·임베딩·색인
         │   │   ├── provider/         # 외부 AI 제공자 연동
+        │   │   ├── validation/       # LLM 출력 검증: 스키마·근거 span ID·시간·인용 대조
         │   │   └── messaging/        # 결과 이벤트 발행
         │   └── resources/
         │       ├── application.yml
-        │       └── prompts/          # 버전 관리하는 AI 프롬프트
+        │       ├── prompts/          # 버전 관리하는 AI 프롬프트 (예: language/experience-v1.st)
+        │       └── rubrics/          # 평가 기준표 (예: experience-v1.yaml, docs/spec/evaluation-criteria.md)
         └── test/
+            └── resources/eval/       # 합성 답변 샘플·사람 채점 정답 (실제 개인 답변 금지)
 ```
 
 `com.interviewcoach`는 예시 기본 패키지명이다.
@@ -237,14 +248,17 @@ vision/
 │   │   ├── main.py                  # RabbitMQ 작업 소비
 │   │   └── handlers/                # 작업 종류별 처리
 │   ├── pipelines/                   # 분석 단계 연결
+│   ├── calibration/                 # 촬영 초반 본인 기준값(고개 각도 등) 측정
 │   ├── detectors/                   # 손·얼굴·자세 등 후보 검출
+│   ├── quality/                     # 유효 관측 구간·유효 FPS·가림 (ObservationBatch.quality)
 │   ├── verification/                # 접촉 등 후보 행동 추가 검증
 │   ├── media/                       # 디코딩·음성 추출·증빙 생성
-│   ├── providers/                   # 외부 영상 AI·STT 연동
+│   ├── providers/                   # 외부 영상 AI·STT 연동 (실시간 STT 어댑터 포함)
 │   ├── schemas/                     # 입출력 데이터 형식
 │   ├── messaging/                   # 작업 수신·결과 발행
 │   ├── storage/                     # 객체 저장소 접근
 │   └── config.py
+├── models/                          # MediaPipe 모델 파일(.task). Git 제외, 내려받기 스크립트로 준비
 ├── tests/
 └── experiments/
     ├── scripts/                     # 분석·소요 시간·토큰·비용 실험
@@ -264,8 +278,14 @@ vision/
 
 ```text
 contracts/
-├── openapi/                          # HTTP API 명세
-└── events/                           # RabbitMQ 메시지 JSON Schema
+├── openapi/
+│   ├── public.yaml                   # /api/v1 공개 API (노션 10)
+│   └── internal.yaml                 # /internal/** vision → api (ObservationBatch 등)
+├── events/                           # RabbitMQ 메시지 JSON Schema
+│   ├── analysis-job.schema.json      # interview.jobs: AnalysisJob
+│   └── analysis-result.schema.json   # interview.results: 단계별 결과
+└── realtime/
+    └── video-frame.schema.json       # WebSocket 프레임 header (노션 10)
 
 infra/
 ├── compose/
@@ -278,13 +298,18 @@ infra/
 └── scripts/                          # 배포·백업·복구
 
 docs/
-├── requirements.md                  # 확정 요구사항
-├── source-map.md                    # 노션·피그마 출처
-├── decisions.md                     # 불일치 해결·설계 결정
-├── architecture.md
-├── screen-api-db-map.md
-├── local-development.md
-└── performance.md
+├── STRUCTURE.md                     # 이 문서 (승규 담당)
+├── PREDEV.md                        # 개발 착수 전 점검표
+├── REQUIREMENTS.md                  # 작업 22개 진행 상태
+├── DECISIONS.md                     # 설계에 없는 결정·오류 기록
+├── HANDOFF.md                       # 현재 상태·다음 할 일
+├── WORKLOG.md                       # 커밋 기록
+├── local-development.md             # 로컬 실행 방법 (ENV-01에서 작성)
+├── spec/
+│   ├── README.md                    # 노션·피그마 출처와 읽는 순서
+│   ├── CHANGES.md                   # 노션 설계와 달라진 점 (불일치 해결)
+│   └── evaluation-criteria.md       # 평가 기준 (AI-02·AI-03)
+└── research/                        # 버전 확인·성능 측정 근거 (ai-01-timing.md 등)
 
 tests/
 ├── e2e/                             # 브라우저 사용자 흐름
@@ -296,6 +321,7 @@ tests/
 - 영상 바이너리 대신 객체 저장소 키와 필요한 메타데이터를 전달한다.
 - OpenAPI와 실제 구현의 일치 여부를 관리한다.
 - 서비스 내부 테스트는 각 서비스에, 서비스 경계를 넘는 테스트는 루트 tests에 둔다.
+- 아키텍처·화면–API–DB 추적표는 노션 08·11을 원본으로 두고 저장소에 복사하지 않는다(`docs/spec/README.md`). 성능 측정은 `docs/research/`에 둔다.
 - 비밀키 없는 환경 변수 예시와 Windows PowerShell 실행 방법을 문서화한다.
 
 ## 7. 3대 EC2 배치
@@ -357,4 +383,4 @@ tests/
 - [API·실시간 이벤트](https://www.notion.so/421a8b65befa819cbb9fd42a1d503ced)
 - [최신 피그마: 10개 화면 & 플로우](https://www.figma.com/design/u0aZRYbh4WoiqwpN0e5cCE?node-id=82-659)
 
-화면은 최신 피그마의 10개 주요 화면을 기준으로 한다. 기존 노션의 14개 화면·Google 단일 계정 설계와 충돌하는 부분은 구현 문서에 변경 근거를 남긴다.
+화면은 최신 피그마의 10개 주요 화면을 기준으로 한다. 기존 노션의 14개 화면·Google 단일 계정 설계와 충돌하는 부분은 `docs/spec/CHANGES.md`(C-02·C-03)에 변경 근거를 남긴다.

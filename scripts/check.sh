@@ -87,7 +87,7 @@ if [ "$branch" = "main" ] && [ -n "$base" ] && git rev-parse --verify -q "$base"
   ahead_code=$(git diff --name-only "$base"...HEAD 2>/dev/null | grep -vE '^docs/|\.md$' | head -5)
   [ -z "$ahead_code" ] || { ng "main 에 문서가 아닌 변경이 커밋돼 있음. 코드는 main 에 직접 push 하지 않는다 → 브랜치로 옮겨 PR"; printf '%s\n' "$ahead_code" | sed 's/^/       /'; }
 fi
-shared=$(printf '%s\n' "$changed" | grep -E '^(contracts/|infra/|scripts/|AGENTS\.md$|\.env\.example$|backend/common/src/main/resources/db/migration/)' | head -5)
+shared=$(printf '%s\n' "$changed" | grep -E '^(contracts/|infra/|scripts/|AGENTS\.md$|\.env\.example$|backend/api/src/main/resources/db/migration/)' | head -5)
 [ -z "$shared" ] || { note "같이 쓰는 곳을 바꿈 → 상대에게 알리고 PR은 상대 확인 후 합친다 (AGENTS.md 3절)"; printf '%s\n' "$shared" | sed 's/^/       /'; }
 code=$(printf '%s\n' "$changed" | grep -E '^(backend|frontend|vision|infra|scripts)/' | grep -vE '\.md$' | head -5)
 wlog=$(printf '%s\n' "$changed" | grep -x 'docs/WORKLOG.md')
