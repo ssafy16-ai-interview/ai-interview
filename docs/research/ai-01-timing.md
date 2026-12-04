@@ -170,9 +170,45 @@ AI-02 C-3(고개 각도, 표정)에는 Face Landmarker의 `output_face_blendshap
 - 차이가 같은 조건 2회 사이의 흔들림(p02 끔: 8.04초 vs 7.29초)보다 작다. **추가 비용은 사실상 없다.** C-3 지표를 위해 켜 둔다.
 - 결과 JSON: `vision/experiments/results/*-fxoff-*`, `*-fxon-*` (Git 제외).
 
+## 6차 측정: STT·LLM 단계 시간 (2026-12-04, 진영)
+
+### STT
+
+입력은 공개 데이터 [FLEURS 한국어](https://huggingface.co/datasets/google/fleurs) dev(위키 문장 낭독, 여러 화자, CC BY 4.0)에서 서로 다른 문장 30개다. 이어 붙이면 381.6초(6.4분)다. 정확도는 CER(글자 오류율, 공백·문장부호 제외)로 잰다. 측정 PC는 진영 노트북으로, CPU 4코어, 메모리 8GB(여유 약 1.6GB)다.
+
+| 엔진 | 처리 시간 | 실시간 대비 | CER |
+| --- | --- | --- | --- |
+| faster-whisper tiny (CPU int8) | 89.0초 | 0.23배 | 54% (같은 말 반복 환각) |
+| faster-whisper base (CPU int8) | 20.9초 | 0.055배 | 37% |
+| **faster-whisper small (CPU int8)** | 64.1초 | 0.17배 | **17%** |
+| GMS `whisper-1` (OpenAI) | 27.5초 (업로드 포함) | 0.07배 | 21% |
+
+- CER에는 숫자 표기 차이("10"과 "십")도 오류로 들어가서 실제 체감보다 높다. 엔진끼리 비교하는 용도로만 쓴다.
+- GMS에는 `gpt-4o-mini-transcribe`가 없다(400 "not available"). 쓸 수 있는 전사 모델은 `whisper-1`이다.
+- 처음에 tiny로 5분짜리를 한 번에 돌리다 메모리 부족(`mkl_malloc`)이 났다. 모델별로 따로 실행하고, 같은 말 반복을 막는 옵션(`condition_on_previous_text=False`)을 켜서 돌렸다.
+- **해석:**
+  - 녹화가 끝난 뒤 5분을 한꺼번에 전사하면 small 기준 약 50초가 걸린다. 120초 예산 중 "STT·비전 확정 35초"를 넘는다.
+  - 그래서 STT도 비전처럼 녹화 중에 조각 단위로 처리해야 한다(노션 10의 실시간 STT 어댑터 방향과 같다). 그러면 녹화 종료 뒤에는 마지막 조각(수 초)만 남는다.
+  - 로컬 small은 CPU를 실시간의 17% 쓴다. 비전(약 0.4~0.5배)과 같은 서버에서 동시에 돌면 합계 약 0.6~0.7배다. 서버 코어 수를 정할 때 함께 본다(PERF-01).
+  - GMS `whisper-1`은 서버 CPU를 쓰지 않는다. 하지만 GMS 할당량을 쓰고, 조각마다 호출해야 한다.
+
+### LLM (AI-03 언어 피드백 1회)
+
+- 경로: ai-worker `LanguageFeedbackService`(Spring AI 2.0.2) → GMS → `gpt-4.1-mini`, 1회 호출. 입력은 합성 답변 4문장(70초 분량)이다.
+- 결과: **17.4초**. 예산 "Spring AI 평가 40초" 안이다. 판정 6개, 카드 5개, 꼬리질문 1개를 받았고 근거 ID 검증까지 마쳤다.
+- 5분 답변은 전사가 약 4~5배 길다. 입력 토큰보다 출력 길이가 시간을 더 좌우하므로, 실제 5분 답변으로 다시 재야 한다.
+
+### 재현
+
+```bash
+python vision/experiments/scripts/ai01_stt.py --wavs <fleurs>/dev --transcript <fleurs>/dev.tsv --limit 30 --models small --out <저장소 밖>/stt_small.json
+GMS_KEY=... python vision/experiments/scripts/ai01_stt.py ... --models --gms-model whisper-1 --out <저장소 밖>/stt_gms.json
+# backend: RUN_FEEDBACK_SMOKE=true OPENAI_API_KEY=... OPENAI_BASE_URL=https://gms.ssafy.io/gmsapi/api.openai.com/v1 CHAT_MODEL=gpt-4.1-mini ./gradlew :ai-worker:test --tests '*LanguageFeedbackSmokeTest'
+```
+
 ## 다음 측정
 
 1. 서비스와 같은 경로로 측정한다: 640px JPEG를 10fps로 받아 처리하고(손은 5fps), 녹화 종료 후 남는 비전 처리 시간을 잰다(MEDIA-02와 같이).
 2. AI-02: 일부러 행동(턱 괴기, 입 가리기, 머리 돌리기)을 넣은 짧은 녹화로, 손 5fps에서 행동 단위 재현율을 잰다.
-3. STT 확정, Spring AI 평가 1회, 보고서 조립 시간을 각각 재고 120초 예산과 비교.
+3. ~~STT 확정, Spring AI 평가 1회~~(6차). 남은 것: 실제 5분 답변으로 LLM 시간, 보고서 조립 시간.
 4. 서버 사양을 정하면 동시 2~3명 처리 시간을 잰다(PERF-01).

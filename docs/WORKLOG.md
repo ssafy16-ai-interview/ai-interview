@@ -27,3 +27,4 @@
 | 12-04 18:24 | 진영 | contracts ObservationBatch 초안 PR (승규 확인 대기) | PR #4 |
 | 12-04 19:42 | 진영 | AI-02 P1 head_shake·body_sway 구현(방향 전환 히스테리시스), body_sway 교차 판정(과하게 잡힘 기록), REQUIREMENTS·README 갱신 | 이 커밋 |
 | 12-04 21:08 | 진영 | AI-02 4차: 공개 데이터 검증(DISFA 미소 문턱값 0.73·F1 0.86, MPIIFaceGaze 시선 각도 계수 가로 2.9°), 시선 규칙을 머리+눈 결합 각도로 교체, 깜빡임·손 가림 제외, 찌푸림 참고값으로 낮춤 | 이 커밋 |
+| 12-04 21:40 | 진영 | AI-01 6차: STT(faster-whisper small CER 17%·실시간 0.17배, GMS whisper-1 CER 21%)·LLM(gpt-4.1-mini 17.4초) 측정. AI-03 ai-worker 언어 피드백(판정·근거 ID 검증·꼬리질문 선택·말하기 지표) 첫 구현. 실시간 수신 경로·Charades 머리 만지기 평가 스크립트 | 이 커밋 |

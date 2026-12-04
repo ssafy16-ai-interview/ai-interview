@@ -1,1 +1,3 @@
 mediapipe==1.2.3
+# AI-01 6차 STT 측정. av 19 와 faster-whisper 1.2.1 의 디코더가 안 맞아서 ai01_stt.py 는 wav 를 직접 읽는다
+faster-whisper==1.2.1

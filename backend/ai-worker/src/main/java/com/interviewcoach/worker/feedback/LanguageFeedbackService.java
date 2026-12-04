@@ -1,0 +1,83 @@
+package com.interviewcoach.worker.feedback;
+
+import org.springframework.ai.chat.client.ChatClient;
+import org.springframework.ai.chat.model.ChatModel;
+import org.springframework.core.io.ClassPathResource;
+
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
+import java.util.List;
+import java.util.stream.Collectors;
+
+/**
+ * AI-03 언어 피드백: 전사 + 코드 지표 → LLM 1회 호출 → 검증된 피드백.
+ * 숫자(말하기 지표)는 코드가 먼저 계산해서 프롬프트에 넣고, LLM 은 판정과 설명 글만 쓴다.
+ */
+public class LanguageFeedbackService {
+
+    public static final String PROMPT_VERSION = "language-feedback-v1";
+
+    private final ChatClient chat;
+    private final String model;
+    private final String systemPrompt;
+
+    public LanguageFeedbackService(ChatModel chatModel, String model) {
+        this.chat = ChatClient.create(chatModel);
+        this.model = model;
+        this.systemPrompt = loadPrompt().replace("{rubric}", rubricText());
+    }
+
+    public LanguageFeedback evaluate(String question, List<TranscriptSpan> spans) {
+        SpeechMetrics metrics = SpeechMetrics.of(spans);
+        if (spans.isEmpty()) {
+            // 발화가 없으면 LLM 을 부르지 않는다. 판정 불가로 돌려준다(관측 못 한 것을 0으로 만들지 않음)
+            return FeedbackValidator.validate(null, spans, metrics, PROMPT_VERSION, model);
+        }
+        LlmFeedback raw = chat.prompt()
+            .system(systemPrompt)
+            .user(userMessage(question, spans, metrics))
+            .call()
+            .entity(LlmFeedback.class);
+        return FeedbackValidator.validate(raw, spans, metrics, PROMPT_VERSION, model);
+    }
+
+    static String userMessage(String question, List<TranscriptSpan> spans, SpeechMetrics m) {
+        String transcript = spans.stream()
+            .map(s -> "[" + s.id() + "] " + s.text())
+            .collect(Collectors.joining("\n"));
+        return """
+            질문: %s
+
+            답변 전사(발화 id 와 내용):
+            %s
+
+            말하기 지표(코드 계산):
+            - 발화 시간: %.1f초
+            - 말 속도: %s 음절/분
+            - 군말: %d회 (%s 회/분)
+            - 3초 이상 침묵: %d회
+            """.formatted(question, transcript, m.speakingMs() / 1000.0,
+            m.syllablesPerMin() == null ? "측정 불가" : m.syllablesPerMin(),
+            m.fillerCount(), m.fillersPerMin() == null ? "측정 불가" : m.fillersPerMin(),
+            m.longSilences().size());
+    }
+
+    static String rubricText() {
+        StringBuilder sb = new StringBuilder();
+        for (RubricKey k : RubricKey.values()) {
+            sb.append("- ").append(k.name()).append(": ").append(k.label()).append(" — ").append(k.criterion())
+                .append('\n');
+        }
+        return sb.toString();
+    }
+
+    private static String loadPrompt() {
+        try {
+            return new ClassPathResource("prompts/" + PROMPT_VERSION + ".md")
+                .getContentAsString(StandardCharsets.UTF_8);
+        } catch (IOException e) {
+            throw new UncheckedIOException("프롬프트 파일을 읽을 수 없다: " + PROMPT_VERSION, e);
+        }
+    }
+}
