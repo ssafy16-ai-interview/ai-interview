@@ -125,6 +125,27 @@ class C3RulesTest(unittest.TestCase):
         face[br.R_IRIS], face[br.L_IRIS] = (0.43, 0.47), (0.53, 0.47)  # 둘 다 화면 왼쪽으로
         self.assertLess(br.gaze_ratio(face), 0.4)
 
+    def test_gaze_vertical_ratio(self):
+        face = make_face()
+        face[br.R_EYE_OUT], face[br.R_EYE_IN] = (0.43, 0.47), (0.47, 0.47)  # 눈 폭 0.04
+        face[br.L_EYE_IN], face[br.L_EYE_OUT] = (0.53, 0.47), (0.57, 0.47)
+        face[br.R_LID_UP], face[br.R_LID_DOWN] = (0.45, 0.46), (0.45, 0.48)
+        face[br.L_LID_UP], face[br.L_LID_DOWN] = (0.55, 0.46), (0.55, 0.48)
+        face[br.R_IRIS], face[br.L_IRIS] = (0.45, 0.47), (0.55, 0.47)
+        self.assertAlmostEqual(br.gaze_vertical_ratio(face), 0.5)
+        face[br.R_IRIS], face[br.L_IRIS] = (0.45, 0.475), (0.55, 0.475)  # 아래로
+        self.assertGreater(br.gaze_vertical_ratio(face), 0.5)
+        face[br.R_LID_DOWN] = (0.45, 0.465)  # 간격 0.005 < 눈 폭 0.04 × 0.15 → 깜빡임
+        self.assertIsNone(br.gaze_vertical_ratio(face))
+
+    def test_gaze_offset_deg(self):
+        base = {"yaw": 0, "gaze": 0.5, "look_lr": 0, "pitch": 0, "gaze_v": 0.5, "look_vert": 0}
+        self.assertEqual(br.gaze_offset_deg(dict(base), base), (0, 0))
+        h, v = br.gaze_offset_deg(dict(base, yaw=10), base)  # 고개만 10° 돌림
+        self.assertAlmostEqual(h, 10 * br.GAZE_H_COEF["yaw"])
+        self.assertEqual(v, 0)
+        self.assertEqual(br.gaze_offset_deg(dict(base, pitch=None), base)[1], None)
+
     def test_blend_scores(self):
         s = br.blend_scores({"mouthSmileLeft": 0.6, "mouthSmileRight": 0.4})
         self.assertAlmostEqual(s["smile"], 0.5)

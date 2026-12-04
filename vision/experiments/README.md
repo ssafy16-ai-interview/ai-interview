@@ -27,6 +27,8 @@ vision/.venv/Scripts/python -m unittest discover -s vision/experiments/tests    
 - `ai02_features.py`: C-3·P1 행동(고개 돌림·숙임·젓기, 몸 흔들림, 시선, 머리·안경 만지기, 미소)의 프레임별 값, 본인 기준값, 행동별 후보 구간을 뽑는다. 출력은 `<out>/<영상>/<행동>/candidates.json`이라 `ai02_judge.py`에 그대로 넣는다.
 - `ai02_judge.py`: GPT·Gemini로 판정한다. 키는 환경 변수 `GMS_KEY`에서 읽는다.
 - `ai02_review.py`: 사람이 검수할 `review.csv`를 만든다.
+- `disfa_eval.py`: 공개 데이터 DISFA(전문가 표정 라벨)로 미소·찌푸림 문턱값을 맞추고 다른 사람으로 평가한다. 프레임은 외부 API로 보내지 않는다.
+- `mpii_gaze_eval.py`: 공개 데이터 MPIIFaceGaze(노트북 웹캠 시선 각도)로 시선 지표 → 각도 계수를 맞추고 평가한다.
 - 프레임·판정·검수표는 전부 저장소 밖에 둔다. 얼굴이 나오는 프레임을 외부 API로 보내기 전에 촬영자 동의를 받는다.
 
 각 실험에 적을 것: 목적, 입력 영상 조건(길이·해상도·fps, 영상 자체는 Git 제외), 하드웨어, 재현 명령, 결과 파일 위치.

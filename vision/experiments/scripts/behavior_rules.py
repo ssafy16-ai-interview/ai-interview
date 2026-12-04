@@ -134,16 +134,22 @@ HEAD_TURN_DEG = 25.0        # C1-2 |yaw − 기준| ≥ 25°
 HEAD_TURN_MIN_S = 1.5
 HEAD_DOWN_DEG = 20.0        # C1-3 pitch − 기준 ≥ 20° (아래)
 HEAD_DOWN_MIN_S = 2.0
-GAZE_OFF_RATIO = 0.12       # 눈동자 가로 위치(0~1)가 기준에서 0.12 이상 벗어남
 GAZE_OFF_MIN_S = 1.5
-SMILE_SCORE = 0.30          # mouthSmileLeft/Right 평균
-BROW_DOWN_SCORE = 0.40      # browDownLeft/Right 평균
+# 시선 각도 = 머리 각도 + 눈 위치를 MPIIFaceGaze(노트북 웹캠 15명) 정답 각도에 맞춘 계수 (ai-02-behavior.md 4차).
+# 본인 기준값과의 차이에 곱한다. 평가용 5명 캘리브레이션 후 평균 오차: 가로 2.9°, 세로 4.3°
+GAZE_H_COEF = {"yaw": 0.94, "gaze": 152.6, "look_lr": 9.8}
+GAZE_V_COEF = {"pitch": 0.69, "gaze_v": -5.1, "look_vert": 27.3}
+GAZE_OFF_H_DEG = 15.0       # 기준 대비 가로 15° [임시] 이상 (오차 2.9° 의 약 5배)
+GAZE_OFF_V_DEG = 15.0       # 기준 대비 세로 15° [임시] 이상. 세로는 오차가 커서 크게 벗어날 때만 본다
+# DISFA(전문가 FACS 라벨) 학습용 3명으로 맞춘 값. 처음 보는 3명에서 F1 0.86 (0.30 일 때 0.53)
+SMILE_SCORE = 0.73          # mouthSmileLeft/Right 평균
+# 찌푸림은 절대값이 사람마다 크게 달라(DISFA F1 0.37) 영상 앞 기준값 대비로 본다(F1 0.53). 피드백에는 쓰지 않는 참고값
+BROW_DOWN_DELTA = 0.03
 HAIR_SIDE_MARGIN = 0.20     # 머리 영역: 얼굴 폭의 20%씩 좌우로 넓힘
 HAIR_HEIGHT = 0.60          # 머리 영역: 얼굴 위쪽 끝에서 얼굴 높이의 60%까지 위
 GLASSES_RADIUS = 0.15       # 콧등·눈꼬리에서 얼굴 폭의 15% 안
 GLASSES_MAX_S = 2.0         # 안경 고쳐 쓰기는 짧은 동작
 GLASSES_MIN_S = 0.2
-GAZE_DOWN_DELTA = 0.20       # eyeLookDown − 기준 ≥ 0.20 [임시] (세로 시선, 3차에서 분포 보고 조정)
 OCCLUSION_GUARD_S = 1.0      # 카메라 가림 전후 1초 [임시] 안의 짧은 손 동작은 버린다
 # C1-4 head_shake: 3초 창에서 yaw 방향 전환 4회 이상, 폭 15° 초과. 전환은 직전 꼭짓점에서 5° [임시] 이상 되돌아올 때만
 SHAKE_WINDOW_S, SHAKE_CHANGES, SHAKE_RANGE_DEG, SHAKE_DEADBAND_DEG = 3.0, 4, 15.0, 5.0
@@ -187,6 +193,38 @@ def gaze_ratio(face) -> float | None:
     return (r + (1 - l)) / 2
 
 
+R_LID_UP, R_LID_DOWN, L_LID_UP, L_LID_DOWN = 159, 145, 386, 374
+EYE_OPEN_MIN = 0.15  # 눈꺼풀 간격 / 눈 폭
+
+
+def gaze_vertical_ratio(face) -> float | None:
+    """두 눈의 눈동자 세로 위치 평균. 0=윗눈꺼풀, 1=아랫눈꺼풀. 아래를 볼수록 커진다."""
+    if face is None or len(face) <= L_IRIS:
+        return None
+    vals = []
+    for up, down, iris, a, b in ((R_LID_UP, R_LID_DOWN, R_IRIS, R_EYE_OUT, R_EYE_IN),
+                                 (L_LID_UP, L_LID_DOWN, L_IRIS, L_EYE_IN, L_EYE_OUT)):
+        y0, y1 = face[up][1], face[down][1]
+        width = abs(face[b][0] - face[a][0])
+        # 깜빡임: 눈꺼풀 간격이 눈 폭의 15% 미만이면 나눗셈이 폭주한다(p01 실측 −718°) → 판정 불가
+        if width < 1e-6 or (y1 - y0) < EYE_OPEN_MIN * width:
+            return None
+        vals.append((face[iris][1] - y0) / (y1 - y0))
+    return sum(vals) / 2
+
+
+def gaze_offset_deg(row: dict, base: dict) -> tuple[float | None, float | None]:
+    """본인 기준값 대비 시선이 벗어난 (가로°, 세로°). 세로 + = 아래. 값이 하나라도 없으면 그 축은 None.
+
+    row·base 에 yaw, gaze, look_lr (가로)와 pitch, gaze_v, look_vert (세로)가 있어야 한다.
+    """
+    def combine(coef):
+        if any(row.get(k) is None or base.get(k) is None for k in coef):
+            return None
+        return sum(c * (row[k] - base[k]) for k, c in coef.items())
+    return combine(GAZE_H_COEF), combine(GAZE_V_COEF)
+
+
 def blend_scores(blendshapes: dict[str, float]) -> dict[str, float]:
     """표정 수치에서 미소·미간 찌푸림·입꼬리 내림 점수(0~1)를 뽑는다."""
     def avg(a, b):
@@ -198,6 +236,9 @@ def blend_scores(blendshapes: dict[str, float]) -> dict[str, float]:
         # 홍채 가로 비율(gaze_ratio)은 위아래 시선을 못 본다. 세로는 표정 수치로 본다(ai-02-behavior.md 3차)
         "look_down": avg("eyeLookDownLeft", "eyeLookDownRight"),
         "look_up": avg("eyeLookUpLeft", "eyeLookUpRight"),
+        # 화면 기준 오른쪽을 볼수록 + (왼눈은 바깥쪽, 오른눈은 안쪽으로 감)
+        "look_lr": (blendshapes.get("eyeLookOutLeft", 0.0) + blendshapes.get("eyeLookInRight", 0.0)
+                    - blendshapes.get("eyeLookInLeft", 0.0) - blendshapes.get("eyeLookOutRight", 0.0)) / 2,
     }
 
 
@@ -271,8 +312,9 @@ def turning_points(times_s: list[float], values: list[float | None], deadband: f
     None(얼굴 미검출)은 건너뛴다.
     """
     turns: list[float] = []
-    extreme = direction = None  # direction: +1 증가 중, -1 감소 중
-    extreme_t = None
+    extreme: float | None = None
+    direction: int | None = None  # +1 증가 중, -1 감소 중
+    extreme_t = 0.0  # extreme 과 같이 채워진다
     for t, v in zip(times_s, values):
         if v is None:
             continue
