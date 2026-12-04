@@ -27,7 +27,7 @@
 | FE-02 | FE | 분석·보고서·증빙 UI | REPORT-01, FE-01 | 승규 | 미착수 | |
 | FLOW-01 | BE/FE/AI | 꼬리질문 2회·재답변·마치기 | FE-02, AI-03 | 승규(흐름·화면)·진영(꼬리질문 생성, ai-worker) | 미착수 | |
 | HISTORY-01 | BE/FE | 홈·면접 기록·기간 필터 | CORE-01, REPORT-01 | 승규 | 미착수 | |
-| COMPARE-01 | BE/AI | 이전 피드백 자동 비교 | REPORT-01, AI-02 | 진영 | 진행 중 (비교 규칙 첫 구현: 정의 버전·측정 불가·관측 시간 부족은 비교 불가, 임계값 검증 전은 PENDING_CRITERIA, 방향별 개선·연습 필요. 단위 테스트 8개. 보고서 지표 연결은 REPORT-01 뒤) | `backend/ai-worker/.../compare/FeedbackComparator.java`, `FeedbackComparatorTest` |
+| COMPARE-01 | BE/AI | 이전 피드백 자동 비교 | REPORT-01, AI-02 | 진영 | 진행 중 (비교 규칙 첫 구현: 정의 버전·측정 불가·관측 시간 부족은 비교 불가, 임계값 검증 전은 PENDING_CRITERIA, 방향별 개선·연습 필요. 단위 테스트 8개. 말하기 지표 → report_metrics 줄 → 비교기 연결과 테스트 4개(12-05). 비언어 지표 연결과 저장은 REPORT-01 뒤) | `backend/ai-worker/.../compare/FeedbackComparator.java`, `FeedbackComparatorTest` |
 | RAG-01 | BE | 지식 수집·색인·검색 | ENV-01 | 진영 | 진행 중 (청크·색인·검색·인용 검증, 씨앗 지식 6개(자체 작성), 실제 임베딩 1위 8/10·3위 9/10. Qdrant 연결·색인 작업 흐름 남음) | `backend/ai-worker/.../rag/`, `RagTest`, `docs/research/rag-01-knowledge.md` |
 | CHAT-01 | BE/FE | RAG 면접 코치 | RAG-01, FE-04, REPORT-01 | 진영(AI)·승규(FE) | 미착수 | |
 | DATA-01 | BE | 삭제·철회·보관 만료 | AUTH-01, MEDIA-01, RAG-01 | 승규 | 미착수 | |

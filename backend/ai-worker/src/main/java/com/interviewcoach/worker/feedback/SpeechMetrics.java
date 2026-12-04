@@ -13,10 +13,11 @@ import java.util.regex.Pattern;
  * @param syllablesPerMin   한글 음절 수 ÷ 발화 시간(분). 발화가 없으면 null(관측 못 함)
  * @param fillersPerMin     군말 수 ÷ 발화 시간(분). 발화가 없으면 null
  * @param fillerCount       군말 수
+ * @param syllableCount     한글 음절 수(말 속도의 분자)
  * @param longSilences      구간 사이 침묵이 LONG_SILENCE_MS 이상인 곳(시작·끝 ms)
  */
 public record SpeechMetrics(int speakingMs, Double syllablesPerMin, Double fillersPerMin, int fillerCount,
-                            List<int[]> longSilences) {
+                            List<int[]> longSilences, int syllableCount) {
 
     public static final int LONG_SILENCE_MS = 3000; // 평가 기준 B 의 시작값 [임시]
 
@@ -50,11 +51,11 @@ public record SpeechMetrics(int speakingMs, Double syllablesPerMin, Double fille
             prev = s;
         }
         if (speakingMs == 0) {
-            return new SpeechMetrics(0, null, null, 0, List.of());
+            return new SpeechMetrics(0, null, null, 0, List.of(), 0);
         }
         double minutes = speakingMs / 60000.0;
         return new SpeechMetrics(speakingMs, round1(syllables / minutes), round1(fillers / minutes), fillers,
-            List.copyOf(silences));
+            List.copyOf(silences), syllables);
     }
 
     private static int count(Matcher m) {
