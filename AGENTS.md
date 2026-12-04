@@ -12,7 +12,7 @@
 
 1. `date '+%m-%d %H:%M'`으로 **작업 시작 시각**을 확인한다. `docs/WORKLOG.md`에는 이 시각을 쓴다. 지어내지 않는다.
 2. `git status`로 커밋 안 된 변경을 본다. 있으면 건드리지 말고 먼저 알린다.
-3. `git pull --ff-only`로 최신 `main`을 받는다. 충돌이 나면 멈추고 알린다.
+3. `git switch main && git pull --ff-only`로 최신 `main`을 받는다. 충돌이 나면 멈추고 알린다. 새 작업이면 여기서 작업 브랜치를 만든다(3절).
 4. `git log --oneline -15`로 상대 팀원이 무엇을 올렸는지 본다.
 5. 문서를 이 순서로 읽는다: `docs/WORKLOG.md` 마지막 10줄 → `docs/HANDOFF.md` → `docs/REQUIREMENTS.md` → `docs/DECISIONS.md` → `docs/STRUCTURE.md`. 맡은 작업의 노션 문서(`docs/spec/README.md`의 표)도 읽는다. 처음이면 `TEAM.md`도 읽는다.
 6. 현재 상태를 3줄(마지막으로 올라온 것 / 내 작업의 상태 / 겹치거나 막히는 것)로 보고한 뒤 시작한다.
@@ -38,7 +38,7 @@
 ### 올리기 직전
 
 1. `bash scripts/check.sh`에 `[!!]`가 없는지 본다.
-2. `git pull --rebase`로 그사이 올라온 것을 받고 올린다. `--force`는 쓰지 않는다.
+2. `git fetch` 뒤 `git merge origin/main`으로 그사이 올라온 것을 내 브랜치에 받고, 내 브랜치를 push 해서 PR을 연다. `--force`는 쓰지 않는다(이미 올린 브랜치를 rebase 하면 force가 필요해지므로 merge로 받는다).
 
 ## 0-1. 사실은 원문·실측으로 확인한다 (추정 금지)
 
@@ -75,9 +75,41 @@
 
 ## 3. Git
 
-- 기본 흐름은 `TEAM.md` 「일하는 방식」을 따른다(브랜치·PR 규칙은 팀이 확정).
+두 사람이 같은 저장소에서 서로 덮어쓰지 않기 위한 규칙이다.
+
+### 브랜치와 PR
+
+- **코드는 `main`에 직접 push 하지 않는다.** 작업 하나마다 브랜치를 만들고 PR로 합친다.
+- 예외: **문서만 바꾸는 커밋**(`docs/`, `*.md`)은 `main`에 바로 push 해도 된다. 올리기 전에 `git pull --ff-only`(또는 `git pull --rebase`, 아직 안 올린 커밋일 때만)로 최신을 받는다.
+- 브랜치 이름: `feat/CORE-01-session-api`처럼 `종류/작업ID-짧은설명`. 종류는 커밋 메시지와 같다(`feat`, `fix`, `docs`, `chore`, `test`).
+- 브랜치 하나에 작업 하나. 다른 작업이 섞이면 브랜치를 나눈다.
+- PR은 상대 확인 없이 본인이 합쳐도 된다. 단 아래 「같이 쓰는 곳」을 바꾼 PR은 상대가 확인한 뒤 합친다.
+- 합칠 때는 **Squash and merge**, 합친 브랜치는 지운다.
+- 브랜치를 하루 넘게 들고 있지 않는다. 길어지면 중간 단계로 나눠 먼저 합친다(오래 갈수록 충돌이 커진다).
+
+### 폴더 담당
+
+담당자는 `TEAM.md` 「맡은 일」 표를 따른다(지금은 잠정). **남의 담당 폴더는 고치지 않고 상대에게 요청한다.** 급하면 고친 뒤 PR에 상대를 리뷰어로 지정한다.
+
+| 폴더 | 담당 |
+| --- | --- |
+| `vision/`, `backend/ai-worker/` | 진영 (AI·서버 2개) |
+| `frontend/`, `backend/api/` | 승규 (프론트·API·DB) |
+| `docs/STRUCTURE.md` | 승규 |
+| 같이 쓰는 곳: `contracts/`(서비스 간 통신 규격), `backend/common/`, DB 마이그레이션(`backend/common/src/main/resources/db/migration/`), `infra/`, `.env.example`, 서버 내부 계약·API 모양(노션 10), `AGENTS.md`, `scripts/` | 둘 다. **바꾸기 전에 상대에게 알리고, PR은 상대 확인 후 합친다** |
+
+- DB 마이그레이션 파일은 한 번 `main`에 들어가면 고치지 않고 다음 번호(V6, V7…)로 새로 만든다. 번호가 겹치지 않게 만들기 전에 상대에게 번호를 말한다.
+- API 요청·응답 모양을 바꾸면 노션 10번과 다르게 되므로 `docs/spec/CHANGES.md`에 한 줄 적고, 프론트·백엔드 양쪽이 같은 PR 또는 연달아 맞춘다.
+
+### 문서 충돌
+
+- `docs/WORKLOG.md`는 맨 아래에 더하기만 하므로 충돌이 나면 **두 줄 모두 남긴다**(`.gitattributes`에 `merge=union`을 걸어 로컬 merge에서는 자동으로 둘 다 남는다).
+- `docs/REQUIREMENTS.md`, `docs/HANDOFF.md` 같은 표는 **자기 작업의 줄만** 고친다.
+
+### 금지
+
 - `git push --force`, `git reset --hard`, `git clean`, `rm -rf`는 사용자 승인 없이 실행하지 않는다.
-- 상대가 작업 중인 파일은 건드리지 않는다. 고쳐야 하면 먼저 알린다.
+- 상대 브랜치에 push 하지 않는다.
 
 ## 4. 비밀 값과 개인정보
 
@@ -96,6 +128,7 @@
 | 파일 | 갱신 시점 |
 | --- | --- |
 | `docs/WORKLOG.md` | **커밋할 때마다 맨 아래에 한 줄**. 더하기만 한다 |
+| `docs/PREDEV.md` | 착수 전 항목이 끝나거나 합의될 때 |
 | `docs/REQUIREMENTS.md` | 작업 하나가 끝날 때마다 상태와 증거 |
 | `docs/DECISIONS.md` | 설계에 없는 결정, 오류를 고쳤을 때 |
 | `docs/spec/CHANGES.md` | 노션 설계와 달라질 때 |

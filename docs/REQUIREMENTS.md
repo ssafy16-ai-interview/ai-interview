@@ -8,30 +8,32 @@
 
 ## 작업 22개
 
+담당은 **잠정**이다(12-04, `TEAM.md` 「맡은 일」). 확정되면 이 문장을 지운다.
+
 | ID | 영역 | 작업 | 선행 | 담당 | 상태 | 증거 |
 | --- | --- | --- | --- | --- | --- | --- |
-| ENV-01 | 공통 | 개발 환경·버전·CI | 없음 | | 미착수 | |
-| AUTH-01 | BE | JWT 인증 및 V5 마이그레이션 | ENV-01 | | 진행 중 (SQL·ERD·MySQL 검증 완료, Spring 구현 미착수) | 노션 09-1 검증 로그 |
-| FE-01 | FE | Vue 공통 골격·14개 화면 | ENV-01 | | 미착수 | |
-| FE-04 | FE/BE | 처리 동의·계정·개인정보 화면 | AUTH-01, FE-01 | | 미착수 | |
-| CORE-01 | BE | 질문·세션·ROOT 라운드 | AUTH-01 | | 미착수 | |
-| AI-01 | AI | 5분 실영상 PoC·시간 예산 | ENV-01 | | 미착수 | |
-| AI-02 | AI | 비언어 감지와 관측 품질 | AI-01 | | 미착수 | |
-| MEDIA-01 | BE | 원본 저장·청크 업로드 | CORE-01 | | 미착수 | |
-| MEDIA-02 | FE/AI | 환경 점검·촬영·실시간 전송 | FE-04, MEDIA-01, AI-01 | | 미착수 | |
-| PIPE-01 | BE/AI | RabbitMQ 비동기 분석 | ENV-01, CORE-01 | | 미착수 | |
-| AI-03 | BE/AI | Spring AI 언어 피드백 | AI-01, PIPE-01 | | 미착수 | |
-| REPORT-01 | BE | 보고서 조립·상태·SSE | AI-02, AI-03, MEDIA-01 | | 미착수 | |
-| FE-02 | FE | 분석·보고서·증빙 UI | REPORT-01, FE-01 | | 미착수 | |
-| FLOW-01 | BE/FE | 꼬리질문 2회·재답변·마치기 | FE-02 | | 미착수 | |
-| HISTORY-01 | BE/FE | 홈·면접 기록·기간 필터 | CORE-01, REPORT-01 | | 미착수 | |
-| COMPARE-01 | BE/AI | 이전 피드백 자동 비교 | REPORT-01, AI-02 | | 미착수 | |
-| RAG-01 | BE | 지식 수집·색인·검색 | ENV-01 | | 미착수 | |
-| CHAT-01 | BE/FE | RAG 면접 코치 | RAG-01, FE-04, REPORT-01 | | 미착수 | |
-| DATA-01 | BE | 삭제·철회·보관 만료 | AUTH-01, MEDIA-01, RAG-01 | | 미착수 | |
-| QA-01 | 공통 | 핵심 흐름 통합 검증 | FE-02, FLOW-01, HISTORY-01, COMPARE-01, CHAT-01, DATA-01 | | 미착수 | |
-| PERF-01 | 공통 | 동시성·2분 목표 검증 | AI-01, QA-01 | | 미착수 | |
-| DEPLOY-01 | 공통 | EC2 배포·운영 인수 | ENV-01, QA-01, PERF-01 | | 미착수 | |
+| ENV-01 | 공통 | 개발 환경·버전·CI | 없음 | 둘 다 | 미착수 | |
+| AUTH-01 | BE | JWT 인증 및 V5 마이그레이션 | ENV-01 | 승규 | 진행 중 (SQL·ERD·MySQL 검증 완료, Spring 구현 미착수) | 노션 09-1 검증 로그 |
+| FE-01 | FE | Vue 공통 골격·14개 화면 | ENV-01 | 승규 | 미착수 | |
+| FE-04 | FE/BE | 처리 동의·계정·개인정보 화면 | AUTH-01, FE-01 | 승규 | 미착수 | |
+| CORE-01 | BE | 질문·세션·ROOT 라운드 | AUTH-01 | 승규 | 미착수 | |
+| AI-01 | AI | 5분 실영상 PoC·시간 예산 | ENV-01 | 진영 | 미착수 | |
+| AI-02 | AI | 비언어 감지와 관측 품질 | AI-01 | 진영 | 미착수 | |
+| MEDIA-01 | BE | 원본 저장·청크 업로드 | CORE-01 | 승규 (진영으로 옮길지 논의) | 미착수 | |
+| MEDIA-02 | FE/AI | 환경 점검·촬영·실시간 전송 | FE-04, MEDIA-01, AI-01 | 승규(FE)·진영(vision 수신) | 미착수 | |
+| PIPE-01 | BE/AI | RabbitMQ 비동기 분석 | ENV-01, CORE-01 | 승규(api)·진영(worker) | 미착수 | |
+| AI-03 | BE/AI | Spring AI 언어 피드백 | AI-01, PIPE-01 | 진영 | 미착수 | |
+| REPORT-01 | BE | 보고서 조립·상태·SSE | AI-02, AI-03, MEDIA-01 | 승규 (진영으로 옮길지 논의) | 미착수 | |
+| FE-02 | FE | 분석·보고서·증빙 UI | REPORT-01, FE-01 | 승규 | 미착수 | |
+| FLOW-01 | BE/FE | 꼬리질문 2회·재답변·마치기 | FE-02 | 승규 | 미착수 | |
+| HISTORY-01 | BE/FE | 홈·면접 기록·기간 필터 | CORE-01, REPORT-01 | 승규 | 미착수 | |
+| COMPARE-01 | BE/AI | 이전 피드백 자동 비교 | REPORT-01, AI-02 | 진영 | 미착수 | |
+| RAG-01 | BE | 지식 수집·색인·검색 | ENV-01 | 진영 | 미착수 | |
+| CHAT-01 | BE/FE | RAG 면접 코치 | RAG-01, FE-04, REPORT-01 | 진영(AI)·승규(FE) | 미착수 | |
+| DATA-01 | BE | 삭제·철회·보관 만료 | AUTH-01, MEDIA-01, RAG-01 | 승규 (진영으로 옮길지 논의) | 미착수 | |
+| QA-01 | 공통 | 핵심 흐름 통합 검증 | FE-02, FLOW-01, HISTORY-01, COMPARE-01, CHAT-01, DATA-01 | 둘 다 | 미착수 | |
+| PERF-01 | 공통 | 동시성·2분 목표 검증 | AI-01, QA-01 | 둘 다 | 미착수 | |
+| DEPLOY-01 | 공통 | EC2 배포·운영 인수 | ENV-01, QA-01, PERF-01 | 둘 다 | 미착수 | |
 
 ## 제출 요건
 

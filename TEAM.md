@@ -29,12 +29,15 @@
 
 ## 맡은 일
 
-노션 12번 문서의 제안: 한 명이 FE·미디어 UX, 다른 한 명이 BE·AI 연계를 중심으로 맡고 AUTH·촬영·보고서의 API 계약은 함께 확인한다. 확정되면 아래 표를 채운다.
+**잠정 (12-04 대화 기준, 확정 전).** 노션 feature & Workflow 메모의 "AI랑 서버 2개"를 설계 v2.0의 실행 단위에 맞춘 것이다. 작업별 담당은 `docs/REQUIREMENTS.md`.
 
-| 역할 | 맡는 것 | 담당 |
+| 사람 | 맡는 것 | 폴더 |
 | --- | --- | --- |
-| FE·미디어 | Vue 화면 14개, 촬영·업로드, 보고서·근거 재생 UI | 미정 |
-| BE·AI | Spring 인증·세션·분석 파이프라인, Spring AI, RAG | 미정 |
+| 진영 | AI와 서버 2개: ① 영상 분석 서버(vision-api·vision-worker, MediaPipe, 실시간 STT 연결) ② LLM 호출 서버(ai-worker, Spring AI 평가·꼬리질문·RAG 챗봇), 평가 기준·프롬프트, S3 | `vision/`, `backend/ai-worker/` |
+| 승규 | 프론트(Vue 화면 14개, 촬영·업로드, 보고서·근거 재생 UI), API 서버(인증·세션·업로드·보고서 게시·SSE), DB | `frontend/`, `backend/api/` |
+| 같이 | 서버 내부 계약(노션 10), DB 마이그레이션, `backend/common/`, `infra/` | |
+
+- 이대로면 작업 수가 승규 쪽에 몰린다(약 12 : 7). MEDIA-01(S3 원본 저장), REPORT-01(보고서 조립), DATA-01(보관 만료)을 진영 쪽으로 옮길지 정한다.
 
 ## 일하는 방식
 
@@ -42,7 +45,16 @@
 2. 작업 하나를 구현하고 테스트를 붙인다. 상대가 작업 중인 파일은 건드리지 않는다.
 3. **문서를 코드와 같이 고친다**: `docs/WORKLOG.md` 한 줄(항상), `docs/REQUIREMENTS.md` 상태, `docs/HANDOFF.md` 현재 상태
 4. `bash scripts/check.sh`에 `[!!]`가 없는지 본다.
-5. 올린다. 브랜치·PR 규칙은 아래 "확인해 주세요"에서 확정한다. `--force`는 쓰지 않는다.
+5. 작업 브랜치(`feat/CORE-01-설명`)를 push 하고 PR을 연다. `main`에 직접 push 하지 않는다. 남의 담당 폴더와 「같이 쓰는 곳」 규칙은 `AGENTS.md` 3절. `--force`는 쓰지 않는다.
+
+```bash
+git switch main && git pull --ff-only
+git switch -c feat/CORE-01-session-api      # 작업 하나 = 브랜치 하나
+# ... 작업, 커밋 ...
+bash scripts/check.sh
+git fetch && git merge origin/main           # 그사이 올라온 것 받기
+git push -u origin feat/CORE-01-session-api  # GitHub에서 PR → Squash and merge
+```
 
 ### AI 도구별 시작 방법
 
@@ -81,6 +93,7 @@ bash scripts/check.sh
 | `docs/spec/README.md` | 노션 설계 문서 링크와 읽는 순서 |
 | `docs/spec/CHANGES.md` | 노션 설계와 달라진 점 |
 | `docs/STRUCTURE.md` | 지금 폴더 구조와 목표 구조 |
+| `docs/PREDEV.md` | 개발 착수 전에 끝내거나 합의할 것 |
 | `docs/REQUIREMENTS.md` | 작업 22개의 진행 상태 |
 | `docs/DECISIONS.md` | 설계에 없는 결정과 오류 기록 |
 | `docs/HANDOFF.md` | 현재 상태, 다음 할 일 |
@@ -90,7 +103,7 @@ bash scripts/check.sh
 ## 확인해 주세요
 
 - [ ] **이 작업 규칙(`AGENTS.md`)에 동의하는가.** 특히 0절 "시작 전에 최신과 문서 파악, 끝나면 문서 갱신"
-- [ ] **브랜치 규칙.** (A) `main`에 바로 push — 빠르지만 서로 덮어쓸 위험, (B) 작업별 브랜치 + PR, 상대 확인 없이 본인이 병합 가능 — 기록이 남고 충돌을 PR에서 본다
-- [ ] **역할 분담** (위 표)
+- [x] **브랜치 규칙:** 작업별 브랜치 + PR, Squash and merge. 본인이 합쳐도 되지만 「같이 쓰는 곳」(infra, DB 마이그레이션, API 모양, 규칙·스크립트)을 바꾼 PR은 상대 확인 후 합친다 (`AGENTS.md` 3절)
+- [ ] **역할 분담** (위 표). 폴더 담당이 이 표를 따르므로 브랜치 규칙이 제대로 돌려면 먼저 정해야 한다
 - [x] **팀 GitHub 저장소:** `github.com/ssafy16-ai-interview/ai-interview` (Organization, 공개 예정). 커밋 이메일은 각자 GitHub noreply 주소로 설정한다: `git config user.email "<숫자>+<아이디>@users.noreply.github.com"` (GitHub Settings → Emails에서 확인). 저장소에 실명이 들어가는 것에 동의하는지도 확인해 주세요
 - [ ] **범위 조정 여부.** 비전 처리를 Python 서버 대신 브라우저 MediaPipe로 옮기면 VISION EC2·프레임 WSS가 빠진다 (논의 후 `docs/spec/CHANGES.md`에 기록)

@@ -17,7 +17,18 @@
 | 11 | 개발 착수 점검·화면–API–DB 추적표 | 전체 | https://app.notion.com/p/428a8b65befa81478bfef4429b78f201 |
 | 12 | 기능별 개발 작업·완료 기준 (22개) | 전체 (`docs/REQUIREMENTS.md`의 원본) | https://app.notion.com/p/428a8b65befa81c19608d4ae027ed121 |
 
-06·07은 노션 문서 목록에 없다.
+06·07은 노션 문서 목록에 없다(빠진 것인지 확인 필요, `docs/PREDEV.md`).
+
+그 밖의 노션 페이지:
+
+| 페이지 | 내용 | 링크 |
+| --- | --- | --- |
+| Idea FIX | 확정된 주제·사용자 경험·스택 요약 (v2.0) | https://app.notion.com/p/41ba8b65befa81f8b76adacf98a7b867 |
+| feature & Workflow | 초기 회의 메모(일정, 정기 회의, 역할 후보, TODO). 작업 보드는 비어 있음 | https://app.notion.com/p/41ba8b65befa814d9935cb7958932900 |
+| test | AI-01 1차 측정(MediaPipe·Ollama·ChatGPT 처리 시간) → `docs/research/ai-01-timing.md` | https://app.notion.com/p/42ba8b65befa80d6bcd1d830141499e9 |
+| Reference | 기술 공식 문서 링크 | https://app.notion.com/p/41ba8b65befa812d8580c35e2121614f |
+
+이 저장소에서 설계에 더한 것: `evaluation-criteria.md`(평가 기준 초안, `CHANGES.md` C-01).
 
 ## 노션과 맞지 않는 것으로 알려진 곳 (2026-12-04 읽기 기준)
 

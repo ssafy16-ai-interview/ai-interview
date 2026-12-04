@@ -56,7 +56,11 @@ big=$(git ls-files 2>/dev/null | grep -iE '\.(mp4|webm|mov|mkv|wav|m4a)$' | head
 
 echo "== 4. git"
 branch=$(git branch --show-current 2>/dev/null)
-ok "브랜치: $branch"
+if [ "$branch" = "main" ]; then
+  note "main 브랜치에 있음. 작업은 브랜치를 만들어서 한다 (git switch -c feat/작업ID-설명)"
+else
+  ok "브랜치: $branch"
+fi
 ch=$(git status --porcelain | wc -l | tr -d ' ')
 if [ "$ch" = "0" ]; then ok "커밋 안 된 변경 없음"; else note "커밋 안 된 변경 ${ch}개"; git status --short | head -10; fi
 marks=$(git grep -n -E '^(<<<<<<< |>>>>>>> )' -- . ':!scripts/check.sh' 2>/dev/null | head -5)
@@ -74,11 +78,17 @@ else
 fi
 if [ -n "$base" ] && git rev-parse --verify -q "$base" >/dev/null 2>&1; then
   behind=$(git rev-list --count HEAD.."$base")
-  [ "$behind" = "0" ] && ok "origin/main 의 최신 커밋을 포함함" || ng "origin/main 보다 ${behind} 커밋 뒤처짐 → git pull --rebase"
+  [ "$behind" = "0" ] && ok "origin/main 의 최신 커밋을 포함함" || ng "origin/main 보다 ${behind} 커밋 뒤처짐 → git fetch && git merge origin/main"
   changed=$( { git diff --name-only "$base"...HEAD; git diff --name-only HEAD; git ls-files --others --exclude-standard; } 2>/dev/null | sort -u)
 else
   changed=$( { git diff --name-only HEAD 2>/dev/null; git ls-files --others --exclude-standard; } | sort -u)
 fi
+if [ "$branch" = "main" ] && [ -n "$base" ] && git rev-parse --verify -q "$base" >/dev/null 2>&1; then
+  ahead_code=$(git diff --name-only "$base"...HEAD 2>/dev/null | grep -vE '^docs/|\.md$' | head -5)
+  [ -z "$ahead_code" ] || { ng "main 에 문서가 아닌 변경이 커밋돼 있음. 코드는 main 에 직접 push 하지 않는다 → 브랜치로 옮겨 PR"; printf '%s\n' "$ahead_code" | sed 's/^/       /'; }
+fi
+shared=$(printf '%s\n' "$changed" | grep -E '^(contracts/|infra/|scripts/|AGENTS\.md$|\.env\.example$|backend/common/src/main/resources/db/migration/)' | head -5)
+[ -z "$shared" ] || { note "같이 쓰는 곳을 바꿈 → 상대에게 알리고 PR은 상대 확인 후 합친다 (AGENTS.md 3절)"; printf '%s\n' "$shared" | sed 's/^/       /'; }
 code=$(printf '%s\n' "$changed" | grep -E '^(backend|frontend|vision|infra|scripts)/' | grep -vE '\.md$' | head -5)
 wlog=$(printf '%s\n' "$changed" | grep -x 'docs/WORKLOG.md')
 docs=$(printf '%s\n' "$changed" | grep -E '^docs/|^TEAM\.md$' | grep -vx 'docs/WORKLOG.md' | head -1)
