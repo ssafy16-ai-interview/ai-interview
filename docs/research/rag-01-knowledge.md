@@ -44,3 +44,17 @@ ai-worker `com.interviewcoach.worker.rag` 패키지에 다음을 만들었다.
 RUN_RAG_SMOKE=true OPENAI_API_KEY=... OPENAI_BASE_URL=https://gms.ssafy.io/gmsapi/api.openai.com/v1 EMBEDDING_MODEL=text-embedding-3-small \
   ./gradlew :ai-worker:test --tests '*KnowledgeSmokeTest'
 ```
+
+## 2차: Qdrant 연결 확인 준비 (2026-12-05, 진영)
+
+- `QdrantStoreSmokeTest`: 실제 Qdrant(gRPC 6334)에 임시 컬렉션을 만들고 씨앗 문서 1개를 두 번 색인한다. 확인하는 것은 세 가지다.
+  - 청크 id(UUID)가 point id 로 그대로 들어간다.
+  - 같은 문서·버전을 다시 넣으면 덮어쓴다(point 수 = 청크 수).
+  - 검색 결과에 `document_id` 등 메타데이터가 남는다.
+- 임베딩은 `HashEmbeddingModel` 을 써서 GMS 를 부르지 않는다. 끝나면 컬렉션을 지운다.
+- **아직 실행 못 함**: 이 PC 의 Docker Desktop 엔진이 500 오류로 뜨지 않았다(2026-12-05 새벽). Docker 를 다시 켠 뒤 아래를 실행해야 한다.
+
+```bash
+docker compose -f infra/compose/compose.local.yml up -d qdrant
+RUN_QDRANT_SMOKE=true ./gradlew :ai-worker:test --tests '*QdrantStoreSmokeTest'
+```
