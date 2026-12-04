@@ -24,6 +24,7 @@ from pathlib import Path
 
 import cv2
 import mediapipe as mp
+import numpy as np
 from mediapipe.tasks import python as mp_tasks
 from mediapipe.tasks.python import vision
 
@@ -40,6 +41,25 @@ def resize_long_side(frame, long_side: int):
     if scale >= 1:
         return frame
     return cv2.resize(frame, (round(w * scale), round(h * scale)), interpolation=cv2.INTER_AREA)
+
+
+def face_roi(face_landmarks, width: int, height: int) -> tuple[int, int, int, int] | None:
+    """얼굴 상자를 손이 얼굴에 닿을 만한 범위로 넓힌 영역 (x0, y0, x1, y1).
+
+    좌우로 얼굴 폭의 1.5배씩, 위로 0.3배, 아래로 1.2배(턱 괴기·입 가리기가 들어오게).
+    얼굴 근처 손만 보므로 화면 아래쪽 손(책상 위 손짓)은 의도적으로 놓친다.
+    """
+    if not face_landmarks:
+        return None
+    xs = [p.x for p in face_landmarks[0]]
+    ys = [p.y for p in face_landmarks[0]]
+    fx0, fx1, fy0, fy1 = min(xs) * width, max(xs) * width, min(ys) * height, max(ys) * height
+    fw, fh = fx1 - fx0, fy1 - fy0
+    x0, x1 = max(0, int(fx0 - 1.5 * fw)), min(width, int(fx1 + 1.5 * fw))
+    y0, y1 = max(0, int(fy0 - 0.3 * fh)), min(height, int(fy1 + 1.2 * fh))
+    if x1 - x0 < 16 or y1 - y0 < 16:
+        return None
+    return x0, y0, x1, y1
 
 
 def create_landmarkers():
@@ -63,7 +83,8 @@ def create_landmarkers():
     return face, hand
 
 
-def measure(video_path: Path, target_fps: float, long_side: int) -> dict:
+def measure(video_path: Path, target_fps: float, long_side: int,
+            hand_every: int = 1, hand_roi: str = "full") -> dict:
     cap = cv2.VideoCapture(str(video_path))
     if not cap.isOpened():
         sys.exit(f"영상을 열 수 없음: {video_path.name}")
@@ -75,8 +96,10 @@ def measure(video_path: Path, target_fps: float, long_side: int) -> dict:
     interval_ms = 1000.0 / target_fps
     next_sample_ms = 0.0
     last_ts_ms = -1
-    frames_read = sampled = face_found = hands_found = 0
+    frames_read = sampled = face_found = hands_found = hand_runs = roi_used = 0
     video_ms = 0.0
+    face_timeline: list[bool] = []
+    hand_timeline: list[bool | None] = []  # None = 이 프레임은 손 추론을 건너뜀
 
     wall_start = time.perf_counter()
     while True:
@@ -102,13 +125,29 @@ def measure(video_path: Path, target_fps: float, long_side: int) -> dict:
         face_result = face.detect_for_video(image, ts_ms)
         face_t.add(time.perf_counter() - t1)
 
-        t2 = time.perf_counter()
-        hand_result = hand.detect_for_video(image, ts_ms)
-        hand_t.add(time.perf_counter() - t2)
+        has_face = bool(face_result.face_landmarks)
+        face_timeline.append(has_face)
+        if sampled % hand_every == 0:
+            t2 = time.perf_counter()
+            hand_image = image
+            if hand_roi == "face":
+                roi = face_roi(face_result.face_landmarks, rgb.shape[1], rgb.shape[0])
+                if roi is not None:
+                    x0, y0, x1, y1 = roi
+                    hand_image = mp.Image(image_format=mp.ImageFormat.SRGB,
+                                          data=np.ascontiguousarray(rgb[y0:y1, x0:x1]))
+                    roi_used += 1
+            hand_result = hand.detect_for_video(hand_image, ts_ms)
+            hand_t.add(time.perf_counter() - t2)  # 자르기 비용 포함
+            has_hand = bool(hand_result.hand_landmarks)
+            hand_runs += 1
+            hands_found += has_hand
+            hand_timeline.append(has_hand)
+        else:
+            hand_timeline.append(None)
 
         sampled += 1
-        face_found += bool(face_result.face_landmarks)
-        hands_found += bool(hand_result.hand_landmarks)
+        face_found += has_face
     wall_s = time.perf_counter() - wall_start
     cap.release()
     face.close()
@@ -125,7 +164,7 @@ def measure(video_path: Path, target_fps: float, long_side: int) -> dict:
             "frames_read": frames_read,
         },
         "settings": {"target_fps": target_fps, "long_side_px": long_side, "running_mode": "VIDEO",
-                     "num_faces": 1, "num_hands": 2},
+                     "num_faces": 1, "num_hands": 2, "hand_every": hand_every, "hand_roi": hand_roi},
         "result": {
             "wall_s": round(wall_s, 2),
             "realtime_factor": round(wall_s / video_s, 3) if video_s else None,
@@ -133,8 +172,12 @@ def measure(video_path: Path, target_fps: float, long_side: int) -> dict:
             "frames_analyzed": sampled,
             "effective_fps": round(sampled / video_s, 2) if video_s else None,
             "face_detected_ratio": round(face_found / sampled, 3) if sampled else None,
-            "hands_detected_ratio": round(hands_found / sampled, 3) if sampled else None,
+            "hands_detected_ratio": round(hands_found / hand_runs, 3) if hand_runs else None,
+            "hand_runs": hand_runs,
+            "hand_roi_used": roi_used,
         },
+        # 조건끼리 검출 결과를 비교하려고 남긴다 (timing_stats.compare_presence)
+        "timeline": {"face": face_timeline, "hand": hand_timeline},
         "stages": {"decode_resize": decode.summary(), "face": face_t.summary(), "hand": hand_t.summary()},
         "environment": {
             "platform": platform.platform(),
@@ -153,16 +196,23 @@ def main() -> int:
     parser.add_argument("video", type=Path)
     parser.add_argument("--fps", type=float, default=10.0, help="분석 프레임 수/초 (설계 목표 10)")
     parser.add_argument("--long-side", type=int, default=640, help="긴 변 픽셀 (설계 640)")
+    parser.add_argument("--hand-every", type=int, default=1, help="손 추론을 N 분석 프레임마다 1번 (1=매 프레임)")
+    parser.add_argument("--hand-roi", choices=("full", "face"), default="full",
+                        help="손 추론 입력: full=전체 화면, face=얼굴 주변만 (얼굴 없으면 전체 화면)")
+    parser.add_argument("--tag", default="", help="결과 파일 이름에 붙일 표시")
     args = parser.parse_args()
     if args.fps <= 0:
         parser.error("--fps 는 0보다 커야 한다")
+    if args.hand_every < 1:
+        parser.error("--hand-every 는 1 이상이어야 한다")
     if not args.video.is_file():
         parser.error(f"파일 없음: {args.video}")
 
-    report = measure(args.video, args.fps, args.long_side)
+    report = measure(args.video, args.fps, args.long_side, args.hand_every, args.hand_roi)
     RESULT_DIR.mkdir(parents=True, exist_ok=True)
     stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
-    out = RESULT_DIR / f"{args.video.stem}-{args.fps:g}fps-{stamp}.json"
+    tag = f"-{args.tag}" if args.tag else ""
+    out = RESULT_DIR / f"{args.video.stem}-{args.fps:g}fps{tag}-{stamp}.json"
     out.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
 
     r = report["result"]

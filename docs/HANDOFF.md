@@ -28,7 +28,7 @@ bash scripts/check.sh
 1. `docs/PREDEV.md`의 「합의 필요」 항목을 화·목 회의에서 정한다: 평가 기준 초안, 공개 여부, 첫 데모 범위
 2. 승규: `docs/STRUCTURE.md`에 파일 구조 작성. 진영: S3 버킷, 승규 형 Organization 초대
 3. ENV-01의 실제 모델 호출·CI 결과 확인 후 AUTH-01과 FE-01을 진행한다.
-4. AI-01: 측정 기록은 `docs/research/ai-01-timing.md`(1차 노션 test, 2차 VCD 공개 영상 5분). 남은 것: 640px JPEG 실시간 수신 경로 측정, 손 추론 비용 줄이기 실험, STT·LLM 단계 시간
+4. AI-01: 측정 기록은 `docs/research/ai-01-timing.md`(1차 노션 test, 2차 VCD 공개 영상 5분, 3차 손 추론 5fps 제안). 남은 것: 640px JPEG 실시간 수신 경로 측정, AI-02 행동 단위 재현율, STT·LLM 단계 시간
 
 ## 물어볼 것
 
