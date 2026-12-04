@@ -25,7 +25,7 @@
 | AI-03 | BE/AI | Spring AI 언어 피드백 | AI-01, PIPE-01 | 진영 | 미착수 | |
 | REPORT-01 | BE | 보고서 조립·상태·SSE | AI-02, AI-03, MEDIA-01 | 승규 | 미착수 | |
 | FE-02 | FE | 분석·보고서·증빙 UI | REPORT-01, FE-01 | 승규 | 미착수 | |
-| FLOW-01 | BE/FE | 꼬리질문 2회·재답변·마치기 | FE-02 | 승규 | 미착수 | |
+| FLOW-01 | BE/FE/AI | 꼬리질문 2회·재답변·마치기 | FE-02, AI-03 | 승규(흐름·화면)·진영(꼬리질문 생성, ai-worker) | 미착수 | |
 | HISTORY-01 | BE/FE | 홈·면접 기록·기간 필터 | CORE-01, REPORT-01 | 승규 | 미착수 | |
 | COMPARE-01 | BE/AI | 이전 피드백 자동 비교 | REPORT-01, AI-02 | 진영 | 미착수 | |
 | RAG-01 | BE | 지식 수집·색인·검색 | ENV-01 | 진영 | 미착수 | |
