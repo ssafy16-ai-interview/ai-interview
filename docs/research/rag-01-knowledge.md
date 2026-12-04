@@ -1,0 +1,46 @@
+# RAG-01 지식 수집·색인·검색
+
+## 1차: 파이프라인과 씨앗 지식 (2026-12-04, 진영)
+
+### 무엇을 만들었나
+
+ai-worker `com.interviewcoach.worker.rag` 패키지에 다음을 만들었다.
+
+| 클래스 | 하는 일 | DB·저장소와의 관계 |
+| --- | --- | --- |
+| `KnowledgeSource` | 마크다운 앞머리에서 title·rights_note를 읽는다. **rights_note가 없으면 색인을 거부한다** | `knowledge_documents.rights_note` |
+| `MarkdownChunker` | 제목(#) 단위로 나누고, 600자를 넘는 절은 문단 경계에서 다시 나눈다. 청크 id = UUID(문서#판#순번)이라 다시 색인해도 같다 | `knowledge_chunks.id` = Qdrant point id |
+| `KnowledgeIndexer` | 청크를 벡터 저장소에 넣는다. 메타데이터는 document_id·version·ordinal·title·heading | Qdrant |
+| `KnowledgeRetriever` | 질문으로 top-K를 검색한다. 결과가 없으면 `NO_EVIDENCE`. `verify()`는 모델이 낸 인용 중 **이번에 실제 검색된 청크이고 발췌가 원문에 그대로 있는 것**만 남긴다 | `chat_messages.response_mode`·`retrieval_snapshot`, `chat_citations.excerpt` |
+
+- 공용 인덱스에는 검수된 지식만 넣는다(POL-48·50). 개인 영상·전사·보고서·채팅은 이 경로를 쓰지 않는다.
+- 씨앗 지식 6개(`backend/ai-worker/src/main/resources/knowledge/seed/`)는 **팀이 직접 쓴 글**이다. 외부 문장을 인용하지 않았고, 숫자를 지어내지 않았다.
+  - 내용: 경험 질문 STAR, 답변 순서, 꼬리질문 대응, 말하기 습관, 화상 면접 비언어, 지원 동기.
+  - 외부 자료(NCS 면접 가이드, 기업 공개 자료 등)는 이용·인용 허용 여부를 사람이 확인한 뒤 rights_note를 달아서 넣는다(PREDEV "RAG 지식 자료").
+
+### 검색 품질 (실제 임베딩)
+
+- 조건: GMS 경유 `text-embedding-3-small`, 메모리 저장소(`SimpleVectorStore`), 씨앗 6개 = 청크 19개, top-3, 질문 10개(`KnowledgeSmokeTest`).
+- 결과:
+  - 1위 적중 **8/10**, 3위 안 적중 **9/10**.
+  - 검색 1회 평균 0.36초. 색인은 22.5초(청크마다 임베딩 호출).
+- 놓친 것: "결과에 숫자가 없으면 어떻게 하죠?" → 꼬리질문 문서가 나왔다. 그 문서의 "숫자를 지어내지 말라" 문단이 걸렸다. 기대한 문서는 STAR였다. 질문 의도가 두 문서에 걸쳐 있어 오답이라 보기 어렵다.
+- 한계:
+  - 질문 10개는 진영이 만들었고, 정답 문서도 진영이 정했다.
+  - 지식이 늘면 다시 재야 한다. Qdrant(코사인)와 메모리 저장소의 점수는 같은 계산이지만, 실제 Qdrant 경로는 아직 돌리지 않았다.
+
+### 다음
+
+1. Qdrant 연결 설정(컬렉션 이름 = 임베딩 모델·차원별, `knowledge_versions.collection_name`)과 색인 작업(`knowledge_index_jobs`) 흐름. compose의 Qdrant로 통합 테스트.
+2. CHAT-01에서 검색 결과를 문맥으로 넣고 `verify()`로 인용을 거른다.
+3. 외부 자료 후보의 권리 확인(사람).
+
+### 재현
+
+```bash
+# 단위 테스트(외부 호출 없음)
+./gradlew :ai-worker:test --tests '*RagTest'
+# 실제 임베딩 품질(GMS 호출 약 20~30회)
+RUN_RAG_SMOKE=true OPENAI_API_KEY=... OPENAI_BASE_URL=https://gms.ssafy.io/gmsapi/api.openai.com/v1 EMBEDDING_MODEL=text-embedding-3-small \
+  ./gradlew :ai-worker:test --tests '*KnowledgeSmokeTest'
+```

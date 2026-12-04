@@ -17,18 +17,18 @@
 | FE-01 | FE | Vue 공통 골격·10개 주요 화면(C-02) | ENV-01 | 승규 | 진행 중 | S01~S05·S08 미리보기, `frontend/test/router.test.mjs`, `frontend/test/practice.test.mjs`, `docs/HANDOFF.md` |
 | FE-04 | FE/BE | 처리 동의·계정·개인정보 화면 | AUTH-01, FE-01 | 승규 | 미착수 | |
 | CORE-01 | BE | 질문·세션·ROOT 라운드 | AUTH-01 | 승규 | 미착수 | |
-| AI-01 | AI | 5분 실영상 PoC·시간 예산 | ENV-01 | 진영 | 진행 중 (5분 공개 영상: 실시간 대비 0.51~0.53배, 손 5fps 제안 시 약 0.38배 추정, 표정 수치 추가 비용 0~2%. 서비스 경로 측정·STT·LLM 남음) | `vision/experiments/scripts/ai01_timing.py`, `docs/research/ai-01-timing.md` 2~5차 |
+| AI-01 | AI | 5분 실영상 PoC·시간 예산 | ENV-01 | 진영 | 진행 중 (비전 실시간 대비 0.51~0.53배·손 5fps 시 약 0.38배, STT faster-whisper small CER 17%·0.17배(녹화 중 조각 처리 필요), LLM gpt-4.1-mini 17.4초. 실시간 수신 경로 측정·실제 5분 LLM 남음) | `vision/experiments/scripts/ai01_timing.py`·`ai01_stt.py`·`ai01_stream.py`, `docs/research/ai-01-timing.md` 2~6차 |
 | AI-02 | AI | 비언어 감지와 관측 품질 | AI-01 | 진영 | 진행 중 (규칙 `nonverbal-v1`: hand_near_face 외 C-3·P1 행동 8개 구현, GPT·Gemini 교차 판정 3차, 공개 데이터 검증 4차(미소 DISFA F1 0.86, 시선 MPIIFaceGaze 가로 2.9°). 머리·안경·몸 흔들림은 대본 촬영 필요, 사람 최종 검수 전) | `vision/experiments/scripts/behavior_rules.py`·`ai02_features.py`·`disfa_eval.py`·`mpii_gaze_eval.py`, 단위 테스트 41개(`vision/experiments/tests`), `docs/research/ai-02-behavior.md` 1~4차 |
 | MEDIA-01 | BE | 원본 저장·청크 업로드 | CORE-01 | 승규 | 미착수 | |
 | MEDIA-02 | FE/AI | 환경 점검·촬영·실시간 전송 | FE-04, MEDIA-01, AI-01 | 승규(FE)·진영(vision 수신) | 미착수 | |
 | PIPE-01 | BE/AI | RabbitMQ 비동기 분석 | ENV-01, CORE-01 | 승규(api)·진영(worker) | 미착수 | |
-| AI-03 | BE/AI | Spring AI 언어 피드백 | AI-01, PIPE-01 | 진영 | 미착수 | |
+| AI-03 | BE/AI | Spring AI 언어 피드백 | AI-01, PIPE-01 | 진영 | 진행 중 (ai-worker 언어 피드백 첫 구현: 판정·근거 ID 검증·꼬리질문 선택·말하기 지표, 단위 테스트 10개, GMS 1회 확인. 메시지 수신·저장 연결 남음) | `backend/ai-worker/.../feedback/`, `LanguageFeedbackServiceTest`·`FeedbackValidatorTest`·`SpeechMetricsTest` |
 | REPORT-01 | BE | 보고서 조립·상태·SSE | AI-02, AI-03, MEDIA-01 | 승규 | 미착수 | |
 | FE-02 | FE | 분석·보고서·증빙 UI | REPORT-01, FE-01 | 승규 | 미착수 | |
 | FLOW-01 | BE/FE/AI | 꼬리질문 2회·재답변·마치기 | FE-02, AI-03 | 승규(흐름·화면)·진영(꼬리질문 생성, ai-worker) | 미착수 | |
 | HISTORY-01 | BE/FE | 홈·면접 기록·기간 필터 | CORE-01, REPORT-01 | 승규 | 미착수 | |
 | COMPARE-01 | BE/AI | 이전 피드백 자동 비교 | REPORT-01, AI-02 | 진영 | 미착수 | |
-| RAG-01 | BE | 지식 수집·색인·검색 | ENV-01 | 진영 | 미착수 | |
+| RAG-01 | BE | 지식 수집·색인·검색 | ENV-01 | 진영 | 진행 중 (청크·색인·검색·인용 검증, 씨앗 지식 6개(자체 작성), 실제 임베딩 1위 8/10·3위 9/10. Qdrant 연결·색인 작업 흐름 남음) | `backend/ai-worker/.../rag/`, `RagTest`, `docs/research/rag-01-knowledge.md` |
 | CHAT-01 | BE/FE | RAG 면접 코치 | RAG-01, FE-04, REPORT-01 | 진영(AI)·승규(FE) | 미착수 | |
 | DATA-01 | BE | 삭제·철회·보관 만료 | AUTH-01, MEDIA-01, RAG-01 | 승규 | 미착수 | |
 | QA-01 | 공통 | 핵심 흐름 통합 검증 | FE-02, FLOW-01, HISTORY-01, COMPARE-01, CHAT-01, DATA-01 | 둘 다 | 미착수 | |
