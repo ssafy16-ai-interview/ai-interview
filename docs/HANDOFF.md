@@ -33,16 +33,19 @@ bash scripts/check.sh
 1. `docs/PREDEV.md`의 「합의 필요」 항목을 화·목 회의에서 정한다: 평가 기준 초안, 공개 여부, 첫 데모 범위
 2. 승규: `docs/STRUCTURE.md`에 파일 구조 작성. 진영: S3 버킷, 승규 형 Organization 초대
 3. 승규: AUTH-01의 실제 이메일 인증을 연결하고 FE-01의 나머지 화면을 구현한다. ENV-01 실제 모델 호출은 별도 확인한다.
-4. AI-01: 측정 기록은 `docs/research/ai-01-timing.md`(1차 노션 test, 2차 VCD 공개 영상 5분, 3차 손 추론 5fps 제안). 남은 것: 640px JPEG 실시간 수신 경로 측정, AI-02 행동 단위 재현율, STT·LLM 단계 시간
-5. AI-02: 기록은 `docs/research/ai-02-behavior.md`에 있다.
-   - 1차: `hand_near_face` 교차 검수
-   - 2차: 규칙 v1
-   - 3차: C-3 행동 첫 적용
-   - 4차: 공개 데이터 검증. DISFA로 미소 문턱값 0.73(F1 0.86), MPIIFaceGaze로 시선 각도 계수(가로 2.9°). 찌푸림은 참고값으로 낮춤. 데이터는 `ai-interview-data/public/`
+4. AI-01: 측정 기록은 `docs/research/ai-01-timing.md` 1~7차.
+   - 6차: STT는 faster-whisper small이 CER 17%·실시간 0.17배, GMS whisper-1은 CER 21%. LLM은 gpt-4.1-mini 17.4초
+   - 7차: 실시간 JPEG 경로로 녹화 후 남는 비전 처리 0.012초
+   - 남은 것: 실제 5분 답변으로 LLM 시간 재기, MEDIA-02에서 실제 브라우저로 다시 확인
+5. AI-02: 기록은 `docs/research/ai-02-behavior.md` 1~5차. 규칙은 서비스 코드 `vision/app/`으로 옮겼다(`observe()` → ObservationBatch events·quality).
    - 남은 것:
-     - 대본 촬영 2종(머리·안경 만지기, 몸 흔들림). 미소·시선은 공개 데이터로 대체했다
+     - 대본 촬영 2종(머리·안경 만지기, 몸 흔들림). 공개 데이터를 찾았지만 없다(5차)
      - `review.csv` 사람 검수
      - 시선 정책 결정
+6. AI-03: ai-worker `feedback/` 패키지(판정·근거 ID 검증·꼬리질문 선택·말하기 지표). 남은 것: PIPE-01 메시지 수신과 저장 연결(계약 필요), 질문 유형 MOTIVATION 등 기준(평가 기준 A-2 미작성)
+7. RAG-01: ai-worker `rag/` 패키지와 자체 작성 씨앗 지식 6개(`docs/research/rag-01-knowledge.md`). 남은 것: Qdrant 연결·색인 작업 흐름, 외부 자료 권리 확인
+8. COMPARE-01: ai-worker `compare/FeedbackComparator`. 남은 것: REPORT-01 보고서 지표와 연결, 지표별 임계값 검증(지금은 PENDING_CRITERIA)
+9. 개발 환경: ai-worker는 JDK 21이 필요하다. 진영 PC는 `~/.jdks/jdk-21.0.13.1+2`(사용자 폴더 압축 해제)와 `-Porg.gradle.java.installations.paths=...`로 테스트했다. STT 측정은 `vision/.venv`에 faster-whisper 1.2.1을 설치했다
 
 ## 물어볼 것
 
