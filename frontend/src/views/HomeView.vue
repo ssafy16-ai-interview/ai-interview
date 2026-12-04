@@ -1,11 +1,8 @@
 <script setup lang="ts">
-import { ref } from 'vue'
 import AppButton from '../components/AppButton.vue'
-import AppDialog from '../components/AppDialog.vue'
 import { usePreviewAuth } from '../features/auth/preview'
 
 const auth = usePreviewAuth()
-const dialogOpen = ref(false)
 </script>
 
 <template>
@@ -18,7 +15,7 @@ const dialogOpen = ref(false)
       <section class="panel panel--tint practice-panel">
         <h2>오늘의 연습을 시작해 볼까요?</h2>
         <p>질문 선택부터 피드백까지,<br>나에게 집중하는 면접 연습.</p>
-        <AppButton @click="dialogOpen = true">면접 연습 시작</AppButton>
+        <AppButton :to="{ name: 'practice-setup' }">면접 연습 시작</AppButton>
       </section>
       <section class="panel comparison-panel">
         <h2>지난 연습에서 달라진 점</h2>
@@ -34,8 +31,5 @@ const dialogOpen = ref(false)
       <h2>최근 면접</h2>
       <p class="muted">첫 면접 연습을 마치면 이곳에 기록이 표시돼요.</p>
     </section>
-    <AppDialog v-model="dialogOpen" title="면접 연습">
-      <p>질문 선택과 촬영 기능을 준비 중이에요.</p>
-    </AppDialog>
   </div>
 </template>
