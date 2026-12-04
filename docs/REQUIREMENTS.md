@@ -17,8 +17,8 @@
 | FE-01 | FE | Vue 공통 골격·10개 주요 화면(C-02) | ENV-01 | 승규 | 진행 중 | S01~S05·S08 미리보기, `frontend/test/router.test.mjs`, `frontend/test/practice.test.mjs`, `docs/HANDOFF.md` |
 | FE-04 | FE/BE | 처리 동의·계정·개인정보 화면 | AUTH-01, FE-01 | 승규 | 미착수 | |
 | CORE-01 | BE | 질문·세션·ROOT 라운드 | AUTH-01 | 승규 | 미착수 | |
-| AI-01 | AI | 5분 실영상 PoC·시간 예산 | ENV-01 | 진영 | 진행 중 (5분 공개 영상: 실시간 대비 0.51~0.53배, 손 5fps 제안 시 약 0.38배 추정. 서비스 경로 측정·STT·LLM 남음) | `vision/experiments/scripts/ai01_timing.py`, 단위 테스트 11개, `docs/research/ai-01-timing.md` 2·3차 |
-| AI-02 | AI | 비언어 감지와 관측 품질 | AI-01 | 진영 | 진행 중 (hand_near_face 후보·GPT·Gemini 교차 검수 1차, 사람 최종 검수 전) | `vision/experiments/scripts/behavior_rules.py`·테스트, `docs/research/ai-02-behavior.md` |
+| AI-01 | AI | 5분 실영상 PoC·시간 예산 | ENV-01 | 진영 | 진행 중 (5분 공개 영상: 실시간 대비 0.51~0.53배, 손 5fps 제안 시 약 0.38배 추정, 표정 수치 추가 비용 0~2%. 서비스 경로 측정·STT·LLM 남음) | `vision/experiments/scripts/ai01_timing.py`, `docs/research/ai-01-timing.md` 2~5차 |
+| AI-02 | AI | 비언어 감지와 관측 품질 | AI-01 | 진영 | 진행 중 (규칙 `nonverbal-v1`: hand_near_face 외 C-3·P1 행동 8개 구현, GPT·Gemini 교차 판정 3차. 시선·미소·몸 흔들림은 대본 촬영 필요, 사람 최종 검수 전) | `vision/experiments/scripts/behavior_rules.py`·`ai02_features.py`, 단위 테스트 33개(`vision/experiments/tests`), `docs/research/ai-02-behavior.md` 1~3차 |
 | MEDIA-01 | BE | 원본 저장·청크 업로드 | CORE-01 | 승규 | 미착수 | |
 | MEDIA-02 | FE/AI | 환경 점검·촬영·실시간 전송 | FE-04, MEDIA-01, AI-01 | 승규(FE)·진영(vision 수신) | 미착수 | |
 | PIPE-01 | BE/AI | RabbitMQ 비동기 분석 | ENV-01, CORE-01 | 승규(api)·진영(worker) | 미착수 | |

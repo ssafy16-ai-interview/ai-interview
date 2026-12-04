@@ -61,7 +61,9 @@ def analyze(video: Path, fps: float, long_side: int, hand_every: int) -> list[di
             scores = br.blend_scores({c.category_name: c.score for c in fr.face_blendshapes[0]}) \
                 if fr.face_blendshapes else {}
             state = br.hand_face_state(face, hands, aspect)
+            x0, _, x1, _ = br._box(face)
             row.update({
+                "cx": (x0 + x1) / 2, "fw": x1 - x0,  # body_sway 용 얼굴 중심·폭
                 "pitch": pitch, "yaw": yaw, "roll": roll, "gaze": br.gaze_ratio(face), **scores,
                 "near": state["near"], "occlusion": state["occlusion"],
                 "hair": br.hair_touch(face, hands, aspect), "glasses": br.glasses_touch(face, hands, aspect),
@@ -106,7 +108,15 @@ def behaviors(rows: list[dict], baseline_s: float, frame_s: float) -> tuple[dict
     glasses = [bool(r.get("glasses")) and not n for r, n in zip(rows, in_near)]
     smile = [(r.get("smile") or 0) >= br.SMILE_SCORE for r in rows]
 
+    fws = [w for w in get("fw") if w]
+    fw = statistics.median(fws) if fws else None
+    sway_x = [None if (c is None or not fw) else c / fw for c in get("cx")]  # 얼굴 폭 단위
+
     segs = {
+        "head_shake": br.oscillation_segments(t, get("yaw"), br.SHAKE_WINDOW_S, br.SHAKE_CHANGES,
+                                              br.SHAKE_RANGE_DEG, br.SHAKE_DEADBAND_DEG),
+        "body_sway": br.oscillation_segments(t, sway_x, br.SWAY_WINDOW_S, br.SWAY_CHANGES,
+                                             br.SWAY_RANGE, br.SWAY_DEADBAND),
         "head_turn": br.to_segments(t, turn, frame_s, min_s=br.HEAD_TURN_MIN_S),
         "head_down": br.to_segments(t, down, frame_s, min_s=br.HEAD_DOWN_MIN_S),
         "gaze_away": br.to_segments(t, gaze_off, frame_s, min_s=br.GAZE_OFF_MIN_S),
@@ -128,7 +138,14 @@ def behaviors(rows: list[dict], baseline_s: float, frame_s: float) -> tuple[dict
                           "d_look_down": dist(d_down), "look_down": dist(get("look_down")),
                           "smile": dist(get("smile")), "brow_down": dist(get("brow_down"))},
     }
-    flags = {"head_turn": turn, "head_down": down, "gaze_away": gaze_off, "hair_touch": hair,
+    def in_segs(ss):
+        return [any(s.start_s <= tt <= s.end_s for s in ss) for tt in t]
+
+    summary["head_shake_per_min"] = round(len(segs["head_shake"]) / minutes, 2)
+    summary["body_sway_per_min"] = round(len(segs["body_sway"]) / minutes, 2)
+    summary["distributions"]["sway_x"] = dist(sway_x)
+    flags = {"head_shake": in_segs(segs["head_shake"]), "body_sway": in_segs(segs["body_sway"]),
+             "head_turn": turn, "head_down": down, "gaze_away": gaze_off, "hair_touch": hair,
              "glasses_touch": glasses, "smile": smile}
     return segs, summary, flags
 

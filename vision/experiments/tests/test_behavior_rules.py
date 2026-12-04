@@ -156,6 +156,22 @@ class C3RulesTest(unittest.TestCase):
         self.assertEqual(len(segs), 1)
         self.assertAlmostEqual(segs[0].start_s, 0.5)
 
+    def test_turning_points_ignore_jitter(self):
+        times = [i / 10 for i in range(9)]
+        vals = [0, 1, 0, 1, 0, 10, 0, 10, 0]  # 1° 흔들림은 무시, 10° 왕복은 3번 전환
+        self.assertEqual(len(br.turning_points(times, vals, deadband=3)), 3)
+
+    def test_oscillation_detects_shake_only(self):
+        times = [i / 10 for i in range(60)]
+        shake = [(-10 if (i // 4) % 2 else 10) if 10 <= i < 40 else 0 for i in range(60)]  # 0.4초마다 ±10°
+        segs = br.oscillation_segments(times, shake, window_s=3.0, min_changes=4, min_range=15, deadband=5)
+        self.assertEqual(len(segs), 1)
+        self.assertLessEqual(segs[0].start_s, 1.5)
+        small = [v / 4 for v in shake]  # 폭 5° → 해당 없음
+        self.assertEqual(br.oscillation_segments(times, small, 3.0, 4, 15, 5), [])
+        with_gap = [None if i == 20 else v for i, v in enumerate(shake)]  # 얼굴 미검출 프레임은 건너뜀
+        self.assertEqual(len(br.oscillation_segments(times, with_gap, 3.0, 4, 15, 5)), 1)
+
     def test_baseline_and_transitions(self):
         self.assertEqual(br.baseline([1.0, None, 3.0, 9.0], [0, 1, 2, 5], until_s=3), 2.0)
         self.assertIsNone(br.baseline([None], [0], 3))

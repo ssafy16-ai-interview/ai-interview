@@ -145,6 +145,10 @@ GLASSES_MAX_S = 2.0         # 안경 고쳐 쓰기는 짧은 동작
 GLASSES_MIN_S = 0.2
 GAZE_DOWN_DELTA = 0.20       # eyeLookDown − 기준 ≥ 0.20 [임시] (세로 시선, 3차에서 분포 보고 조정)
 OCCLUSION_GUARD_S = 1.0      # 카메라 가림 전후 1초 [임시] 안의 짧은 손 동작은 버린다
+# C1-4 head_shake: 3초 창에서 yaw 방향 전환 4회 이상, 폭 15° 초과. 전환은 직전 꼭짓점에서 5° [임시] 이상 되돌아올 때만
+SHAKE_WINDOW_S, SHAKE_CHANGES, SHAKE_RANGE_DEG, SHAKE_DEADBAND_DEG = 3.0, 4, 15.0, 5.0
+# C1-5 body_sway: 5초 창에서 얼굴 중심 x 방향 전환 3회 이상, 폭 ≥ 얼굴 폭 0.3배. 값은 얼굴 폭 단위
+SWAY_WINDOW_S, SWAY_CHANGES, SWAY_RANGE, SWAY_DEADBAND = 5.0, 3, 0.3, 0.1
 
 # Face Mesh: 눈꼬리(바깥·안쪽)와 눈동자 중심 (사람 기준 오른쪽 눈 = 화면 왼쪽)
 R_EYE_OUT, R_EYE_IN, R_IRIS = 33, 133, 468
@@ -259,3 +263,52 @@ def baseline(values: list[float | None], times_s: list[float], until_s: float) -
 def count_transitions(flags: list[bool]) -> int:
     """거짓→참으로 바뀐 횟수 (시선이 벗어난 횟수 등)."""
     return sum(1 for a, b in zip(flags, flags[1:]) if not a and b)
+
+
+def turning_points(times_s: list[float], values: list[float | None], deadband: float) -> list[float]:
+    """방향이 바뀐 시각들. 직전 꼭짓점에서 deadband 이상 반대로 움직여야 전환으로 센다(잡음 무시).
+
+    None(얼굴 미검출)은 건너뛴다.
+    """
+    turns: list[float] = []
+    extreme = direction = None  # direction: +1 증가 중, -1 감소 중
+    extreme_t = None
+    for t, v in zip(times_s, values):
+        if v is None:
+            continue
+        if extreme is None:
+            extreme, extreme_t = v, t
+            continue
+        if direction is None:
+            if abs(v - extreme) >= deadband:
+                direction = 1 if v > extreme else -1
+                extreme, extreme_t = v, t
+            continue
+        if (v - extreme) * direction > 0:  # 같은 방향으로 더 감 → 꼭짓점 갱신
+            extreme, extreme_t = v, t
+        elif abs(v - extreme) >= deadband:  # 반대로 충분히 돌아옴 → 꼭짓점에서 전환
+            turns.append(extreme_t)
+            direction = -direction
+            extreme, extreme_t = v, t
+    return turns
+
+
+def oscillation_segments(times_s: list[float], values: list[float | None], window_s: float,
+                         min_changes: int, min_range: float, deadband: float) -> list[Segment]:
+    """window_s 창 안에 방향 전환이 min_changes 회 이상이고 값 폭이 min_range 를 넘는 구간 (겹치면 합침)."""
+    if len(times_s) != len(values):
+        raise ValueError("times_s 와 values 의 길이가 다르다")
+    turns = turning_points(times_s, values, deadband)
+    hits: list[Segment] = []
+    for i, start in enumerate(turns):
+        inside = [t for t in turns[i:] if t <= start + window_s]
+        if len(inside) < min_changes:
+            continue
+        end = inside[-1]
+        vals = [v for t, v in zip(times_s, values) if v is not None and start <= t <= end]
+        if vals and max(vals) - min(vals) > min_range:
+            if hits and start <= hits[-1].end_s:
+                hits[-1] = Segment(hits[-1].start_s, max(hits[-1].end_s, end))
+            else:
+                hits.append(Segment(start, end))
+    return hits

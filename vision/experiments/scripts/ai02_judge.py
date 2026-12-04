@@ -64,6 +64,11 @@ PROMPTS = {
 a hand (e.g. running fingers through hair, scratching the head)? Touching the face below the hairline is "no".""" + _FOOTER,
     "glasses_touch": _HEADER + """Question: during this segment, does the person touch or adjust their glasses (bridge of the nose or
 the frame next to the eyes) with a finger? A hand merely passing near the face is "no".""" + _FOOTER,
+    # 4장 정지 프레임으로는 움직임 판정이 약하다. 프레임 사이 위치·방향 차이를 묻는다
+    "head_shake": _HEADER + """Question: across these frames, does the person's head turn back and forth left and right repeatedly
+(the head faces clearly different left/right directions in different frames)? A steady head is "no".""" + _FOOTER,
+    "body_sway": _HEADER + """Question: across these frames, does the person's upper body/head shift sideways back and forth
+(the face is at clearly different horizontal positions in different frames)? A steady position is "no".""" + _FOOTER,
     "smile": _HEADER + """Question: during most of this segment, is the person smiling (corners of the mouth clearly raised,
 a visible smile)? A neutral or serious mouth is "no".""" + _FOOTER,
 }
