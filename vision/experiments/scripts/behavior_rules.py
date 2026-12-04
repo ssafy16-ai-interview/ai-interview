@@ -152,8 +152,8 @@ L_EYE_IN, L_EYE_OUT, L_IRIS = 362, 263, 473
 def euler_deg(m) -> tuple[float, float, float]:
     """4x4(또는 3x3) 회전 행렬 → (pitch, yaw, roll) 도. ZYX 순서.
 
-    부호 방향(아래를 볼 때 pitch 가 +인지)은 실제 영상으로 확인해야 한다. 판정은 본인 기준값과의
-    차이로 하므로 고개 돌림(|yaw 차이|)은 부호와 무관하다.
+    MediaPipe 얼굴 변환 행렬 기준 고개를 숙이면 pitch 가 + 다(p02 영상 실측, ai-02-behavior.md 3차).
+    판정은 본인 기준값과의 차이로 하고, 고개 돌림(|yaw 차이|)은 좌우 부호와 무관하다.
     """
     r = [[m[i][j] for j in range(3)] for i in range(3)]
     yaw = math.degrees(math.atan2(-r[2][0], math.hypot(r[0][0], r[1][0])))

@@ -56,8 +56,8 @@ PROMPTS = {
     "hand_near_face": PROMPT,
     "head_turn": _HEADER + """Question: during most of this segment, is the person's head clearly turned to the left or right
 (about 25 degrees or more) away from facing the camera? Small natural movements do not count.""" + _FOOTER,
-    "head_down": _HEADER + """Question: during most of this segment, is the person's head clearly tilted down (or up) by about
-20 degrees or more compared with facing the camera straight, e.g. looking down at notes?""" + _FOOTER,
+    "head_down": _HEADER + """Question: during most of this segment, is the person's head clearly tilted DOWN by about
+20 degrees or more compared with facing the camera straight, e.g. looking down at notes or the desk?""" + _FOOTER,
     "gaze_away": _HEADER + """Question: during most of this segment, are the person's EYES looking away from the camera
 (to the side, up, or down) while the head stays roughly facing the camera? Looking at the camera counts as "no".""" + _FOOTER,
     "hair_touch": _HEADER + """Question: during this segment, does the person touch their hair or the top/side of their head with

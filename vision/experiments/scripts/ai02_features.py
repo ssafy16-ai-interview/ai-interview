@@ -93,11 +93,15 @@ def behaviors(rows: list[dict], baseline_s: float, frame_s: float) -> tuple[dict
 
     d_yaw, d_pitch, d_gaze = delta("yaw"), delta("pitch"), delta("gaze")
     turn = [d is not None and abs(d) >= br.HEAD_TURN_DEG for d in d_yaw]
-    # pitch 부호(아래 = +?)는 미확인이라 일단 절댓값으로 '위아래로 크게 벗어남'을 본다
-    down = [d is not None and abs(d) >= br.HEAD_DOWN_DEG for d in d_pitch]
+    # pitch 는 고개를 숙이면 + (p02 실측: +13° 숙여 턱 괴기, −11° 정면보다 듦)
+    down = [d is not None and d >= br.HEAD_DOWN_DEG for d in d_pitch]
     gaze_off = [d is not None and abs(d) >= br.GAZE_OFF_RATIO and not tu for d, tu in zip(d_gaze, turn)]
     hair = [bool(r.get("hair")) for r in rows]
-    glasses = [bool(r.get("glasses")) and not r.get("near") for r in rows]  # 오래 댄 손은 hand_near_face 쪽
+    # 안경을 만지는 손가락도 얼굴 상자 안이라 프레임 단위 near 는 함께 켜진다.
+    # 1초 이상 이어진 hand_near_face 구간 안의 프레임만 그쪽 행동으로 보고 뺀다.
+    near_segs = br.to_segments(t, [bool(r.get("near")) for r in rows], frame_s)
+    in_near = [any(s.start_s <= tt < s.end_s for s in near_segs) for tt in t]
+    glasses = [bool(r.get("glasses")) and not n for r, n in zip(rows, in_near)]
     smile = [(r.get("smile") or 0) >= br.SMILE_SCORE for r in rows]
 
     segs = {
@@ -114,7 +118,8 @@ def behaviors(rows: list[dict], baseline_s: float, frame_s: float) -> tuple[dict
         "baseline": {k: (round(v, 3) if v is not None else None) for k, v in base.items()},
         "smile_ratio": round(sum(smile) / face_frames, 3),
         "brow_down_ratio": round(sum((r.get("brow_down") or 0) >= br.BROW_DOWN_SCORE for r in rows) / face_frames, 3),
-        "gaze_away_per_min": round(br.count_transitions(gaze_off) / minutes, 2),
+        "gaze_away_per_min": round(len(segs["gaze_away"]) / minutes, 2),
+        "gaze_shift_per_min": round(br.count_transitions(gaze_off) / minutes, 2),  # 짧은 이동 포함(참고값)
         "glasses_per_5min": round(len(segs["glasses_touch"]) / minutes * 5, 2),
         "distributions": {"d_yaw": dist(d_yaw), "d_pitch": dist(d_pitch), "d_gaze": dist(d_gaze),
                           "smile": dist(get("smile")), "brow_down": dist(get("brow_down"))},
