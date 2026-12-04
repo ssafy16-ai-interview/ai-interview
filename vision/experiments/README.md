@@ -19,4 +19,13 @@ vision/.venv/Scripts/python -m unittest discover -s vision/experiments/tests    
 
 결과 JSON은 `vision/experiments/results/`(Git 제외)에 생긴다. 정리한 값만 `docs/research/ai-01-timing.md`에 옮긴다.
 
+## AI-02 행동 후보·교차 검수
+
+- 결과 정리는 `docs/research/ai-02-behavior.md`에 있다. 재현 명령도 거기에 있다.
+- `behavior_rules.py`: C-1 판정 규칙(테스트 있음).
+- `ai02_candidates.py`: 후보 구간과 구간별 프레임을 뽑는다.
+- `ai02_judge.py`: GPT·Gemini로 판정한다. 키는 환경 변수 `GMS_KEY`에서 읽는다.
+- `ai02_review.py`: 사람이 검수할 `review.csv`를 만든다.
+- 프레임·판정·검수표는 전부 저장소 밖에 둔다. 얼굴이 나오는 프레임을 외부 API로 보내기 전에 촬영자 동의를 받는다.
+
 각 실험에 적을 것: 목적, 입력 영상 조건(길이·해상도·fps, 영상 자체는 Git 제외), 하드웨어, 재현 명령, 결과 파일 위치.
