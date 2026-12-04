@@ -18,3 +18,12 @@ test('only login and registration are guest routes', () => {
   assert.equal(router.resolve('/home').meta.account, true)
   assert.equal(router.resolve('/account').meta.account, true)
 })
+
+test('question setup and practice room are both protected routes', () => {
+  const router = createAppRouter(createMemoryHistory())
+  for (const [path, name] of [['/practice/setup', 'practice-setup'], ['/practice/room', 'practice-room']]) {
+    const match = router.resolve(path)
+    assert.equal(match.name, name)
+    assert.equal(match.meta.account, true)
+  }
+})

@@ -20,7 +20,7 @@ function showUpcoming(feature: string) {
       <RouterLink :to="{ name: auth.user ? 'home' : 'login' }" class="wordmark">다음 <span>/</span> 면접 연습</RouterLink>
       <nav v-if="auth.user" class="main-nav" aria-label="주 메뉴">
         <RouterLink :to="{ name: 'home' }">홈</RouterLink>
-        <button type="button" @click="showUpcoming('면접 연습')">면접 연습</button>
+        <RouterLink :to="{ name: 'practice-setup' }">면접 연습</RouterLink>
         <button type="button" @click="showUpcoming('내 면접 기록')">내 면접 기록</button>
         <RouterLink :to="{ name: 'account' }">마이페이지</RouterLink>
       </nav>
