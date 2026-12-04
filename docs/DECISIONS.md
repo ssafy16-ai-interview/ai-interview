@@ -12,3 +12,4 @@
 | 2026-12-04 | 역할 확정: 진영은 AI(`vision/`, `backend/ai-worker/`), 승규는 프론트·API·DB(`frontend/`, `backend/api/`). 각자 개발 진행 | 노션 feature & Workflow 메모의 "AI + 서버 2개" 분담을 v2.0 실행 단위에 맞춤 | FE·미디어 / BE·AI로 나누기(노션 12 제안) | |
 | 2026-12-04 | 기능 코드 폴더(`backend/`, `frontend/`)는 뼈대 단계에서 만들지 않고 ENV-01에서 만든다 | 버전 조합을 확인하기 전에 빈 프로젝트를 만들면 다시 만들게 된다 | 지금 Spring Initializr·create-vue로 생성 | |
 | 2026-12-04 | 최상위 폴더는 README만 두고 먼저 만든다. 프레임워크 프로젝트 생성(Gradle·Vite·pyproject)은 여전히 ENV-01에서 한다 (위 「기능 코드 폴더」 결정을 일부 바꿈) | 폴더 담당과 「같이 쓰는 곳」 규칙을 폴더 단위로 바로 적용하기 위해 | 빈 폴더용 .gitkeep(설명이 남지 않음) | |
+| 2026-12-04 | 로컬 MySQL 호스트 포트를 13306으로 기본 설정한다 | Windows 검증 환경에서 3306 루프백 바인딩이 실패했다 | 호스트 기본 포트 3306 고정 | Docker Compose 기동 검증 |

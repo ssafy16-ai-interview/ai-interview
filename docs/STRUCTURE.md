@@ -344,6 +344,8 @@ tests/
 
 ## 8. 초기 구현 순서와 검증
 
+ENV-01 실행 뼈대는 루트 README의 로컬 명령을 따른다. `infra/compose/compose.local.yml`은 MySQL·RabbitMQ·Qdrant 포트를 루프백에 바인딩한다. MySQL 호스트 포트는 `MYSQL_PORT`(기본 13306)로 지정하고 `MYSQL_URL`도 같은 포트로 맞춘다. API가 Flyway V1~V5를 적용하며 공개 health 경로는 `/actuator/health`다. 초기 Vue 진입점에는 홈 라우트가 있고 Worker는 독립 프로세스로 실행한다. `.github/workflows/env01.yml`이 두 빌드를 점검한다.
+
 1. 저장소·AGENTS.md·노션·최신 피그마 확인
 2. 프로젝트 실행 뼈대와 로컬 인프라 구성
 3. MySQL 마이그레이션과 인증 확장

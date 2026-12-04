@@ -5,12 +5,12 @@
 ## 현재 상태 (2026-12-04 기준)
 
 - 완료: 작업 규칙(`AGENTS.md`), 팀 안내(`TEAM.md`), 진행 문서(`docs/`), 점검 도구(`scripts/`), Claude Code 설정(`.claude/`)
-- 설계: 노션 01~12(v2.0)에 있다. DB는 V1~V5 SQL과 MySQL 8.4.7 실행 검증까지 끝났다(노션 09-1). SQL 파일은 아직 이 저장소에 없다
-- 코드: AI-01 측정 도구만 있다(`vision/experiments/`, 브랜치 `feat/AI-01-timing`). 서비스 기능 코드는 **없음.** 최상위 폴더(`frontend/`, `backend/`, `vision/`, `contracts/`, `infra/`, `tests/`)에는 역할·담당을 적은 README만 있다. 실제 프로젝트 생성은 ENV-01
+- 설계: 노션 01~12와 최신 Figma의 적용 기준은 `docs/spec/implementation-baseline.md`에 있다. 09-1 V1~V5 SQL을 API의 Flyway 경로에 이관했다.
+- 코드: ENV-01에서 Vue 진입점, API·Worker 모듈, 로컬 인프라와 빌드 CI를 구성했다. AI-01 측정 도구는 `vision/experiments/`에 있다.
 
 ## 실행 방법
 
-아직 실행할 앱이 없다. 점검 도구만 동작한다.
+PowerShell 기준 실행 방법은 루트 `README.md`에 있다. Compose로 데이터 서비스를 띄우고 API를 기동하면 Flyway가 실행된다. Vue와 Worker는 별도로 실행한다.
 
 ```bash
 bash scripts/env_check.sh
@@ -19,8 +19,7 @@ bash scripts/check.sh
 
 ## 알려진 약점과 위험
 
-- 일정: 12/24 마감까지 작업 22개가 모두 미착수다. 첫 데모 범위부터 끝낸다
-- Spring Boot 4.1.x + Spring AI 2.0.x 조합은 실제 의존성 해석·기동을 아직 확인하지 않았다(ENV-01)
+- ENV-01의 실행 증거와 미확인 항목은 `docs/research/env-01-versions.md`에 기록한다. 인증과 10개 화면 연결은 각각 AUTH-01과 FE-01 범위다.
 - 5분 영상 → 120초 보고서 목표는 측정 전이다(AI-01). 노션 test 페이지 1차 측정으로는 비전만 5분 영상 기준 약 103초(추정)
 - 인증을 이메일 + 소셜 3종으로 넓혔다(C-03). AUTH-01이 첫 데모 경로의 선행이라 늦어지면 전체가 밀린다. 밀리면 소셜 제공사부터 뒤로 미룬다
 
@@ -28,7 +27,7 @@ bash scripts/check.sh
 
 1. `docs/PREDEV.md`의 「합의 필요」 항목을 화·목 회의에서 정한다: 평가 기준 초안, 공개 여부, 첫 데모 범위
 2. 승규: `docs/STRUCTURE.md`에 파일 구조 작성. 진영: S3 버킷, 승규 형 Organization 초대
-3. ENV-01: Gradle 멀티모듈(api, ai-worker) + Vue 프로젝트 생성, 버전 고정, Docker Compose로 MySQL·RabbitMQ·Qdrant 로컬 기동, 노션 09-1의 V1~V5 SQL을 Flyway 경로로 옮기기
+3. ENV-01의 실제 모델 호출·CI 결과 확인 후 AUTH-01과 FE-01을 진행한다.
 4. AI-01: 1차 측정(노션 test)은 `docs/research/ai-01-timing.md`. 5분 실영상으로 STT·비전·LLM 단계별 시간 측정
 
 ## 물어볼 것
