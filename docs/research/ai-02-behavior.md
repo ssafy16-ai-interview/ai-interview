@@ -266,3 +266,25 @@ python vision/experiments/scripts/disfa_eval.py evaluate --features <data>/disfa
     --train SN003 SN004 SN018 --test SN017 SN023 SN032
 python vision/experiments/scripts/mpii_gaze_eval.py <data>/mpiifacegaze/data/Data --per-person 150 --out <data>/mpiifacegaze/eval.json
 ```
+
+## 5차: 머리 만지기 공개 데이터 찾기 (2026-12-04, 진영)
+
+머리·안경 만지기를 잴 공개 영상을 더 찾았다. 결론: **바로 쓸 수 있는 정면 웹캠 데이터는 없다.** 직접 촬영이 여전히 필요하다.
+
+| 후보 | 결과 |
+| --- | --- |
+| Kaggle 검색("face touch", "hair touch", "adjusting glasses", "self touch", "fidget" 등 11개 검색어) | 관련 영상 데이터 없음 |
+| [Charades](https://prior.allenai.org/projects/charades) (AI2, 비상업 연구용) | c144 "Fixing their hair" 구간 라벨이 있어서 받아 봤다. 아래 참고 |
+| HabitAction (30종 습관 행동, 안경 고쳐 쓰기·머리 만지기 포함) | TV·드라마 영상이라 여러 명이 나오고 정면이 아니다. 다운로드가 Baidu 링크뿐이고 클립 링크는 "공개 예정" |
+| IIT-PAVIS Face-Touching | GitHub에는 코드만 있다. 라벨은 신청서를 내야 받는다(신청 페이지 404) |
+| FaceTouch (Ibrahim & Lyons) | 정지 사진이고 공개하지 않음 |
+
+**Charades 측정:**
+- 영상 zip(16GB) 전체 대신 HTTP Range로 zip 목차만 읽어 필요한 240개(403MB)를 받았다(`charades_eval.py fetch`).
+- 99개를 분석한 시점에서 멈췄다. 이유는 다음과 같다.
+  - 영상별 얼굴 검출률 중앙값이 **0%**다. 얼굴이 50% 이상 잡힌 영상은 99개 중 7개뿐이다.
+  - 머리 고치기 구간 47개 중 얼굴이 20% 이상 잡힌 구간은 4개다. 방 안에서 멀리 찍었거나 거울을 보느라 카메라에 등을 진 영상이 많다.
+  - 얼굴이 안 잡히면 규칙이 판정을 시작하지 못하므로 재현율을 잴 수 없다.
+- 음성 영상에서 얼굴이 보인 2.1분 동안 머리 만지기 오탐은 0건이었다. 시간이 짧아 근거로 쓰기는 약하다.
+- 결론: 머리·안경 만지기는 직접 촬영으로 검증한다. HabitAction 클립이 공개되면 다시 본다.
+

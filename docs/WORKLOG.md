@@ -31,3 +31,4 @@
 | 12-04 22:20 | 진영 | AI-02 규칙을 서비스 코드 vision/app 으로 옮김(rules·frame·nonverbal·observation), ObservationBatch events·quality 생성, p01·p02 구간 수 v4 와 동일 확인 | 이 커밋 |
 | 12-04 22:35 | 진영 | RAG-01 1차: 청크·색인·검색·인용 검증, 씨앗 지식 6개(자체 작성), 실제 임베딩 검색 1위 8/10·3위 9/10. REQUIREMENTS AI-01·AI-03·RAG-01 상태 갱신 | 이 커밋 |
 | 12-04 22:45 | 진영 | COMPARE-01 첫 구현: feedback_comparisons 결과값·제약에 맞춘 비교 규칙(FeedbackComparator)과 테스트 8개 | 이 커밋 |
+| 12-04 22:55 | 진영 | AI-01 7차: 실시간 JPEG 경로 녹화 후 잔여 0.012초(서버 0.24배). AI-02 5차: 머리 만지기 공개 데이터 조사(Charades 얼굴 검출률 중앙값 0%로 사용 불가) | 이 커밋 |
