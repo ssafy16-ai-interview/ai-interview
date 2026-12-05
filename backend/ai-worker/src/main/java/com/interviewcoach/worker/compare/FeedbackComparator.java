@@ -1,7 +1,10 @@
 package com.interviewcoach.worker.compare;
 
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 
 /**
@@ -72,6 +75,29 @@ public final class FeedbackComparator {
         }
         return new Comparison(current.metricKey(), true, current.value(), current.validDurationMs(),
             round(delta), result, List.of());
+    }
+
+    /**
+     * 이번 보고서의 지표 줄마다 이전 보고서 같은 지표와 비교한다. 결과 순서는 이번 보고서 줄 순서다.
+     * 정의는 (지표, 이번 정의 버전)으로 찾는다. 이전 판이 다른 버전이면 compare 가 DEFINITION_CHANGED 로 막는다.
+     * 정의가 없는 지표는 설정 오류라 예외를 던진다(조용히 빼면 보고서에서 지표가 사라진다).
+     */
+    public static List<Comparison> compareReport(Collection<MetricDefinition> definitions,
+                                                 List<ReportMetric> baseline, List<ReportMetric> current) {
+        Map<String, MetricDefinition> defs = new HashMap<>();
+        definitions.forEach(d -> defs.put(d.metricKey() + "@" + d.definitionVersion(), d));
+        Map<String, ReportMetric> before = new HashMap<>();
+        (baseline == null ? List.<ReportMetric>of() : baseline).forEach(r -> before.put(r.metricKey(), r));
+        List<Comparison> out = new ArrayList<>();
+        for (ReportMetric row : current) {
+            MetricDefinition def = defs.get(row.metricKey() + "@" + row.definitionVersion());
+            if (def == null) {
+                throw new IllegalArgumentException("지표 정의가 없다: " + row.metricKey() + "@" + row.definitionVersion());
+            }
+            ReportMetric prev = before.get(row.metricKey());
+            out.add(compare(def, prev == null ? null : prev.toObservation(), row.toObservation()));
+        }
+        return out;
     }
 
     private static Comparison notComparable(MetricObservation current, Result result, List<Reason> reasons) {
