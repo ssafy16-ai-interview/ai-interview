@@ -17,6 +17,7 @@ import java.util.Objects;
  * LLM 응답을 서비스 규칙에 맞게 거른다.
  * <ul>
  *   <li>입력에 없던 span id 는 버린다(LLM 이 만든 근거 ID 를 쓰지 않는다).</li>
+ *   <li>평가 지시처럼 보이는 발화(PromptGuard)는 근거로 인정하지 않는다.</li>
  *   <li>근거가 없는 판정은 미충족이 아니라 판정 불가(UNDETERMINED)로 둔다(평가 기준 A).</li>
  *   <li>빠진 항목은 판정 불가, 모르는 항목은 버린다.</li>
  *   <li>카드 우선순위와 꼬리질문 대상은 코드가 정한다(A-3).</li>
@@ -33,7 +34,8 @@ public final class FeedbackValidator {
     public static LanguageFeedback validate(LlmFeedback raw, List<TranscriptSpan> spans, SpeechMetrics metrics,
                                             String promptVersion, String model) {
         Map<String, TranscriptSpan> byId = new LinkedHashMap<>();
-        spans.forEach(s -> byId.put(s.id(), s));
+        // 평가자에게 내리는 지시처럼 보이는 발화는 근거로 쓰지 않는다(PromptGuard)
+        spans.stream().filter(s -> !PromptGuard.suspicious(s.text())).forEach(s -> byId.put(s.id(), s));
         LlmFeedback r = raw == null ? new LlmFeedback(List.of(), "", List.of(), List.of()) : raw;
 
         Map<RubricKey, RubricResult> rubric = new EnumMap<>(RubricKey.class);
