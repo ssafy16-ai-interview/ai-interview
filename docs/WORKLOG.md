@@ -36,3 +36,4 @@
 | 12-05 07:45 | 진영 | 1시간 점검(vision 55개·ai-worker 36개 통과, Docker 엔진 여전히 500). COMPARE-01 비언어 ObservationBatch → report_metrics 줄 변환과 테스트 3개. GMS 누적: 이번 점검 0회 | 이 커밋 |
 | 12-05 14:20 | 진영 | 재부팅 후 재개. Docker 원인 확인(WSL 업데이트 필요). RAG-01 KnowledgeIndexJob(버전·청크 행, checksum 건너뜀, 실패 보고)과 테스트 3개. ai-worker 39개 통과. GMS 0회 | 이 커밋 |
 | 12-05 14:35 | 진영 | AI-02 지표별 유효 구간: 손 지표는 손 가림 프레임도 유효(분모 축소 문제 해결), 테스트 1개. vision 6개·experiments 통과 | 이 커밋 |
+| 12-05 15:55 | 진영 | AI-01 8차: 녹화 중 조각 STT(app/stt/chunker.py, 테스트 5개) 4가지 방식 측정. 조용한 곳 자르기 CER 22.2%·녹화 뒤 3.6초. 1시간 점검 중복 스케줄 정리. GMS 0회 | 이 커밋 |

@@ -15,6 +15,7 @@ Python · FastAPI · MediaPipe · OpenCV · FFmpeg. vision-api(실시간 프레�
 | `app/detectors/frame.py` | 프레임 하나의 랜드마크 → 판정용 값 한 줄 |
 | `app/pipelines/nonverbal.py` | 프레임 값 목록 → 본인 기준값·행동 구간·요약. `observe()`가 events·quality 를 만든다 |
 | `app/schemas/observation.py` | 행동 구간 → ObservationBatch `events`·`quality` (contracts PR #4 초안 형식) |
+| `app/stt/chunker.py` | AI-01 녹화 중 조각 STT: 겹쳐 자른 조각을 전사하고 겹침 가운데로 나눠 문장 중복을 없앤다. 전사 엔진은 함수로 받는다 |
 
 테스트: `vision/.venv/Scripts/python -m unittest discover -s vision/tests` (vision 폴더에서 `-s tests`).
 
