@@ -43,3 +43,4 @@
 | 12-05 19:55 | 진영 | 1시간 점검(테스트 통과, Docker WSL 대기). AI-03 판정 흔들림: 기본값 6항목 중 3개 일치 → temperature 0 으로 5개 일치·꼬리질문 대상 고정. GMS 오늘 누적: chat 8회, embedding 약 17회 | 이 커밋 |
 | 12-05 20:45 | 진영 | 1시간 점검(테스트 통과, Docker WSL 대기). AI-01 종합 시간표: 녹화 중 처리 기준 측정 단계 합계 약 20~24초 / 120초. GMS 0회(누적 chat 8, embedding 약 17) | 이 커밋 |
 | 12-05 21:50 | 진영 | 1시간 점검(vision·experiments·ai-worker 50개 통과, Docker WSL 대기). RAG-01 면접 주변 질문 6개 중 3개가 임계값 통과(무관 문서 인용 위험) → 2차 판단 필요 기록. GMS 누적: chat 8, embedding 약 24 | 이 커밋 |
+| 12-05 22:45 | 진영 | 1시간 점검(테스트 통과, Docker WSL 대기). HANDOFF 물어볼 것에 오늘 나온 결정·확인 항목 7개 정리. GMS 0회(누적 chat 8, embedding 약 24) | 이 커밋 |

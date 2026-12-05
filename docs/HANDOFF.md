@@ -52,3 +52,10 @@ bash scripts/check.sh
 - 승규: ObservationBatch 계약 초안 PR #4(`contracts/openapi/internal.yaml`) 확인. 노션 원문에 없는 제안 5개(stream_id 등)가 있다.
 - 승규: C-04 표정·인상 피드백이 POL-22(감정 라벨 금지)와 충돌하는지
 - 팀: 모니터를 보느라 시선이 살짝 아래로 가는 것을 "카메라를 보지 않음"으로 칠지 (ai-02-behavior.md 3차)
+- 진영(PC): 관리자 PowerShell 에서 `wsl --update` 후 Docker Desktop 재시작 → `QdrantStoreSmokeTest` 실행(rag-01 2차). 12-05 기준 Docker 가 "WSL update required" 로 안 뜬다
+- 승규: 말하기 지표 이름 `SPEECH_RATE`·`FILLER_RATE`·`LONG_SILENCE`(임시)를 contracts MetricKey·metric_definitions 에 넣을지 (공유 영역이라 PR)
+- 팀: 평가에 녹화 중 조각 STT 결과(CER 22%)를 쓸지, 녹화 뒤 통째 전사(CER 17%, +약 60초)를 다시 할지 (ai-01 8차)
+- 팀: 6개 평가 항목을 모두 충족한 답변의 꼬리질문 정책(지금은 꼬리질문 없음)
+- 팀: temperature 0 에서도 흔들리는 경계 항목(예: 상황·과제 MET/PARTIAL)의 화면 표시 방식 (ai-03 2차)
+- 팀: RAG 서비스 범위 밖 질문(연봉·합격 발표 등) 안내 문구, CHAT-01 의 "자료가 질문에 답하는가" 2차 판단 (rag-01 4차 보충)
+- 진영: 실제 면접 답변으로 PromptGuard 오탐 확인, 팀 녹화 음성으로 조각 STT 재측정
