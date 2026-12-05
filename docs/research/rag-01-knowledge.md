@@ -52,9 +52,23 @@ RUN_RAG_SMOKE=true OPENAI_API_KEY=... OPENAI_BASE_URL=https://gms.ssafy.io/gmsap
   - 같은 문서·버전을 다시 넣으면 덮어쓴다(point 수 = 청크 수).
   - 검색 결과에 `document_id` 등 메타데이터가 남는다.
 - 임베딩은 `HashEmbeddingModel` 을 써서 GMS 를 부르지 않는다. 끝나면 컬렉션을 지운다.
-- **아직 실행 못 함**: 이 PC 의 Docker Desktop 엔진이 500 오류로 뜨지 않았다(2026-12-05 새벽). Docker 를 다시 켠 뒤 아래를 실행해야 한다.
+- **아직 실행 못 함**: 이 PC 의 Docker 엔진이 뜨지 않는다. 12-05 재부팅으로 하이퍼바이저는 켜졌지만, Docker 로그가 `WSL update required` 를 남긴다(Windows 10 기본 WSL 이라 `wsl --version` 도 없음). 관리자 권한으로 `wsl --update` 후 Docker 를 다시 켜고 아래를 실행해야 한다.
 
 ```bash
 docker compose -f infra/compose/compose.local.yml up -d qdrant
 RUN_QDRANT_SMOKE=true ./gradlew :ai-worker:test --tests '*QdrantStoreSmokeTest'
 ```
+
+## 3차: 색인 작업 흐름 (2026-12-05, 진영)
+
+`KnowledgeIndexJob` 이 문서 한 판을 색인하고 V2 `knowledge_versions`·`knowledge_chunks` 에 쓸 값을 만든다. DB 저장과 `knowledge_index_jobs` lease 는 부르는 쪽(api 또는 worker 작업 수신부) 몫이다.
+
+| 항목 | 정한 값 |
+|---|---|
+| 문서 id | `knowledge-doc:<slug>` 의 이름 기반 UUID(CHAR 36). slug 는 청크 metadata `document_slug` 에 둔다 |
+| 다시 색인 | 원문 SHA-256 이 이전 판과 같으면 SKIPPED(저장소를 건드리지 않음) |
+| 실패 | 저장소 오류는 FAILED + `VECTOR_STORE_ERROR`, indexed_count 0. 원인은 경고 로그로 남긴다 |
+| 컬렉션 | `knowledge_<모델>_<차원>`. 모델·차원이 바뀌면 벡터를 섞지 않는다 |
+| token_count | 토크나이저가 없어 글자 수 ÷ 1.5 로 어림한다 [임시] |
+
+테스트 3개(`KnowledgeIndexJobTest`): 청크 행 id = 벡터 point id, 같은 checksum 은 건너뜀, 저장소 오류는 FAILED.

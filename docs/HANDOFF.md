@@ -43,7 +43,7 @@ bash scripts/check.sh
      - `review.csv` 사람 검수
      - 시선 정책 결정
 6. AI-03: ai-worker `feedback/` 패키지(판정·근거 ID 검증·꼬리질문 선택·말하기 지표). 4분 20초 합성 답변 LLM 1회 12.6초. 남은 것: 모든 항목 충족 시 꼬리질문 정책(지금은 없음), PIPE-01 메시지 수신과 저장 연결(계약 필요), 질문 유형 MOTIVATION 등 기준(평가 기준 A-2 미작성)
-7. RAG-01: ai-worker `rag/` 패키지와 자체 작성 씨앗 지식 6개(`docs/research/rag-01-knowledge.md`). 남은 것: `QdrantStoreSmokeTest` 실제 실행(12-05 새벽 Docker 엔진이 500 오류로 안 떠서 못 함), 색인 작업 흐름, 외부 자료 권리 확인
+7. RAG-01: ai-worker `rag/` 패키지와 자체 작성 씨앗 지식 6개(`docs/research/rag-01-knowledge.md`). 남은 것: `QdrantStoreSmokeTest` 실제 실행(Docker 엔진이 `WSL update required` 로 안 뜸 → 관리자 `wsl --update` 필요), `KnowledgeIndexJob` 결과를 DB에 저장하는 연결(knowledge_index_jobs lease), 외부 자료 권리 확인
 8. COMPARE-01: ai-worker `compare/FeedbackComparator`. `SpeechReportMetrics`·`NonverbalReportMetrics` 가 말하기 지표와 비언어 ObservationBatch(분모 = 유효 관측 시간)를 report_metrics 줄(`ReportMetric`, DB 제약 검사)로 바꿔 비교기에 넣는다. 남은 것: 말하기 지표 이름(SPEECH_RATE·FILLER_RATE·LONG_SILENCE, 임시)을 계약 MetricKey·metric_definitions 에 넣을지 승규와 결정, 지표별 임계값 검증(지금은 PENDING_CRITERIA), vision 유효 구간이 손 가림 프레임을 빼서 HAND_NEAR_FACE 분모가 작아지는 문제(지표별 유효 구간을 따로 둘지)
 9. 개발 환경: ai-worker는 JDK 21이 필요하다. 진영 PC는 `~/.jdks/jdk-21.0.13.1+2`(사용자 폴더 압축 해제)와 `-Porg.gradle.java.installations.paths=...`로 테스트했다. STT 측정은 `vision/.venv`에 faster-whisper 1.2.1을 설치했다
 
