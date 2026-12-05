@@ -44,3 +44,4 @@
 | 12-05 20:45 | 진영 | 1시간 점검(테스트 통과, Docker WSL 대기). AI-01 종합 시간표: 녹화 중 처리 기준 측정 단계 합계 약 20~24초 / 120초. GMS 0회(누적 chat 8, embedding 약 17) | 이 커밋 |
 | 12-05 21:50 | 진영 | 1시간 점검(vision·experiments·ai-worker 50개 통과, Docker WSL 대기). RAG-01 면접 주변 질문 6개 중 3개가 임계값 통과(무관 문서 인용 위험) → 2차 판단 필요 기록. GMS 누적: chat 8, embedding 약 24 | 이 커밋 |
 | 12-05 22:45 | 진영 | 1시간 점검(테스트 통과, Docker WSL 대기). HANDOFF 물어볼 것에 오늘 나온 결정·확인 항목 7개 정리. GMS 0회(누적 chat 8, embedding 약 24) | 이 커밋 |
+| 12-05 23:45 | 진영 | wsl --update 후 Docker 재시작했지만 여전히 WSL update required: 새 WSL(Store 판) 미설치 확인, HANDOFF 에 설치 명령 기록. Qdrant 스모크 미실행. 오늘 GMS 누적: chat 8, embedding 약 24 | 이 커밋 |
