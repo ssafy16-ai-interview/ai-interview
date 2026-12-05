@@ -100,4 +100,25 @@ class KnowledgeSmokeTest {
         System.out.println("RAG_THRESHOLD min_on=" + String.format("%.4f", minOn) + " max_off=" + String.format("%.4f", maxOff));
         assertThat(minOn).isPositive();
     }
+
+    /** 면접 주변이지만 씨앗 지식에 없는 질문. 임계값 0.29 아래로 떨어지는지 본다. */
+    static final List<String> NEAR_TOPIC = List.of(
+        "연봉 협상은 어떻게 해야 하나요?", "면접 복장은 정장이어야 하나요?", "자기소개서 첨삭해 주세요",
+        "이력서에 프로젝트를 어떻게 적나요?", "면접 전날 긴장돼서 잠이 안 와요", "합격 발표는 보통 언제 나오나요?");
+
+    @Test
+    void nearTopicAgainstThreshold() throws Exception {
+        SimpleVectorStore store = SimpleVectorStore.builder(embedding).build();
+        KnowledgeIndexer indexer = new KnowledgeIndexer(store, new MarkdownChunker(600));
+        for (String name : RagTest.SEED) {
+            indexer.index(RagTest.seed(name));
+        }
+        KnowledgeRetriever retriever = new KnowledgeRetriever(store, 1, 0.0);
+        for (String q : NEAR_TOPIC) {
+            KnowledgeRetriever.Hit h = retriever.search(q).hits().get(0);
+            System.out.println("RAG_NEAR " + String.format("%.4f", h.score()) + " "
+                + (h.score() >= KnowledgeRetriever.THRESHOLD_TEXT_EMBEDDING_3_SMALL ? "GROUNDED" : "NO_EVIDENCE")
+                + " " + h.documentId() + " | " + q);
+        }
+    }
 }
