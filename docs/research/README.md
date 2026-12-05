@@ -14,5 +14,5 @@
 | `versions.md` | ENV-01 | 확정한 의존성 버전과 호환 확인 근거 |
 | `ai-01-timing.md` | AI-01 | 5분 영상 종료 → 보고서까지 단계별 시간 |
 | `ai-02-behavior.md` | AI-02 | 행동별 정밀도·재현율·시간 오차, 최소 유효 관측량 |
+| `ai-03-feedback.md` | AI-03 | 언어 피드백 판정 품질, 프롬프트 주입 방어 |
 | `rag-eval.md` | RAG-01, CHAT-01 | 평가 질문 30개 이상, Recall@5, 인용 정확도 |
-- `ai-03-feedback.md`: AI-03 언어 피드백 기록(프롬프트 주입 방어)
