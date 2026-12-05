@@ -26,6 +26,13 @@ public class KnowledgeRetriever {
     public record Citation(String chunkId, String excerpt) {
     }
 
+    /**
+     * text-embedding-3-small 기준 NO_EVIDENCE 임계값(코사인 유사도) [임시].
+     * 2026-12-05 씨앗 지식 6개: 관련 질문 10개의 1위 점수 최소 0.340, 무관 질문 6개 최대 0.242 → 가운데쯤 0.29.
+     * 임베딩 모델을 바꾸면 점수 분포가 달라지므로 다시 재야 한다(rag-01-knowledge.md 4차).
+     */
+    public static final double THRESHOLD_TEXT_EMBEDDING_3_SMALL = 0.29;
+
     private final VectorStore store;
     private final int topK;
     private final double threshold;

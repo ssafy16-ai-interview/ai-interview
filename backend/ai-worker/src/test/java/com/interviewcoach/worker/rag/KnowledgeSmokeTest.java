@@ -70,4 +70,34 @@ class KnowledgeSmokeTest {
             + " top1=" + top1 + "/" + QUERIES.size() + " top3=" + top3 + "/" + QUERIES.size());
         assertThat(top3).isPositive();
     }
+
+    /** 면접과 무관한 질문. 검색 근거가 없어야(NO_EVIDENCE) 한다. */
+    static final List<String> OFF_TOPIC = List.of(
+        "오늘 서울 날씨 어때요?", "김치찌개 맛있게 끓이는 법 알려주세요", "파이썬 리스트 정렬하는 방법",
+        "비트코인 지금 사도 될까요?", "다음 주 프로야구 경기 일정", "고양이가 밥을 안 먹어요");
+
+    /** 관련·무관 질문의 1위 유사도를 찍어 NO_EVIDENCE 임계값을 정한다(임계값 0 으로 검색). */
+    @Test
+    void thresholdCalibration() throws Exception {
+        SimpleVectorStore store = SimpleVectorStore.builder(embedding).build();
+        KnowledgeIndexer indexer = new KnowledgeIndexer(store, new MarkdownChunker(600));
+        for (String name : RagTest.SEED) {
+            indexer.index(RagTest.seed(name));
+        }
+        KnowledgeRetriever retriever = new KnowledgeRetriever(store, 1, 0.0);
+        double minOn = 1;
+        double maxOff = 0;
+        for (String q : QUERIES.keySet()) {
+            double sc = retriever.search(q).hits().get(0).score();
+            minOn = Math.min(minOn, sc);
+            System.out.println("RAG_THRESHOLD on  " + String.format("%.4f", sc) + " " + q);
+        }
+        for (String q : OFF_TOPIC) {
+            double sc = retriever.search(q).hits().get(0).score();
+            maxOff = Math.max(maxOff, sc);
+            System.out.println("RAG_THRESHOLD off " + String.format("%.4f", sc) + " " + q);
+        }
+        System.out.println("RAG_THRESHOLD min_on=" + String.format("%.4f", minOn) + " max_off=" + String.format("%.4f", maxOff));
+        assertThat(minOn).isPositive();
+    }
 }

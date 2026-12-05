@@ -72,3 +72,15 @@ RUN_QDRANT_SMOKE=true ./gradlew :ai-worker:test --tests '*QdrantStoreSmokeTest'
 | token_count | 토크나이저가 없어 글자 수 ÷ 1.5 로 어림한다 [임시] |
 
 테스트 3개(`KnowledgeIndexJobTest`): 청크 행 id = 벡터 point id, 같은 checksum 은 건너뜀, 저장소 오류는 FAILED.
+
+## 4차: 근거 없음(NO_EVIDENCE) 임계값 (2026-12-05, 진영)
+
+- `KnowledgeSmokeTest.thresholdCalibration`: 씨앗 지식 6개를 실제 임베딩(GMS `text-embedding-3-small`)으로 색인하고, 관련 질문 10개와 면접과 무관한 질문 6개(날씨·요리·코딩·코인·야구·반려동물)의 1위 코사인 유사도를 쟀다. GMS 임베딩 호출 약 17회.
+
+| 질문 | 1위 점수 범위 |
+|---|---|
+| 관련 10개 | 0.340 ~ 0.576 |
+| 무관 6개 | 0.102 ~ 0.242 |
+
+- 두 범위가 겹치지 않는다. 가운데쯤인 **0.29**를 `KnowledgeRetriever.THRESHOLD_TEXT_EMBEDDING_3_SMALL` 로 두었다 [임시]. 이 값보다 낮으면 검색 결과가 없어 NO_EVIDENCE 가 되고, 답변은 근거 없이 일반 안내로 처리해야 한다.
+- 한계: 질문 16개, 씨앗 문서 6개뿐이다. 면접과 가까운 주변 질문(연봉 협상, 자기소개서 첨삭 등)은 재지 않았다. `docs/research/README.md` 의 rag-eval 목표(질문 30개 이상)를 채울 때 다시 정한다.
