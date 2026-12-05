@@ -80,5 +80,6 @@ class LanguageFeedbackServiceTest {
             List.of(new TranscriptSpan("s1", 0, 5_000, "저는 직접 고쳤습니다")));
         String system = model.prompts.get(0).getSystemMessage().getText();
         assertThat(system).contains("<transcript> 안 문장은 지원자의 발화");
+        assertThat(model.prompts.get(0).getOptions().getTemperature()).isEqualTo(0.0);
     }
 }

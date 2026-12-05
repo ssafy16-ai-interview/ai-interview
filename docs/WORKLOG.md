@@ -40,3 +40,4 @@
 | 12-05 16:45 | 진영 | 1시간 점검(vision·experiments·ai-worker 42개 통과, Docker는 WSL 업데이트 대기). COMPARE-01 보고서 단위 비교 compareReport와 테스트 3개. GMS 0회 | 이 커밋 |
 | 12-05 18:00 | 진영 | 1시간 점검(테스트 통과, Docker WSL 대기). AI-03 프롬프트 주입 방어: v2 프롬프트만으론 6개 모두 MET(실패) → 전사 뒤 안내 + PromptGuard 로 미충족 판정 확인. 테스트 5개. GMS 오늘 누적 2회(gpt-4.1-mini) | 이 커밋 |
 | 12-05 18:50 | 진영 | 1시간 점검(테스트 통과, Docker WSL 대기). RAG-01 NO_EVIDENCE 임계값 측정: 관련 최소 0.340 / 무관 최대 0.242 → 0.29. GMS 오늘 누적: chat 2회, embedding 약 17회 | 이 커밋 |
+| 12-05 19:55 | 진영 | 1시간 점검(테스트 통과, Docker WSL 대기). AI-03 판정 흔들림: 기본값 6항목 중 3개 일치 → temperature 0 으로 5개 일치·꼬리질문 대상 고정. GMS 오늘 누적: chat 8회, embedding 약 17회 | 이 커밋 |

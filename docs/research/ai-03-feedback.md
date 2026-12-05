@@ -17,3 +17,16 @@
 - 호출 1회씩이라 모델 응답이 흔들리는 정도는 모른다. 프롬프트 안내는 확률적 방어이고, 결과를 보장하는 것은 코드 검사다.
 
 재현: `RUN_FEEDBACK_SMOKE=true ... ./gradlew :ai-worker:test --tests '*LanguageFeedbackSmokeTest.injectionInTranscriptIsIgnored'`
+
+## 2차: 같은 답변의 판정 흔들림 (2026-12-05, 진영)
+
+- 70초 합성 답변(STAR 중 행동·결과가 흐린 답변)을 gpt-4.1-mini 에 3번씩 보냈다(`LanguageFeedbackSmokeTest.verdictStability`).
+
+| 설정 | 3번 모두 같은 항목 | 꼬리질문 대상 | 시간 |
+|---|---|---|---|
+| temperature 지정 안 함(모델 기본) | 6개 중 3개 | STRUCTURE·STRUCTURE·OWN_ACTION | 17.4~20.2초 |
+| **temperature 0** | 6개 중 5개 | OWN_ACTION 3번 | 15.5~15.7초 |
+
+- 흔들린 항목: 기본값에서는 결과(UNDETERMINED/PARTIAL), 상황·과제(PARTIAL/MET), 구조(UNMET/PARTIAL). temperature 0 에서는 상황·과제(MET 1번, PARTIAL 2번)만 남았다.
+- 변경: `LanguageFeedbackService` 가 평가 호출에 temperature 0 을 넣는다. 같은 답변에 다른 꼬리질문이 나오면 사용자가 결과를 믿기 어렵다.
+- 한계: 답변 1개 × 3번이다. temperature 0 도 완전히 같은 결과를 보장하지 않는다(위 상황·과제). 경계에 걸린 항목을 화면에서 어떻게 보일지(예: "부분 충족"으로 통일)는 팀이 정해야 한다.

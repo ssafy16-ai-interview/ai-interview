@@ -2,6 +2,7 @@ package com.interviewcoach.worker.feedback;
 
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.model.ChatModel;
+import org.springframework.ai.chat.prompt.ChatOptions;
 import org.springframework.core.io.ClassPathResource;
 
 import java.io.IOException;
@@ -17,6 +18,11 @@ import java.util.stream.Collectors;
 public class LanguageFeedbackService {
 
     public static final String PROMPT_VERSION = "language-feedback-v2";
+    /**
+     * 판정은 같은 답변에 같은 결과가 나와야 하므로 무작위성을 끈다.
+     * 기본값(지정 안 함)으로 같은 답변을 3번 보내면 6개 항목 중 3개만 같았고 꼬리질문 대상도 바뀌었다(ai-03-feedback.md 2차).
+     */
+    static final double TEMPERATURE = 0.0;
 
     private final ChatClient chat;
     private final String model;
@@ -37,6 +43,7 @@ public class LanguageFeedbackService {
         LlmFeedback raw = chat.prompt()
             .system(systemPrompt)
             .user(userMessage(question, spans, metrics))
+            .options(ChatOptions.builder().temperature(TEMPERATURE))
             .call()
             .entity(LlmFeedback.class);
         return FeedbackValidator.validate(raw, spans, metrics, PROMPT_VERSION, model);

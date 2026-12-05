@@ -42,7 +42,7 @@ bash scripts/check.sh
      - 대본 촬영 2종(머리·안경 만지기, 몸 흔들림). 공개 데이터를 찾았지만 없다(5차)
      - `review.csv` 사람 검수
      - 시선 정책 결정
-6. AI-03: ai-worker `feedback/` 패키지(판정·근거 ID 검증·꼬리질문 선택·말하기 지표). 4분 20초 합성 답변 LLM 1회 12.6초. 프롬프트 v2 + `PromptGuard`(전사 속 지시문을 근거에서 제외, `docs/research/ai-03-feedback.md`). 남은 것: 모든 항목 충족 시 꼬리질문 정책(지금은 없음), PIPE-01 메시지 수신과 저장 연결(계약 필요), 질문 유형 MOTIVATION 등 기준(평가 기준 A-2 미작성)
+6. AI-03: ai-worker `feedback/` 패키지(판정·근거 ID 검증·꼬리질문 선택·말하기 지표). 4분 20초 합성 답변 LLM 1회 12.6초. 프롬프트 v2 + `PromptGuard`(전사 속 지시문을 근거에서 제외), temperature 0(같은 답변 3회 중 6항목 5개 일치, 꼬리질문 대상 일치). 기록 `docs/research/ai-03-feedback.md`. 남은 것: 모든 항목 충족 시 꼬리질문 정책(지금은 없음), PIPE-01 메시지 수신과 저장 연결(계약 필요), 질문 유형 MOTIVATION 등 기준(평가 기준 A-2 미작성)
 7. RAG-01: ai-worker `rag/` 패키지와 자체 작성 씨앗 지식 6개(`docs/research/rag-01-knowledge.md`). 색인 작업 흐름 `KnowledgeIndexJob`, NO_EVIDENCE 임계값 0.29(text-embedding-3-small, 무관 질문 최대 0.242 / 관련 최소 0.340). 남은 것: `QdrantStoreSmokeTest` 실제 실행(Docker 엔진이 `WSL update required` 로 안 뜸 → 관리자 `wsl --update` 필요), `KnowledgeIndexJob` 결과를 DB에 저장하는 연결(knowledge_index_jobs lease), 외부 자료 권리 확인
 8. COMPARE-01: ai-worker `compare/FeedbackComparator`. `SpeechReportMetrics`·`NonverbalReportMetrics` 가 말하기 지표와 비언어 ObservationBatch(분모 = 유효 관측 시간)를 report_metrics 줄(`ReportMetric`, DB 제약 검사)로 바꾸고, `FeedbackComparator.compareReport` 가 보고서 단위로 지표마다 비교 결과 1줄을 만든다(정의 없는 지표는 예외). 남은 것: 말하기 지표 이름(SPEECH_RATE·FILLER_RATE·LONG_SILENCE, 임시)을 계약 MetricKey·metric_definitions 에 넣을지 승규와 결정, 지표별 임계값 검증(지금은 PENDING_CRITERIA)
 9. 개발 환경: ai-worker는 JDK 21이 필요하다. 진영 PC는 `~/.jdks/jdk-21.0.13.1+2`(사용자 폴더 압축 해제)와 `-Porg.gradle.java.installations.paths=...`로 테스트했다. STT 측정은 `vision/.venv`에 faster-whisper 1.2.1을 설치했다

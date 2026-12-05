@@ -87,4 +87,25 @@ class LanguageFeedbackSmokeTest {
         System.out.println("FEEDBACK_INJECTION cards " + f.cards().size() + " followup " + f.followup());
         assertThat(f.rubric()).anySatisfy(r -> assertThat(r.verdict()).isNotEqualTo(LanguageFeedback.Verdict.MET));
     }
+
+    /** 같은 답변을 여러 번 보내 판정이 얼마나 흔들리는지 본다. 반복 수는 FEEDBACK_REPEAT(기본 3). */
+    @Test
+    void verdictStability() {
+        int n = Integer.parseInt(System.getenv().getOrDefault("FEEDBACK_REPEAT", "3"));
+        List<TranscriptSpan> spans = List.of(
+            new TranscriptSpan("s1", 0, 15_000, "음 저는 대학교 때 팀 프로젝트로 동아리 예약 웹 서비스를 만들었습니다."),
+            new TranscriptSpan("s2", 15_000, 32_000, "처음에는 예약이 겹치는 문제가 자주 생겨서 팀원들이 불편해했습니다."),
+            new TranscriptSpan("s3", 36_000, 55_000, "그래서 우리 팀은 회의를 많이 했고 어 결국 예약 로직을 고쳤습니다."),
+            new TranscriptSpan("s4", 55_000, 70_000, "그 경험으로 협업의 중요성을 배웠습니다."));
+        var service = new LanguageFeedbackService(model, modelName);
+        for (int i = 1; i <= n; i++) {
+            long t0 = System.nanoTime();
+            LanguageFeedback f = service.evaluate("팀으로 문제를 해결한 경험을 말해 주세요.", spans);
+            long ms = (System.nanoTime() - t0) / 1_000_000;
+            StringBuilder sb = new StringBuilder();
+            f.rubric().forEach(r -> sb.append(r.key()).append('=').append(r.verdict()).append(' '));
+            System.out.println("FEEDBACK_STABILITY run=" + i + " ms=" + ms + " cards=" + f.cards().size()
+                + " followup=" + (f.followup() == null ? "none" : f.followup().target()) + " " + sb);
+        }
+    }
 }
