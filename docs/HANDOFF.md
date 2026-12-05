@@ -33,7 +33,7 @@ bash scripts/check.sh
 1. `docs/PREDEV.md`의 「합의 필요」 항목을 화·목 회의에서 정한다: 평가 기준 초안, 공개 여부, 첫 데모 범위
 2. 승규: `docs/STRUCTURE.md`에 파일 구조 작성. 진영: S3 버킷, 승규 형 Organization 초대
 3. 승규: AUTH-01의 실제 이메일 인증을 연결하고 FE-01의 나머지 화면을 구현한다. ENV-01 실제 모델 호출은 별도 확인한다.
-4. AI-01: 측정 기록은 `docs/research/ai-01-timing.md` 1~8차. 녹화 중 조각 STT 틀 `vision/app/stt/chunker.py`(녹화 뒤 STT 약 4초, CER 22% vs 통째 17%). 결정 필요: 평가에 조각 결과를 쓸지, 녹화 뒤 통째 전사를 다시 할지.
+4. AI-01: 측정 기록은 `docs/research/ai-01-timing.md` 1~8차와 종합(측정된 단계 합계 약 20~24초 / 예산 120초, 미디어 확정·보고서 조립 미측정). 녹화 중 조각 STT 틀 `vision/app/stt/chunker.py`(녹화 뒤 STT 약 4초, CER 22% vs 통째 17%). 결정 필요: 평가에 조각 결과를 쓸지, 녹화 뒤 통째 전사를 다시 할지.
    - 6차: STT는 faster-whisper small이 CER 17%·실시간 0.17배, GMS whisper-1은 CER 21%. LLM은 gpt-4.1-mini 17.4초
    - 7차: 실시간 JPEG 경로로 녹화 후 남는 비전 처리 0.012초
    - 남은 것: 실제 5분 답변으로 LLM 시간 재기, MEDIA-02에서 실제 브라우저로 다시 확인
