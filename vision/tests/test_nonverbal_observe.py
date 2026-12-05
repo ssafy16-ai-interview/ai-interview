@@ -52,6 +52,19 @@ class ObserveTest(unittest.TestCase):
         self.assertIn("NO_BASELINE", q["HEAD_TURN"]["quality_flags"])
         self.assertNotIn("NO_BASELINE", q["SMILE"]["quality_flags"])
 
+    def test_hand_metrics_keep_occluded_frames_as_valid(self):
+        # 10초 중 4~6초에 손이 얼굴을 가림: 손 지표는 10초 전부, 얼굴 지표는 가린 2초를 뺀다
+        rows = [row(i / 10, near=4 <= i / 10 < 6, occlusion=4 <= i / 10 < 6, region="cheek" if 4 <= i / 10 < 6 else None,
+                    points=3 if 4 <= i / 10 < 6 else 0) for i in range(100)]
+        q = {x["metric_key"]: x for x in observe(rows, baseline_s=3.0)["quality"]}
+
+        def total(k):
+            return sum(e - s for s, e in q[k]["valid_intervals"])
+
+        self.assertGreater(total("HAND_NEAR_FACE"), total("SMILE") + 1500)
+        self.assertNotIn("HAND_OCCLUSION", q["HAND_NEAR_FACE"]["quality_flags"])
+        self.assertIn("HAND_OCCLUSION", q["SMILE"]["quality_flags"])
+
     def test_names_and_ms(self):
         self.assertEqual(metric_key("head_shake"), "HEAD_DIRECTION_CHANGE")
         self.assertEqual(metric_key("gaze_away"), "GAZE_AWAY")

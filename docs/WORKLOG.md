@@ -35,3 +35,4 @@
 | 12-05 07:40 | 진영 | AI-03 긴 답변 LLM 시간(12.6초), RAG-01 Qdrant 스모크 테스트(Docker 미기동으로 미실행), COMPARE-01 말하기 지표 → report_metrics 줄 → 비교기 연결과 테스트 4개 | 이 커밋들 |
 | 12-05 07:45 | 진영 | 1시간 점검(vision 55개·ai-worker 36개 통과, Docker 엔진 여전히 500). COMPARE-01 비언어 ObservationBatch → report_metrics 줄 변환과 테스트 3개. GMS 누적: 이번 점검 0회 | 이 커밋 |
 | 12-05 14:20 | 진영 | 재부팅 후 재개. Docker 원인 확인(WSL 업데이트 필요). RAG-01 KnowledgeIndexJob(버전·청크 행, checksum 건너뜀, 실패 보고)과 테스트 3개. ai-worker 39개 통과. GMS 0회 | 이 커밋 |
+| 12-05 14:35 | 진영 | AI-02 지표별 유효 구간: 손 지표는 손 가림 프레임도 유효(분모 축소 문제 해결), 테스트 1개. vision 6개·experiments 통과 | 이 커밋 |

@@ -88,28 +88,43 @@ def build_events(rows: list[dict], segs: dict[str, list[br.Segment]], base: dict
     return sorted(events, key=lambda e: (e["start_ms"], e["type"]))
 
 
+# 손이 얼굴에 닿는 것 자체가 관측인 지표. 손 가림 프레임도 유효 구간에 넣는다.
+# 나머지(시선·머리 자세·표정·몸 흔들림)는 얼굴 랜드마크가 가려지면 값이 흔들리므로 뺀다.
+HAND_METRICS = {"HAND_NEAR_FACE", "HAIR_TOUCH", "GLASSES_TOUCH"}
+
+
+def _valid_intervals(t: list[float], valid: list[bool], frame_s: float) -> list[list[int]]:
+    # 한 프레임짜리 틈은 잇는다(관측 구간을 잘게 쪼개지 않게)
+    return [[to_ms(s.start_s), to_ms(s.end_s)]
+            for s in br.to_segments(t, valid, frame_s, gap_s=frame_s * 1.5, min_s=0.0)]
+
+
+def _fps(valid: list[bool], intervals: list[list[int]]) -> float:
+    valid_s = sum((e - s) / 1000 for s, e in intervals)
+    return round(sum(valid) / valid_s, 2) if valid_s else 0.0
+
+
 def build_quality(rows: list[dict], frame_s: float, base: dict, names: list[str]) -> list[dict]:
-    """지표마다 관측 가능 구간·유효 fps·품질 표시. 지금은 모든 지표가 얼굴 검출을 전제로 한다."""
+    """지표마다 관측 가능 구간·유효 fps·품질 표시. 모든 지표가 얼굴 검출을 전제로 한다."""
     t = [r["t"] for r in rows]
     face = [bool(r.get("face")) for r in rows]
     occluded = [bool(r.get("occlusion")) for r in rows]
-    valid = [f and not o for f, o in zip(face, occluded)]
-    # 한 프레임짜리 틈은 잇는다(관측 구간을 잘게 쪼개지 않게)
-    intervals = [[to_ms(s.start_s), to_ms(s.end_s)]
-                 for s in br.to_segments(t, valid, frame_s, gap_s=frame_s * 1.5, min_s=0.0)]
-    valid_s = sum((e - s) / 1000 for s, e in intervals)
-    fps = round(sum(valid) / valid_s, 2) if valid_s else 0.0
-    common = []
-    if not all(face):
-        common.append("FACE_NOT_DETECTED")
-    if any(occluded):
-        common.append("HAND_OCCLUSION")
-    if fps < LOW_FPS:
-        common.append("LOW_FPS")
+    clear = [f and not o for f, o in zip(face, occluded)]
+    groups = {True: (face, _valid_intervals(t, face, frame_s)),      # 손 지표
+              False: (clear, _valid_intervals(t, clear, frame_s))}   # 얼굴 지표
     out = []
     for name in names:
         key = metric_key(name)
-        flags = list(common)
+        hand = key in HAND_METRICS
+        valid, intervals = groups[hand]
+        fps = _fps(valid, intervals)
+        flags = []
+        if not all(face):
+            flags.append("FACE_NOT_DETECTED")
+        if any(occluded) and not hand:
+            flags.append("HAND_OCCLUSION")
+        if fps < LOW_FPS:
+            flags.append("LOW_FPS")
         need = NEEDS_BASELINE.get(key)
         if need and base.get(need) is None:
             flags.append("NO_BASELINE")

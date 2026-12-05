@@ -9,8 +9,8 @@ import java.util.List;
  * 분모는 녹화 전체 시간이 아니라 그 지표의 유효 관측 시간(quality.valid_intervals 합)이다.
  * 얼굴을 못 찾은 구간을 분모에 넣으면 행동이 적게 보이기 때문이다(POL-20: 관측 못 함 ≠ 0).
  * 분자는 그 지표의 이벤트 전부다. vision 은 관측한 프레임에서만 이벤트를 만들기 때문이다.
- * 유효 구간으로 거르지 않는 이유: vision 의 유효 구간은 손이 얼굴을 가린 프레임을 빼므로,
- * 거르면 HAND_NEAR_FACE 가 거의 다 빠진다. 대신 가림 시간만큼 분모가 줄어 값이 약간 높게 나올 수 있다 [임시].
+ * 유효 구간은 지표마다 다르다(vision build_quality): 손 지표(HAND_NEAR_FACE·HAIR_TOUCH·GLASSES_TOUCH)는
+ * 손 가림 프레임도 유효로 보고, 얼굴 지표는 뺀다. 그래서 손 지표의 분모가 가림 시간만큼 줄지 않는다.
  */
 public final class NonverbalReportMetrics {
 

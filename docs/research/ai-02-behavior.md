@@ -288,3 +288,9 @@ python vision/experiments/scripts/mpii_gaze_eval.py <data>/mpiifacegaze/data/Dat
 - 음성 영상에서 얼굴이 보인 2.1분 동안 머리 만지기 오탐은 0건이었다. 시간이 짧아 근거로 쓰기는 약하다.
 - 결론: 머리·안경 만지기는 직접 촬영으로 검증한다. HabitAction 클립이 공개되면 다시 본다.
 
+
+## 6차: 지표별 유효 관측 구간 (2026-12-05, 진영)
+
+- 문제: `build_quality` 가 손이 얼굴을 가린 프레임을 모든 지표의 유효 구간에서 뺐다. 손-얼굴 접근은 손이 얼굴에 닿는 것 자체가 관측인데, 분모(유효 시간)가 줄어 분당 횟수가 높게 나온다.
+- 변경: 손 지표(HAND_NEAR_FACE·HAIR_TOUCH·GLASSES_TOUCH)는 얼굴만 보이면 유효로 본다. 시선·머리 자세·표정·몸 흔들림은 지금처럼 가림 프레임을 뺀다. `HAND_OCCLUSION` 표시도 얼굴 지표에만 붙인다.
+- 검증: 10초 중 2초 가림 합성 데이터에서 손 지표 유효 구간이 얼굴 지표보다 2초 길다(`test_hand_metrics_keep_occluded_frames_as_valid`). 행동 구간 판정은 바뀌지 않아 p01·p02 구간 수는 그대로다.
