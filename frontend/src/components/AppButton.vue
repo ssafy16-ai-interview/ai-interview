@@ -3,7 +3,7 @@ import type { RouteLocationRaw } from 'vue-router'
 
 withDefaults(defineProps<{
   to?: RouteLocationRaw
-  variant?: 'primary' | 'secondary' | 'text'
+  variant?: 'primary' | 'secondary' | 'text' | 'danger'
   type?: 'button' | 'submit'
 }>(), { variant: 'primary', type: 'button' })
 </script>

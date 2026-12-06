@@ -14,7 +14,7 @@
 | --- | --- | --- | --- | --- | --- | --- |
 | ENV-01 | 공통 | 개발 환경·버전·CI | 없음 | 둘 다 | 진행 중 | `ApiApplicationTest`, `AiWorkerApplicationTest`, `router.test.mjs`, `docs/research/env-01-versions.md` |
 | AUTH-01 | BE | JWT 인증 및 V5 마이그레이션 + 이메일 가입·Google·네이버·카카오 로그인(C-03) | ENV-01 | 승규 | 진행 중 (V1~V5 SQL·ERD·MySQL 검증 완료, 인증 확장 마이그레이션·Spring 구현 미착수) | 노션 09-1 검증 로그 |
-| FE-01 | FE | Vue 공통 골격·10개 주요 화면(C-02) | ENV-01 | 승규 | 진행 중 | 사전정보, 촬영 동의·로컬 녹화·재생, 분석 예외와 언어·비언어 피드백, 꼬리질문·다시 답변, 기록 필터·삭제·성장, 계정·개인정보 미리보기(C-05~C-09). `frontend/test/`, `docs/HANDOFF.md` |
+| FE-01 | FE | Vue 공통 골격·10개 주요 화면(C-02) | ENV-01 | 승규 | 진행 중 | 사전정보, 장치별 점검·로컬 녹화·재생, 언어·비언어 피드백, 꼬리질문·다시 답변, 기록 필터·삭제·분석, 계정 수정 및 개인정보 미리보기(C-05~C-10). `frontend/test/`, `docs/HANDOFF.md` |
 | FE-04 | FE/BE | 처리 동의·계정·개인정보 화면 | AUTH-01, FE-01 | 승규 | 미착수 | |
 | CORE-01 | BE | 질문·세션·ROOT 라운드 | AUTH-01 | 승규 | 미착수 | |
 | AI-01 | AI | 5분 실영상 PoC·시간 예산 | ENV-01 | 진영 | 진행 중 (비전 실시간 대비 0.51~0.53배·손 5fps 시 약 0.38배, STT faster-whisper small CER 17%·0.17배(녹화 중 조각 처리 필요), LLM gpt-4.1-mini 17.4초. 실시간 수신 경로 측정·실제 5분 LLM 남음) | `vision/experiments/scripts/ai01_timing.py`·`ai01_stt.py`·`ai01_stream.py`, `docs/research/ai-01-timing.md` 2~6차 |

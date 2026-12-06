@@ -13,7 +13,6 @@ const auth = usePreviewAuth()
         <RouterLink :to="{ name: 'home' }">홈</RouterLink>
         <RouterLink :to="{ name: 'practice-preparation' }">면접 연습</RouterLink>
         <RouterLink :to="{ name: 'history' }">내 면접 기록</RouterLink>
-        <RouterLink :to="{ name: 'progress' }">성장 기록</RouterLink>
         <RouterLink :to="{ name: 'account' }">마이페이지</RouterLink>
       </nav>
       <span v-if="auth.user" class="header-caption">{{ auth.user.name }} 님</span>

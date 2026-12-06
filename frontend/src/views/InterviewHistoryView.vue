@@ -3,8 +3,9 @@ import { computed, nextTick, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import AppButton from '../components/AppButton.vue'
 import AppDialog from '../components/AppDialog.vue'
+import InterviewAnalysis from '../components/InterviewAnalysis.vue'
 import InterviewNotesForm from '../components/InterviewNotesForm.vue'
-import { interviewDate, interviewTitle, useInterviewHistory } from '../features/interview/history'
+import { interviewDate, interviewTitle, useInterviewHistory, type SavedInterview } from '../features/interview/history'
 import { formatTime } from '../features/interview/practice'
 
 const history = useInterviewHistory()
@@ -17,6 +18,7 @@ const notesSaved = ref(false)
 const editButton = ref<HTMLButtonElement | null>(null)
 const confirmDelete = ref(false)
 const deleteError = ref(false)
+const deleteTarget = ref<SavedInterview | null>(null)
 const dateFormat = new Intl.DateTimeFormat('sv-SE', { year: 'numeric', month: '2-digit', day: '2-digit' })
 const hasPartialResult = (session: (typeof history.records)[number]) => session.rounds.some(round => round.scenario === 'partial')
 const fromDate = computed(() => typeof route.query.from === 'string' ? route.query.from : '')
@@ -36,12 +38,18 @@ function updateFilter(key: 'from' | 'to' | 'state', event: Event) {
   void router.replace({ name: 'history', query: { ...route.query, [key]: value || undefined } })
 }
 
+function askToRemove(session: SavedInterview) {
+  deleteTarget.value = session
+  deleteError.value = false
+  confirmDelete.value = true
+}
+
 function removeSession() {
-  if (!selected.value) return
-  deleteError.value = !history.remove(selected.value.id)
+  if (!deleteTarget.value) return
+  deleteError.value = !history.remove(deleteTarget.value.id)
   if (!deleteError.value) {
     confirmDelete.value = false
-    void router.replace({ name: 'history', query: route.query })
+    if (showDetail.value) void router.replace({ name: 'history', query: route.query })
   }
 }
 
@@ -100,18 +108,11 @@ async function closeEditor(saved: boolean) {
         </ol>
       </section>
       <p v-else class="muted">이 세션의 기록을 찾을 수 없어요.</p>
+      <InterviewAnalysis v-if="selected" :session="selected" />
       <div class="actions completion-actions">
         <AppButton :to="{ name: 'history', query: route.query }" variant="secondary">내 면접 기록으로</AppButton>
-        <AppButton v-if="selected" variant="text" @click="deleteError = false; confirmDelete = true">이 면접 기록 삭제</AppButton>
+        <AppButton v-if="selected" variant="danger" @click="askToRemove(selected)">이 면접 기록 삭제</AppButton>
       </div>
-      <AppDialog v-model="confirmDelete" title="이 면접 기록을 삭제할까요?">
-        <p>이 브라우저의 해당 세션, 모든 답변과 제목·메모가 삭제됩니다.</p>
-        <p v-if="deleteError" role="alert" class="form-error">기록을 삭제하지 못했어요. 다시 시도해 주세요.</p>
-        <template #actions>
-          <AppButton variant="secondary" @click="confirmDelete = false">취소</AppButton>
-          <AppButton @click="removeSession">기록 삭제</AppButton>
-        </template>
-      </AppDialog>
     </template>
     <template v-else>
       <div class="page-heading">
@@ -138,7 +139,10 @@ async function closeEditor(saved: boolean) {
               · 답변 {{ session.rounds.length }}개 · {{ formatTime(session.totalSeconds) }} · {{ hasPartialResult(session) ? '일부 결과 확인 불가' : '피드백 완료' }}
             </p>
           </div>
-          <AppButton :to="{ name: 'history-session', params: { sessionId: session.id }, query: route.query }" variant="secondary">상세 보기</AppButton>
+          <div class="actions history-list-actions">
+            <AppButton :to="{ name: 'history-session', params: { sessionId: session.id }, query: route.query }" variant="secondary">상세 보기</AppButton>
+            <AppButton variant="danger" :aria-label="`${interviewTitle(session)} 기록 삭제`" @click="askToRemove(session)">삭제</AppButton>
+          </div>
         </section>
       </div>
       <section v-else class="panel">
@@ -147,5 +151,14 @@ async function closeEditor(saved: boolean) {
         <div class="actions completion-actions"><AppButton :to="{ name: 'practice-preparation' }">면접 연습 시작</AppButton></div>
       </section>
     </template>
+    <AppDialog v-model="confirmDelete" title="이 면접 기록을 삭제할까요?">
+      <p v-if="deleteTarget"><strong>{{ interviewTitle(deleteTarget) }}</strong></p>
+      <p>이 브라우저의 해당 세션, 모든 답변과 제목·메모가 삭제됩니다.</p>
+      <p v-if="deleteError" role="alert" class="form-error">기록을 삭제하지 못했어요. 다시 시도해 주세요.</p>
+      <template #actions>
+        <AppButton variant="secondary" @click="confirmDelete = false">취소</AppButton>
+        <AppButton variant="danger" @click="removeSession">기록 삭제</AppButton>
+      </template>
+    </AppDialog>
   </div>
 </template>
