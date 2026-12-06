@@ -46,7 +46,7 @@ public class KnowledgeAnswerService {
         KnowledgeRetriever.Retrieval r = retriever.search(question);
         List<String> ids = r.hits().stream().map(KnowledgeRetriever.Hit::chunkId).toList();
         if (r.mode() == KnowledgeRetriever.Mode.NO_EVIDENCE) {
-            return noEvidence(r, ids, KnowledgeAnswer.NoEvidenceReason.NO_RETRIEVAL);
+            return noEvidence(r, ids, KnowledgeAnswer.NoEvidenceReason.NO_RETRIEVAL, 0);
         }
         LlmAnswer raw = chat.prompt()
             .system(systemPrompt)
@@ -54,21 +54,22 @@ public class KnowledgeAnswerService {
             .options(ChatOptions.builder().temperature(TEMPERATURE))
             .call()
             .entity(LlmAnswer.class);
+        int proposed = raw == null || raw.citations() == null ? 0 : raw.citations().size();
         if (raw == null || !raw.usable() || raw.answer() == null || raw.answer().isBlank()) {
-            return noEvidence(r, ids, KnowledgeAnswer.NoEvidenceReason.NOT_ANSWERED_BY_MATERIAL);
+            return noEvidence(r, ids, KnowledgeAnswer.NoEvidenceReason.NOT_ANSWERED_BY_MATERIAL, proposed);
         }
         List<KnowledgeRetriever.Citation> verified = KnowledgeRetriever.verify(r, raw.citations());
         if (verified.isEmpty()) {
-            return noEvidence(r, ids, KnowledgeAnswer.NoEvidenceReason.NO_VERIFIED_CITATION);
+            return noEvidence(r, ids, KnowledgeAnswer.NoEvidenceReason.NO_VERIFIED_CITATION, proposed);
         }
         return new KnowledgeAnswer(KnowledgeRetriever.Mode.GROUNDED, raw.answer().strip(), verified, null, ids,
-            r.topK(), r.threshold(), PROMPT_VERSION, model);
+            r.topK(), r.threshold(), proposed, PROMPT_VERSION, model);
     }
 
     private KnowledgeAnswer noEvidence(KnowledgeRetriever.Retrieval r, List<String> ids,
-                                       KnowledgeAnswer.NoEvidenceReason reason) {
+                                       KnowledgeAnswer.NoEvidenceReason reason, int proposed) {
         return new KnowledgeAnswer(KnowledgeRetriever.Mode.NO_EVIDENCE, NO_EVIDENCE_MESSAGE, List.of(), reason, ids,
-            r.topK(), r.threshold(), PROMPT_VERSION, model);
+            r.topK(), r.threshold(), proposed, PROMPT_VERSION, model);
     }
 
     static String userMessage(String question, List<KnowledgeRetriever.Hit> hits) {

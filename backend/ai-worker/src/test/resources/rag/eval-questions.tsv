@@ -1,0 +1,38 @@
+# RAG 평가 질문 (2026-12-06, 진영 작성). 임계값을 정할 때 쓴 질문(KnowledgeSmokeTest)과 겹치지 않게 새로 썼다.
+# 형식: 기대 문서(document_id, 씨앗 자료에 답이 없으면 NONE)<TAB>질문
+answer-structure	결론을 먼저 말하라는 게 무슨 뜻이에요?
+answer-structure	답변이 너무 길다는 말을 들었어요
+answer-structure	강점을 물어보면 어떤 순서로 말해야 하나요?
+answer-structure	답변 마지막에 뭐라고 끝내야 할지 모르겠어요
+experience-star	팀에서 한 일을 말할 때 우리라고 해도 되나요?
+experience-star	경험 질문에서 결과가 실패였으면 어떻게 말하나요?
+experience-star	프로젝트에서 배운 점은 어떻게 말하면 좋을까요?
+experience-star	갈등을 해결한 경험을 물어보면 어떤 구조로 답하나요?
+followup-questions	꼬리질문을 받으면 제 답이 틀렸다는 뜻인가요?
+followup-questions	추가 질문을 받으면 처음부터 다시 설명해야 하나요?
+followup-questions	왜 그렇게 했냐는 질문은 어떻게 대비하나요?
+followup-questions	기억이 안 나는 수치를 물어보면요?
+motivation	회사 칭찬을 많이 하면 좋은가요?
+motivation	지원 동기는 어떤 순서로 말하나요?
+motivation	회사에 대한 정보는 어디서 찾아서 말해야 하나요?
+motivation	이 직무를 선택한 이유를 어떻게 설명하죠?
+speaking	말이 너무 빠르다는 피드백을 받았어요
+speaking	질문 받고 바로 대답 못 하고 생각해도 되나요?
+speaking	답변 중간에 자꾸 말이 끊겨요
+speaking	말 속도는 어떻게 계산하나요?
+nonverbal	웹캠 면접에서 시선 처리는 어떻게 하나요?
+nonverbal	답변할 때 자꾸 안경을 만져요
+nonverbal	면접 때 웃어야 하나요?
+nonverbal	관찰 결과에 손이 얼굴 근처에 갔다고 나오는데 무슨 뜻이에요?
+NONE	환율이 오르면 수출에 좋나요?
+NONE	자바에서 HashMap 동작 원리를 알려주세요
+NONE	주말에 갈 만한 캠핑장 추천해 주세요
+NONE	감기에 걸렸을 때 먹는 약
+NONE	엑셀에서 VLOOKUP 쓰는 법
+NONE	강아지 산책은 하루에 몇 번 해야 하나요?
+NONE	인적성 검사는 어떻게 준비하나요?
+NONE	최종 합격하면 연봉 통보는 언제 오나요?
+NONE	면접비는 보통 주나요?
+NONE	영어 면접은 어떻게 준비하나요?
+NONE	그룹 토론 면접 팁 알려주세요
+NONE	면접장에는 몇 분 일찍 도착해야 하나요?

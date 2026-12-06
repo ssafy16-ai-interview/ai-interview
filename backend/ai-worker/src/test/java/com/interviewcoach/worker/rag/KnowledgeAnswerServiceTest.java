@@ -86,6 +86,7 @@ class KnowledgeAnswerServiceTest {
         KnowledgeAnswer a = ask(0.0, fake);
         assertThat(a.mode()).isEqualTo(KnowledgeRetriever.Mode.GROUNDED);
         assertThat(a.citations()).containsExactly(new KnowledgeRetriever.Citation(top.chunkId(), excerpt));
+        assertThat(a.proposedCitationCount()).isEqualTo(3);
         assertThat(a.promptVersion()).isEqualTo(KnowledgeAnswerService.PROMPT_VERSION);
         assertThat(a.model()).isEqualTo("gpt-test");
         String sent = fake.prompts.get(0).getContents();
@@ -112,8 +113,8 @@ class KnowledgeAnswerServiceTest {
     @Test
     void answerShapeMatchesResponseMode() {
         assertThatThrownBy(() -> new KnowledgeAnswer(KnowledgeRetriever.Mode.GROUNDED, "x", List.of(), null,
-            List.of(), 3, 0.3, "v", "m")).isInstanceOf(IllegalArgumentException.class);
+            List.of(), 3, 0.3, 0, "v", "m")).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> new KnowledgeAnswer(KnowledgeRetriever.Mode.NO_EVIDENCE, "x", List.of(), null,
-            List.of(), 3, 0.3, "v", "m")).isInstanceOf(IllegalArgumentException.class);
+            List.of(), 3, 0.3, 0, "v", "m")).isInstanceOf(IllegalArgumentException.class);
     }
 }

@@ -9,10 +9,11 @@ import java.util.List;
  * @param mode          GROUNDED 면 citations 가 1개 이상이다. 아니면 NO_EVIDENCE 이고 citations 가 비어 있다.
  * @param reason        NO_EVIDENCE 가 된 이유(GROUNDED 면 null)
  * @param retrievedIds  이번에 실제로 검색된 청크 ID (retrieval_snapshot 용)
+ * @param proposedCitationCount 모델이 낸 인용 수(검증 전). citations 수와의 차이가 버린 인용 수다(인용 정확도 감시용)
  */
 public record KnowledgeAnswer(KnowledgeRetriever.Mode mode, String content, List<KnowledgeRetriever.Citation> citations,
                               NoEvidenceReason reason, List<String> retrievedIds, int topK, double threshold,
-                              String promptVersion, String model) {
+                              int proposedCitationCount, String promptVersion, String model) {
 
     public enum NoEvidenceReason {
         /** 임계값 이상인 청크가 없다(LLM 을 부르지 않음) */
