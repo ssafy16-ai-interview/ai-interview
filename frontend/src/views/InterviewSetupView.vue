@@ -25,7 +25,8 @@ const busy = ref(false)
 const startError = ref('')
 const pendingSession = ref<ServerSession | null>(null)
 const confirmCancel = ref(false)
-const pendingRoot = computed(() => pendingSession.value?.rounds.find(round => round.kind === 'ROOT' && round.status === 'CREATED'))
+const pendingRoot = computed(() => pendingSession.value?.rounds.find(round =>
+  round.kind === 'ROOT' && ['CREATED', 'RECORDING', 'FINALIZING'].includes(round.status)))
 let requestKey = ''
 let lastInput = ''
 let disposed = false
@@ -189,8 +190,10 @@ async function cancelPending() {
       <h2 id="pending-session-heading">진행 중인 면접이 있어요</h2>
       <p v-if="pendingRoot">{{ pendingRoot.question_text }}</p>
       <p v-else class="muted">현재 이 화면에서 다시 열 수 없는 단계예요.</p>
+      <p v-if="pendingRoot?.status === 'RECORDING'" class="muted">이전 촬영을 정리하면 새 면접을 시작할 수 있어요.</p>
+      <p v-if="pendingRoot?.status === 'FINALIZING'" class="muted">답변 종료 시각이 저장됐어요. 새 면접을 시작하려면 이전 면접을 정리해 주세요.</p>
       <div v-if="pendingRoot" class="actions completion-actions">
-        <AppButton :disabled="busy || !practice.devicesReady || !practice.recordingConsent || !recorderAvailable"
+        <AppButton v-if="pendingRoot.status === 'CREATED'" :disabled="busy || !practice.devicesReady || !practice.recordingConsent || !recorderAvailable"
           @click="startSavedRound(pendingSession, pendingRoot)">이어서 시작</AppButton>
         <AppButton :disabled="busy" variant="secondary" @click="confirmCancel = true">이전 면접 취소</AppButton>
       </div>
@@ -202,7 +205,7 @@ async function cancelPending() {
       <AppButton v-else :to="{ name: 'practice-preparation' }" variant="secondary">사전정보로 돌아가기</AppButton>
     </div>
     <AppDialog v-model="confirmCancel" title="이전 면접을 취소할까요?">
-      <p>저장된 첫 질문은 남고, 이전 면접은 취소 상태가 됩니다.</p>
+      <p>저장된 질문과 촬영 시각은 남고, 이전 면접은 취소 상태가 됩니다.</p>
       <p v-if="startError" class="form-error" role="alert">{{ startError }}</p>
       <template #actions>
         <AppButton variant="secondary" :disabled="busy" @click="confirmCancel = false">돌아가기</AppButton>

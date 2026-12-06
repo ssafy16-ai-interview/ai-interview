@@ -44,6 +44,18 @@ class SessionController {
         return ApiResponses.success(200, sessions.cancel(jwt.getSubject(), id));
     }
 
+    @PostMapping("/rounds/{id}/start")
+    ResponseEntity<ApiResponses.Success<SessionService.CaptureStarted>> start(@AuthenticationPrincipal Jwt jwt,
+            @PathVariable String id, @RequestBody JsonNode input) {
+        return ApiResponses.success(200, sessions.startCapture(jwt.getSubject(), id, input));
+    }
+
+    @PostMapping("/rounds/{id}/end-capture")
+    ResponseEntity<ApiResponses.Success<SessionService.CaptureEnded>> endCapture(@AuthenticationPrincipal Jwt jwt,
+            @PathVariable String id) {
+        return ApiResponses.success(200, sessions.endCapture(jwt.getSubject(), id));
+    }
+
     @ExceptionHandler(SessionService.Failure.class)
     ResponseEntity<ApiResponses.Failure> failure(SessionService.Failure ex) {
         return ResponseEntity.status(ex.status).cacheControl(CacheControl.noStore())

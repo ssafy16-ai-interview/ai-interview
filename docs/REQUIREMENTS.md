@@ -20,7 +20,7 @@
 | AI-01 | AI | 5분 실영상 PoC·시간 예산 | ENV-01 | 진영 | 진행 중 (비전 실시간 대비 0.51~0.53배·손 5fps 시 약 0.38배, STT faster-whisper small CER 17%·0.17배(녹화 중 조각 처리 필요), LLM gpt-4.1-mini 17.4초. 실시간 수신 경로 측정·실제 5분 LLM 남음) | `vision/experiments/scripts/ai01_timing.py`·`ai01_stt.py`·`ai01_stream.py`, `docs/research/ai-01-timing.md` 2~6차 |
 | AI-02 | AI | 비언어 감지와 관측 품질 | AI-01 | 진영 | 진행 중 (규칙 `nonverbal-v1`: hand_near_face 외 C-3·P1 행동 8개 구현, GPT·Gemini 교차 판정 3차, 공개 데이터 검증 4차(미소 DISFA F1 0.86, 시선 MPIIFaceGaze 가로 2.9°). 머리·안경·몸 흔들림은 대본 촬영 필요, 사람 최종 검수 전) | `vision/experiments/scripts/behavior_rules.py`·`ai02_features.py`·`disfa_eval.py`·`mpii_gaze_eval.py`, 단위 테스트 41개(`vision/experiments/tests`), `docs/research/ai-02-behavior.md` 1~4차 |
 | MEDIA-01 | BE | 원본 저장·청크 업로드 | CORE-01 | 승규 | 미착수 | |
-| MEDIA-02 | FE/AI | 환경 점검·촬영·실시간 전송 | FE-04, MEDIA-01, AI-01 | 승규(FE)·진영(vision 수신) | 미착수 | |
+| MEDIA-02 | FE/AI | 환경 점검·촬영·실시간 전송 | FE-04, MEDIA-01, AI-01 | 승규(FE)·진영(vision 수신) | 진행 중 (첫 질문 촬영 시작·종료 상태와 서버 시각 저장, 업로드·실시간 전송 후속) | `ApiApplicationTest#savesOwnedCaptureStateAndTimesOnceAcrossRetries`, C-13 |
 | PIPE-01 | BE/AI | RabbitMQ 비동기 분석 | ENV-01, CORE-01 | 승규(api)·진영(worker) | 미착수 | |
 | AI-03 | BE/AI | Spring AI 언어 피드백 | AI-01, PIPE-01 | 진영 | 진행 중 (ai-worker 언어 피드백 첫 구현: 판정·근거 ID 검증·꼬리질문 선택·말하기 지표, 단위 테스트 10개, GMS 1회 확인. 메시지 수신·저장 연결 남음) | `backend/ai-worker/.../feedback/`, `LanguageFeedbackServiceTest`·`FeedbackValidatorTest`·`SpeechMetricsTest` |
 | REPORT-01 | BE | 보고서 조립·상태·SSE | AI-02, AI-03, MEDIA-01 | 승규 | 미착수 | |
