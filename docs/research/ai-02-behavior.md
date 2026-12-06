@@ -294,3 +294,41 @@ python vision/experiments/scripts/mpii_gaze_eval.py <data>/mpiifacegaze/data/Dat
 - 문제: `build_quality` 가 손이 얼굴을 가린 프레임을 모든 지표의 유효 구간에서 뺐다. 손-얼굴 접근은 손이 얼굴에 닿는 것 자체가 관측인데, 분모(유효 시간)가 줄어 분당 횟수가 높게 나온다.
 - 변경: 손 지표(HAND_NEAR_FACE·HAIR_TOUCH·GLASSES_TOUCH)는 얼굴만 보이면 유효로 본다. 시선·머리 자세·표정·몸 흔들림은 지금처럼 가림 프레임을 뺀다. `HAND_OCCLUSION` 표시도 얼굴 지표에만 붙인다.
 - 검증: 10초 중 2초 가림 합성 데이터에서 손 지표 유효 구간이 얼굴 지표보다 2초 길다(`test_hand_metrics_keep_occluded_frames_as_valid`). 행동 구간 판정은 바뀌지 않아 p01·p02 구간 수는 그대로다.
+
+## 7차: 정답 시간표 평가 도구와 대본 촬영 안내 (2026-12-06, 진영)
+
+머리·안경 만지기, 몸 흔들림은 공개 데이터가 없어(5차) 팀 대본 촬영을 기다린다. 영상이 오면 바로 잴 수 있게 C-2 판정 규칙을 코드로 만들었다.
+
+### 평가 도구 `vision/experiments/scripts/label_eval.py`
+
+- 입력: 정답 CSV(`video, type, start_s, end_s, region, ambiguous, note`) + `ai02_features.py` 가 만든 `features.json`. 도구가 `observe()` 를 다시 돌려 감지 구간과 지표별 유효 관측 구간을 얻는다.
+- C-2 규칙 그대로:
+  - 같은 행동끼리 시간 IoU 0.3 이상인 쌍을 IoU 큰 순서로 1:1 매칭
+  - 애매 정답과 겹친 감지는 오탐 아님, 애매 정답을 놓친 것은 놓침 아님
+  - 관측 못 한 시간에 있는 정답은 "관측 불가"로 따로 센다
+- 출력: 행동별 TP·FP·FN·관측 불가, 정밀도·재현율·오탐/5분·시작 지연 중앙값, P0 통과 기준(0.85·0.80·1개) 충족 여부.
+- 정하지 않았던 두 가지를 이렇게 두었다 [임시]:
+  - 정답 구간의 50% 이상이 유효 관측 밖이면 관측 불가로 센다.
+  - 정답 파일에 한 번도 안 나온 행동은 평가하지 않는다. "이 영상에는 그 행동이 없다"를 평가에 넣으려면 `--types` 로 표시한 행동을 알려 준다(그래야 그 영상의 감지가 오탐으로 잡힌다).
+- 단위 테스트 11개(`experiments/tests/test_label_eval.py`). 합성 프레임으로 CLI 끝까지 확인(맞힘·오탐·놓침·관측 불가 각 1개 → 의도대로 나옴).
+
+### 대본 촬영 안내 (C-2 평가용 영상 구성에 맞춤)
+
+촬영자 2명 이상, 조명·카메라 위치 2가지 이상. 영상마다 처음 3초는 렌즈를 보고 가만히 있는다(본인 기준값). 각 동작 사이 5초 이상 평소처럼 말한다. 촬영자가 동작 시작·끝 시각을 대략 적어 두면 표시가 빨라진다.
+
+| 영상 | 동작 (각 5회) | 헷갈리는 동작 (정답 시간표에 "행동 아님"으로 표시) |
+|---|---|---|
+| A. 손 | 턱 괴기, 입 가리기, 머리 넘기기·만지기, 안경 고쳐 쓰기 | 얼굴 근처 손짓, 코 만지기, 눈 비비기, 카메라를 손으로 가리기 |
+| B. 머리·시선 | 고개 돌리기, 고개 숙이기(메모 보기), 옆 보기, 고개 젓기 | 고개 끄덕이기, 모니터 보기 |
+| C. 몸·표정 | 몸 좌우로 흔들기, 자연스러운 미소 | 자세 한 번 고쳐 앉기, 말하며 자연스럽게 움직이기, 굳은 미소 |
+
+표시와 실행 순서(영상·정답은 저장소 밖):
+
+```bash
+python vision/experiments/scripts/ai02_features.py <영상> --out <data>/ai02_eval
+# 정답 CSV 작성(0.5배속, C-2 시작·끝 기준). 한 영상은 두 사람이 따로 표시해 서로 F1 0.8 이상인지 본다
+python vision/experiments/scripts/label_eval.py --labels <data>/labels.csv <data>/ai02_eval/*/features.json   --types hand_near_face,hair_touch,glasses_touch,head_turn,head_down,head_shake,body_sway --out <data>/label_eval.json
+```
+
+- 두 사람 표시 비교도 같은 도구로 할 수 있다(한 사람 표시를 감지 결과 자리에 넣는 기능은 아직 없음 → 필요하면 추가).
+
