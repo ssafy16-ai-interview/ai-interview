@@ -51,3 +51,4 @@
 | 12-06 10:51 | 진영 | RAG-01 5차 정정: 점수 차이는 테스트 캐시 래퍼가 `getEmbeddingContent` 를 위임하지 않아 생긴 것. 운영 경로도 메타데이터 포함 임베딩, Qdrant = SimpleVectorStore 점수 → 임계값 0.29 로 되돌림. 6차: `KnowledgeAnswerService`(자료 적합성 2차 판단, 프롬프트 v2) + 테스트 6개 + 스모크(14개 중 13개). 오늘 GMS 누적: 채팅 약 45, 임베딩 약 330 | 이 커밋 |
 | 12-06 10:58 | 진영 | RAG 평가 1차(`rag-eval.md`): 새 질문 36개, Recall@5 21/24, 답변 GROUNDED 21/24·NO_EVIDENCE 10/12, 인용 41/41. `KnowledgeAnswer` 에 모델 제안 인용 수 추가. GMS 채팅 27회 | 이 커밋 |
 | 12-06 11:04 | 진영 | AI-02 7차: C-2 판정 규칙 평가 도구 `label_eval.py`(IoU 1:1 매칭·애매·관측 불가, 두 사람 일치도) + 테스트 12개, 대본 촬영 안내. RAG 테스트 도우미 공백 정규식 수정 | 이 커밋 |
+| 12-06 11:09 | 진영 | AI-03 4차: 기준 검증(E-1·E-2) 측정 도구 `RubricAgreement`(일치율·Cohen's kappa·반복 일치·다수결) + 테스트 5개, 실데이터용 스모크(`RUN_RUBRIC_EVAL`) | 이 커밋 |
