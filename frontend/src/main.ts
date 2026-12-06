@@ -13,12 +13,39 @@ const practice = useInterviewPractice(pinia)
 const router = createAppRouter(
   createWebHistory(),
   () => Boolean(auth.user),
-  () => Boolean(practice.question && practice.stream),
+  () => ({
+    prepared: practice.preparationConfirmed,
+    room: Boolean(practice.question && practice.stream),
+    result: Boolean(practice.result),
+    complete: practice.sessionFinished,
+    followup: practice.pendingFollowup && Boolean(practice.nextFollowup),
+  }),
 )
 
 router.afterEach((to, from, failure) => {
   if (failure || to.name === from.name) return
-  if (from.name === 'practice-room' || (from.name === 'practice-setup' && to.name !== 'practice-room')) {
+  if (from.name === 'practice-followup' && to.meta.report) {
+    practice.cancelFollowupPreview()
+    return
+  }
+  if (from.name === 'practice-room' && to.meta.report) {
+    practice.cancelAnswer()
+    return
+  }
+  if (from.name === 'practice-setup' && to.name === 'practice-preparation') {
+    practice.stopCamera()
+    return
+  }
+  if (from.name === 'practice-room' && to.name === 'practice-setup') {
+    practice.cancelAnswer()
+    return
+  }
+  const continues = ((from.name === 'practice-setup' || from.name === 'practice-followup') && to.name === 'practice-room')
+    || (from.name === 'practice-preparation' && to.name === 'practice-setup')
+    || (from.meta.report && (to.meta.report || to.name === 'practice-complete' || to.name === 'practice-followup'))
+    || (from.name === 'practice-complete' && to.meta.report)
+  const wasPracticing = typeof from.name === 'string' && from.name.startsWith('practice-')
+  if (wasPracticing && !continues) {
     practice.reset()
   }
 })

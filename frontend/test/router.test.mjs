@@ -21,9 +21,41 @@ test('only login and registration are guest routes', () => {
 
 test('question setup and practice room are both protected routes', () => {
   const router = createAppRouter(createMemoryHistory())
-  for (const [path, name] of [['/practice/setup', 'practice-setup'], ['/practice/room', 'practice-room']]) {
+  for (const [path, name] of [['/practice/preparation', 'practice-preparation'], ['/practice/setup', 'practice-setup'], ['/practice/room', 'practice-room']]) {
     const match = router.resolve(path)
     assert.equal(match.name, name)
     assert.equal(match.meta.account, true)
   }
+})
+
+test('the result and completion screens have protected URLs', () => {
+  const router = createAppRouter(createMemoryHistory())
+  for (const name of ['result', 'complete']) {
+    const match = router.resolve('/practice/' + name)
+    assert.equal(match.name, 'practice-' + name)
+    assert.equal(match.meta.account, true)
+  }
+  const nonverbal = router.resolve('/practice/result/nonverbal')
+  assert.equal(nonverbal.name, 'practice-nonverbal')
+  assert.equal(nonverbal.meta.account, true)
+  assert.equal(nonverbal.meta.report, true)
+  const followup = router.resolve('/practice/followup')
+  assert.equal(followup.name, 'practice-followup')
+  assert.equal(followup.meta.account, true)
+})
+
+test('saved interviews and their feedback have protected URLs', () => {
+  const router = createAppRouter(createMemoryHistory())
+  const history = router.resolve('/history')
+  const details = router.resolve('/history/session-id')
+  const feedback = router.resolve('/history/session-id/2?feedback=nonverbal')
+  assert.equal(history.name, 'history')
+  assert.equal(history.meta.account, true)
+  assert.equal(details.name, 'history-session')
+  assert.equal(details.meta.account, true)
+  assert.equal(feedback.name, 'history-round')
+  assert.equal(feedback.meta.account, true)
+  assert.equal(feedback.meta.report, undefined)
+  assert.deepEqual({ ...feedback.params }, { sessionId: 'session-id', roundNumber: '2' })
+  assert.equal(feedback.query.feedback, 'nonverbal')
 })

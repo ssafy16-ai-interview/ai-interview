@@ -32,6 +32,10 @@ function submit() {
   passphrase.value = ''
   void router.push({ name: 'home' })
 }
+
+function enterDemo() {
+  if (auth.loginDemo()) void router.push({ name: 'home' })
+}
 </script>
 
 <template>
@@ -53,12 +57,15 @@ function submit() {
       <section class="panel auth-panel" aria-labelledby="login-title">
         <h2 id="login-title">다시 만나서 반가워요</h2>
         <p class="muted">로그인하고 나의 연습을 이어가세요.</p>
-        <p v-if="auth.enabled" class="preview-note">화면 미리보기입니다. 테스트용 정보로 회원가입해 주세요.</p>
+        <p v-if="auth.enabled" class="preview-note">실험용 계정으로 면접 연습을 미리 볼 수 있어요.</p>
         <form class="form" @submit.prevent="submit" @input="error = ''">
           <AppField v-model="email" type="email" label="이메일" autocomplete="username" placeholder="you@example.com" />
           <AppField v-model="passphrase" type="password" label="비밀번호" autocomplete="current-password" placeholder="비밀번호를 입력해 주세요" />
           <p v-if="error" class="form-error" role="alert">{{ error }}</p>
-          <div class="actions"><AppButton type="submit">로그인</AppButton></div>
+          <div class="actions">
+            <AppButton type="submit">로그인</AppButton>
+            <AppButton v-if="auth.enabled" variant="secondary" @click="enterDemo">실험용 계정으로 시작</AppButton>
+          </div>
         </form>
         <div class="actions account-prompt">
           <span>아직 계정이 없나요?</span>

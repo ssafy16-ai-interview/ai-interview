@@ -1,20 +1,20 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { useRouter } from 'vue-router'
 import AppButton from '../components/AppButton.vue'
-import AppDialog from '../components/AppDialog.vue'
 import CameraPreview from '../components/CameraPreview.vue'
 import {
   ANSWER_LIMIT_SECONDS, formatTime, remainingSeconds, useInterviewPractice,
 } from '../features/interview/practice'
 
 const practice = useInterviewPractice()
+const router = useRouter()
 const secondsLeft = ref(ANSWER_LIMIT_SECONDS)
 const hidePreview = ref(false)
-const confirmEnd = ref(false)
 const completed = ref(false)
-const showFinished = ref(false)
 const elapsed = computed(() => formatTime(ANSWER_LIMIT_SECONDS - secondsLeft.value))
 let interval: number | undefined
+let deadline = 0
 
 function stopClock() {
   window.clearInterval(interval)
@@ -23,15 +23,15 @@ function stopClock() {
 
 function complete() {
   if (completed.value) return
+  const elapsedSeconds = ANSWER_LIMIT_SECONDS - remainingSeconds(deadline, performance.now())
+  if (!practice.completeAnswer(elapsedSeconds)) return
   completed.value = true
   stopClock()
-  practice.stopCamera()
-  confirmEnd.value = false
-  showFinished.value = true
+  void router.replace({ name: 'practice-result' })
 }
 
 onMounted(() => {
-  const deadline = performance.now() + ANSWER_LIMIT_SECONDS * 1000
+  deadline = performance.now() + ANSWER_LIMIT_SECONDS * 1000
   interval = window.setInterval(() => {
     secondsLeft.value = remainingSeconds(deadline, performance.now())
     if (secondsLeft.value === 0) complete()
@@ -45,7 +45,7 @@ onUnmounted(stopClock)
   <div class="page">
     <div class="practice-room-heading">
       <div class="page-heading">
-        <p class="practice-label">면접 질문</p>
+        <p class="practice-label">{{ practice.followupsUsed ? `꼬리질문 ${practice.followupsUsed}` : '면접 질문' }}</p>
         <h1>{{ practice.question }}</h1>
       </div>
       <section class="panel timer-panel" aria-label="답변 시간">
@@ -73,28 +73,9 @@ onUnmounted(stopClock)
         <p><strong>본인의 경험과 행동, 결과를 차례로 이야기해 주세요.</strong></p>
         <p class="muted">이번 연습에서는 카메라 미리보기와 답변 시간을 확인할 수 있어요.</p>
         <div v-if="!completed" class="actions">
-          <AppButton @click="complete">답변 완료</AppButton>
-          <AppButton variant="secondary" @click="confirmEnd = true">면접 종료</AppButton>
-        </div>
-        <div v-else class="actions">
-          <AppButton :to="{ name: 'practice-setup' }" variant="secondary">다시 연습하기</AppButton>
-          <AppButton :to="{ name: 'home' }">홈으로</AppButton>
+          <AppButton @click="complete">답변 종료</AppButton>
         </div>
       </aside>
     </div>
-    <AppDialog v-model="confirmEnd" title="면접 연습을 마칠까요?">
-      <p>연습을 마치면 카메라가 꺼져요.</p>
-      <template #actions>
-        <AppButton variant="secondary" @click="confirmEnd = false">계속 답변</AppButton>
-        <AppButton @click="complete">연습 마치기</AppButton>
-      </template>
-    </AppDialog>
-    <AppDialog v-model="showFinished" title="연습을 마쳤어요">
-      <p>영상은 저장되지 않았어요.</p>
-      <template #actions>
-        <AppButton :to="{ name: 'practice-setup' }" variant="secondary">다시 연습하기</AppButton>
-        <AppButton :to="{ name: 'home' }">홈으로</AppButton>
-      </template>
-    </AppDialog>
   </div>
 </template>

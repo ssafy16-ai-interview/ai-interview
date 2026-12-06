@@ -130,12 +130,48 @@ button { cursor: pointer; }
 .practice-tip { display: grid; gap: 16px; }
 .practice-tip > h2 + * { margin-top: 0; }
 
+.report-notice { margin-bottom: 20px; }
+.report-stack { display: grid; gap: 18px; min-width: 0; }
+.report-evidence { padding: clamp(20px, 2.3vw, 32px); border-radius: 20px; background: #102f29; color: white; }
+.report-question { margin-block: 12px 16px; font-size: 1.15rem; font-weight: 700; white-space: pre-wrap; overflow-wrap: anywhere; }
+.report-feedback p + p { margin-top: 12px; font-size: .9rem; }
+.answer-transcript { line-height: 1.75; white-space: pre-wrap; overflow-wrap: anywhere; }
+.history-session h2 { overflow-wrap: anywhere; }
+.history-list-item { display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: 12px 24px; }
+.history-list-item > div { flex: 1 1 18rem; min-width: 0; }
+.preparation-grid { display: grid; gap: 20px; }
+.preparation-sources { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; align-items: start; }
+.preparation-introduction { display: grid; gap: 12px; min-width: 0; }
+.preparation-file input { max-width: 100%; }
+.preparation-summary { display: grid; gap: 16px; overflow-wrap: anywhere; }
+.preparation-summary h3 { margin: 0 0 6px; }
+.preparation-summary > h2 + p { margin-top: 0; }
+.preparation-summary li + li { margin-top: 8px; }
+.preparation-role { font-weight: 700; color: var(--brand); }
+.history-rounds { display: grid; gap: 12px; padding: 0; margin: 20px 0 0; list-style: none; }
+.history-session-heading, .history-rounds li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px 24px; }
+.history-session-heading { align-items: start; }
+.history-session-summary { overflow-wrap: anywhere; }
+.history-rounds li { align-items: center; padding-top: 12px; border-top: 1px solid var(--border); overflow-wrap: anywhere; }
+.history-round-text p { margin: 4px 0 0; }
+.history-memo { white-space: pre-wrap; overflow-wrap: anywhere; }
+.history-session-summary .interview-notes-form { margin-block: 0 16px; }
+.completion-notes { margin-bottom: 20px; }
+.completion-highlight h3 { margin: 0 0 6px; font-size: 1rem; }
+.followup-question p + p { margin-top: 8px; }
+.completion-highlight { display: grid; gap: 18px; }
+.completion-highlight > h2 + * { margin-top: 0; }
+.completion-count { color: var(--brand); font-size: 1.3rem; font-weight: 700; }
+.completion-stats dd { font-variant-numeric: tabular-nums; }
+.completion-actions { margin-top: 20px; }
+
 .dialog { width: min(calc(100% - 36px), 560px); max-height: calc(100% - 36px); padding: clamp(20px, 4vw, 34px); margin: auto; border: 1px solid var(--border); border-radius: 20px; color: var(--ink); background: var(--paper); }
 .dialog::backdrop { background: rgb(23 47 42 / 42%); }
 .dialog p { margin-top: 12px; color: var(--muted); }
 .dialog .actions { justify-content: flex-end; margin-top: 24px; }
 
 @media (max-width: 760px) {
+  .preparation-sources { grid-template-columns: minmax(0, 1fr); }
   .practice-setup-grid, .practice-room-grid, .practice-room-heading { grid-template-columns: minmax(0, 1fr); }
   .setup-camera { margin-top: 0; }
   .header-inner { min-height: 62px; flex-wrap: wrap; gap: 0 12px; padding-block: 10px; }

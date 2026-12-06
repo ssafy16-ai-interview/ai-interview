@@ -9,12 +9,15 @@ import {
 } from '../features/interview/practice'
 
 const router = useRouter()
+const props = defineProps<{ followup?: boolean }>()
 const practice = useInterviewPractice()
 const questionSource = ref<'sample' | 'custom'>('sample')
 const sample = ref<string>(sampleQuestions[0])
 const customQuestion = ref('')
 const permissionDialog = ref(false)
-const question = computed(() => (questionSource.value === 'sample' ? sample.value : customQuestion.value).trim())
+const question = computed(() => props.followup
+  ? practice.nextFollowup?.question ?? ''
+  : (questionSource.value === 'sample' ? sample.value : customQuestion.value).trim())
 
 async function openCamera() {
   permissionDialog.value = false
@@ -23,38 +26,45 @@ async function openCamera() {
 }
 
 function startPractice() {
-  if (practice.begin(question.value)) void router.push({ name: 'practice-room' })
+  const started = props.followup ? practice.startFollowup() : practice.begin(question.value)
+  if (started) void router.push({ name: 'practice-room' })
 }
 </script>
 
 <template>
   <div class="page">
     <div class="page-heading">
-      <h1>어떤 면접을 연습할까요?</h1>
-      <p>질문을 정하고 카메라 화면을 확인해 주세요.</p>
+      <h1>{{ followup ? '꼬리질문을 연습할까요?' : '어떤 면접을 연습할까요?' }}</h1>
+      <p>{{ followup ? '다음 질문을 읽고 카메라 화면을 확인해 주세요.' : '질문을 정하고 카메라 화면을 확인해 주세요.' }}</p>
     </div>
 
     <div class="practice-setup-grid">
       <section class="panel question-panel">
         <h2>질문 준비</h2>
-        <div class="actions" role="group" aria-label="질문 입력 방식">
-          <AppButton :variant="questionSource === 'sample' ? 'primary' : 'secondary'"
-            :aria-pressed="questionSource === 'sample'" @click="questionSource = 'sample'">예시 질문</AppButton>
-          <AppButton :variant="questionSource === 'custom' ? 'primary' : 'secondary'"
-            :aria-pressed="questionSource === 'custom'" @click="questionSource = 'custom'">직접 입력</AppButton>
+        <p v-if="!followup && practice.practiceRole" class="muted">지원 직무 · {{ practice.practiceRole }}</p>
+        <div v-if="followup" class="followup-question">
+          <p><strong>{{ question }}</strong></p>
         </div>
-        <label v-if="questionSource === 'sample'" class="field">
-          <span>질문 선택</span>
-          <select v-model="sample">
-            <option v-for="item in sampleQuestions" :key="item" :value="item">{{ item }}</option>
-          </select>
-        </label>
-        <label v-else class="field">
-          <span>연습할 질문</span>
-          <textarea v-model="customQuestion" rows="4" :maxlength="QUESTION_LIMIT"
-            placeholder="연습하고 싶은 질문을 입력해 주세요."></textarea>
-          <span class="field-count">{{ customQuestion.length }} / {{ QUESTION_LIMIT }}</span>
-        </label>
+        <template v-else>
+          <div class="actions" role="group" aria-label="질문 입력 방식">
+            <AppButton :variant="questionSource === 'sample' ? 'primary' : 'secondary'"
+              :aria-pressed="questionSource === 'sample'" @click="questionSource = 'sample'">예시 질문</AppButton>
+            <AppButton :variant="questionSource === 'custom' ? 'primary' : 'secondary'"
+              :aria-pressed="questionSource === 'custom'" @click="questionSource = 'custom'">직접 입력</AppButton>
+          </div>
+          <label v-if="questionSource === 'sample'" class="field">
+            <span>질문 선택</span>
+            <select v-model="sample">
+              <option v-for="item in sampleQuestions" :key="item" :value="item">{{ item }}</option>
+            </select>
+          </label>
+          <label v-else class="field">
+            <span>연습할 질문</span>
+            <textarea v-model="customQuestion" rows="4" :maxlength="QUESTION_LIMIT"
+              placeholder="연습하고 싶은 질문을 입력해 주세요."></textarea>
+            <span class="field-count">{{ customQuestion.length }} / {{ QUESTION_LIMIT }}</span>
+          </label>
+        </template>
         <div class="practice-explanation">
           <h3>진행 방식</h3>
           <p class="muted">질문 하나에 최대 5분 동안 답변을 연습할 수 있어요.</p>
@@ -77,8 +87,9 @@ function startPractice() {
           </AppButton>
         </div>
         <div class="actions">
-          <AppButton :disabled="!question || !practice.stream" @click="startPractice">면접 시작</AppButton>
-          <AppButton :to="{ name: 'home' }" variant="secondary">홈으로</AppButton>
+          <AppButton :disabled="!question || !practice.stream" @click="startPractice">{{ followup ? '꼬리질문 시작' : '면접 시작' }}</AppButton>
+          <AppButton v-if="followup" :to="{ name: 'practice-result' }" variant="secondary">피드백으로 돌아가기</AppButton>
+          <AppButton v-else :to="{ name: 'practice-preparation' }" variant="secondary">사전정보로 돌아가기</AppButton>
         </div>
       </section>
     </div>

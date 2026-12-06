@@ -1,8 +1,11 @@
 import { defineStore } from 'pinia'
-import { ref, shallowRef } from 'vue'
+import { computed, ref, shallowRef } from 'vue'
+import { getLanguageExample, nonverbalExample, NONVERBAL_PREVIEW_DELAY_MS } from './exampleFeedback.ts'
+import type { InterviewPreparation } from './preparation.ts'
 
 export const ANSWER_LIMIT_SECONDS = 300
 export const QUESTION_LIMIT = 2000
+export const FOLLOWUP_LIMIT = 2
 
 export const sampleQuestions = [
   '팀원과 의견이 달랐던 경험을 이야기해 주세요.',
@@ -11,6 +14,15 @@ export const sampleQuestions = [
 ] as const
 
 type CameraError = 'permission' | 'missing' | 'unavailable' | 'unsupported' | 'ended'
+export interface PracticeResult {
+  question: string
+  durationSeconds: number
+  number: number
+  nonverbalReadyAt: number
+  language: ReturnType<typeof getLanguageExample>
+  nonverbal: typeof nonverbalExample
+  followupStarted: boolean
+}
 
 export const cameraMessages: Record<CameraError, string> = {
   permission: '브라우저의 사이트 설정에서 카메라를 허용한 뒤 다시 시도해 주세요.',
@@ -40,6 +52,20 @@ export const useInterviewPractice = defineStore('interview-practice', () => {
   const requesting = ref(false)
   const cameraError = ref<CameraError | null>(null)
   const question = ref('')
+  const preparation = ref<InterviewPreparation>({ role: '', posting: '', introduction: '' })
+  const preparationConfirmed = ref(false)
+  const practiceRole = ref('')
+  const rounds = ref<PracticeResult[]>([])
+  const result = computed(() => rounds.value.at(-1) ?? null)
+  const followupsUsed = ref(0)
+  const pendingFollowup = ref(false)
+  const sessionFinished = ref(false)
+  const savedSessionId = ref('')
+  const nextFollowup = computed(() => {
+    if (sessionFinished.value || question.value || followupsUsed.value >= FOLLOWUP_LIMIT || result.value?.followupStarted) return null
+    return result.value?.language.followup ?? null
+  })
+  const totalSeconds = computed(() => rounds.value.reduce((total, round) => total + round.durationSeconds, 0))
   let requestVersion = 0
 
   function stopCamera() {
@@ -92,8 +118,61 @@ export const useInterviewPractice = defineStore('interview-practice', () => {
 
   function begin(text: string) {
     const value = text.trim()
-    if (!stream.value || !value || value.length > QUESTION_LIMIT) return false
+    if (!stream.value || question.value || rounds.value.length || !value || value.length > QUESTION_LIMIT) return false
     question.value = value
+    return true
+  }
+
+  function completeAnswer(durationSeconds: number, now = Date.now()) {
+    if (!question.value) return false
+    rounds.value.push({
+      question: question.value,
+      durationSeconds: Math.min(ANSWER_LIMIT_SECONDS, Math.max(0, Math.floor(durationSeconds))),
+      number: rounds.value.length + 1,
+      nonverbalReadyAt: now + NONVERBAL_PREVIEW_DELAY_MS,
+      language: getLanguageExample(followupsUsed.value, question.value === sampleQuestions[1]),
+      nonverbal: nonverbalExample,
+      followupStarted: false,
+    })
+    question.value = ''
+    stopCamera()
+    return true
+  }
+
+  function prepareFollowup() {
+    if (!nextFollowup.value || pendingFollowup.value) return false
+    pendingFollowup.value = true
+    return true
+  }
+
+  function cancelFollowupPreview() {
+    pendingFollowup.value = false
+    stopCamera()
+    cameraError.value = null
+  }
+
+  function startFollowup() {
+    const candidate = nextFollowup.value
+    const parent = result.value
+    if (!pendingFollowup.value || !stream.value || !candidate || !parent) return false
+    parent.followupStarted = true
+    followupsUsed.value++
+    pendingFollowup.value = false
+    question.value = candidate.question
+    return true
+  }
+
+  function cancelAnswer() {
+    question.value = ''
+    stopCamera()
+    cameraError.value = null
+  }
+
+  function finishSession(savedId = '') {
+    if (!result.value || question.value) return false
+    if (pendingFollowup.value) cancelFollowupPreview()
+    sessionFinished.value = true
+    savedSessionId.value = savedId
     return true
   }
 
@@ -101,7 +180,18 @@ export const useInterviewPractice = defineStore('interview-practice', () => {
     stopCamera()
     cameraError.value = null
     question.value = ''
+    rounds.value = []
+    preparation.value = { role: '', posting: '', introduction: '' }
+    preparationConfirmed.value = false
+    practiceRole.value = ''
+    followupsUsed.value = 0
+    pendingFollowup.value = false
+    sessionFinished.value = false
+    savedSessionId.value = ''
   }
 
-  return { stream, requesting, cameraError, question, startCamera, stopCamera, begin, reset }
+  return { stream, requesting, cameraError, question, result, rounds, sessionFinished, savedSessionId,
+    preparation, preparationConfirmed, practiceRole,
+    followupsUsed, totalSeconds, pendingFollowup, nextFollowup, startCamera, stopCamera, begin,
+    completeAnswer, prepareFollowup, cancelFollowupPreview, startFollowup, cancelAnswer, finishSession, reset }
 })
