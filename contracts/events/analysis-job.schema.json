@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "analysis-job.schema.json",
+  "title": "AnalysisJob",
+  "description": "api → worker 작업 메시지(exchange interview.jobs). 필드 목록은 노션 10 「AnalysisJob payload」 원문, 큐 이름은 노션 08 11절. 큰 영상·원문은 넣지 않고 payload_ref 로 참조한다. worker 는 실행 전 api 의 claim 으로 lease 를 받고, 결과는 analysis-result 로 돌려준다.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "event_id", "job_id", "round_id", "stage", "input_revision", "attempt", "lease_token", "payload_ref"],
+  "properties": {
+    "schema_version": { "const": 1, "description": "outbox_events.schema_version" },
+    "event_id": { "type": "string", "format": "uuid", "description": "outbox_events.id. 중복 수신 판단 키(event_id + payload hash)" },
+    "job_id": { "type": "string", "format": "uuid", "description": "analysis_jobs.id" },
+    "round_id": { "type": "string", "format": "uuid" },
+    "stage": {
+      "enum": ["MEDIA_FINALIZE", "STT_FINALIZE", "VISION_VERIFY", "LLM_EVALUATE"],
+      "description": "analysis_jobs.stage. REPORT_ASSEMBLE 은 api 내부 작업이라 메시지로 보내지 않는다(노션 08 11절). 큐: media.finalize / stt.finalize / vision.verify / interview.evaluate"
+    },
+    "input_revision": { "type": "integer", "minimum": 1, "description": "analysis_jobs.input_revision. 결과에 그대로 돌려주고, api 는 현재 값과 다르면 버린다" },
+    "attempt": { "type": "integer", "minimum": 0, "description": "analysis_jobs.attempt (claim 시 증가)" },
+    "lease_token": { "type": "integer", "minimum": 0, "description": "analysis_jobs.lease_token. fencing token. 결과에 그대로 돌려준다" },
+    "payload_ref": {
+      "type": "object",
+      "description": "analysis_jobs.payload_ref(검증된 입력 manifest 참조). 단계별 내용은 아래 [제안]. 노션 원문은 '서버는 DB에서 입력을 읽는다'까지만 정의한다.",
+      "properties": {
+        "transcript_revision_id": { "type": "string", "format": "uuid", "description": "[제안] LLM_EVALUATE 입력 전사(FINAL)" },
+        "question_text": { "type": "string", "maxLength": 2000, "description": "[제안] LLM_EVALUATE. 세션 질문 원문(사용자 입력 CUSTOM 은 2,000자 상한)" },
+        "question_category": { "enum": ["GENERAL", "EXPERIENCE", "MOTIVATION", "TECHNICAL"], "description": "[제안] 평가 기준 선택용(노션 10 SessionCreate 제안 값)" },
+        "rubric_version": { "type": "string", "description": "[제안] 예: experience-v1" }
+      }
+    }
+  }
+}

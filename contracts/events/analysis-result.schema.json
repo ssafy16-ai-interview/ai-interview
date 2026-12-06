@@ -1,0 +1,104 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "analysis-result.schema.json",
+  "title": "AnalysisResult",
+  "description": "worker → api 결과 메시지(exchange interview.results, 큐 analysis.results). api ResultConsumer 가 검증·DB 커밋 후 ACK 한다(노션 08 11절). 이 초안은 LLM_EVALUATE 결과만 정의한다. 다른 단계의 result 는 각 담당이 채운다.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "event_id", "job_id", "round_id", "stage", "input_revision", "attempt", "lease_token", "status"],
+  "properties": {
+    "schema_version": { "const": 1 },
+    "event_id": { "type": "string", "format": "uuid", "description": "worker 가 결과마다 새로 만든다. 재전송 시 같은 값" },
+    "job_id": { "type": "string", "format": "uuid" },
+    "round_id": { "type": "string", "format": "uuid" },
+    "stage": { "enum": ["MEDIA_FINALIZE", "STT_FINALIZE", "VISION_VERIFY", "LLM_EVALUATE"] },
+    "input_revision": { "type": "integer", "minimum": 1, "description": "받은 AnalysisJob 값 그대로. 현재 값과 다르면 api 가 버린다" },
+    "attempt": { "type": "integer", "minimum": 0 },
+    "lease_token": { "type": "integer", "minimum": 0, "description": "받은 값 그대로. 현재 lease 와 다르면 api 가 버린다(늦은 결과 차단)" },
+    "status": { "enum": ["SUCCEEDED", "FAILED"] },
+    "error": {
+      "type": "object",
+      "description": "status=FAILED 일 때. retryable=true 이고 auto_retry_count 가 2 미만이면 api 가 재시도한다",
+      "required": ["code", "retryable"],
+      "properties": {
+        "code": { "type": "string", "maxLength": 60, "description": "analysis_jobs.error_code" },
+        "retryable": { "type": "boolean" }
+      }
+    },
+    "model": { "type": "string", "description": "노션 08: 모델명과 프롬프트 버전을 결과에 저장" },
+    "prompt_version": { "type": "string" },
+    "rubric_version": { "type": "string", "description": "reports.rubric_version" },
+    "result": { "$ref": "#/$defs/LlmEvaluation" }
+  },
+  "allOf": [
+    { "if": { "properties": { "status": { "const": "FAILED" } } }, "then": { "required": ["error"] } },
+    { "if": { "properties": { "status": { "const": "SUCCEEDED" }, "stage": { "const": "LLM_EVALUATE" } } },
+      "then": { "required": ["result", "model", "prompt_version", "rubric_version"] } }
+  ],
+  "$defs": {
+    "LlmEvaluation": {
+      "type": "object",
+      "description": "노션 10 「면접 평가 출력」 원문 필드 + [제안] rubric·speech_metrics. ID 는 모두 입력에 있던 것만 남긴다(ai-worker FeedbackValidator). 모델은 시간·횟수·재생 URL 을 만들지 않는다.",
+      "required": ["summary", "strengths", "items", "followup_candidates"],
+      "properties": {
+        "summary": { "type": "string" },
+        "strengths": { "type": "array", "items": { "type": "string" } },
+        "items": {
+          "type": "array",
+          "description": "feedback_items + evidence. priority 는 배열 순서(1부터)",
+          "items": {
+            "type": "object",
+            "required": ["category", "observation", "explanation", "suggestion", "source_span_ids", "source_event_ids"],
+            "properties": {
+              "category": { "enum": ["VERBAL", "NONVERBAL", "QUALITY"] },
+              "observation": { "type": "string" },
+              "explanation": { "type": "string" },
+              "suggestion": { "type": "string" },
+              "source_span_ids": { "type": "array", "items": { "type": "string", "format": "uuid" }, "description": "transcript_spans.id" },
+              "source_event_ids": { "type": "array", "items": { "type": "string", "format": "uuid" }, "description": "behavior_events.id. LLM_EVALUATE 는 지금 빈 배열" }
+            }
+          }
+        },
+        "followup_candidates": {
+          "type": "array",
+          "description": "followup_candidates + followup_sources. 최대 2회 사용 판단은 api 업무 로직",
+          "items": {
+            "type": "object",
+            "required": ["text", "rationale", "source_span_ids"],
+            "properties": {
+              "text": { "type": "string" },
+              "rationale": { "type": "string" },
+              "source_span_ids": { "type": "array", "items": { "type": "string", "format": "uuid" } }
+            }
+          }
+        },
+        "rubric": {
+          "type": "array",
+          "description": "[제안] 평가 기준 항목별 판정(docs/spec/evaluation-criteria.md A). 저장 위치 미정: report_metrics(unit=RUBRIC) 또는 별도 표",
+          "items": {
+            "type": "object",
+            "required": ["key", "verdict", "source_span_ids"],
+            "properties": {
+              "key": { "enum": ["OWN_ACTION", "RESULT", "SITUATION_TASK", "LEARNING", "STRUCTURE", "RELEVANCE"] },
+              "verdict": { "enum": ["MET", "PARTIAL", "UNMET", "UNDETERMINED"] },
+              "source_span_ids": { "type": "array", "items": { "type": "string", "format": "uuid" } },
+              "reason": { "type": "string" }
+            }
+          }
+        },
+        "speech_metrics": {
+          "type": "object",
+          "description": "[제안] 코드 계산 지표(LLM 아님). 이름은 계약 MetricKey 결정 대기(PREDEV 팀 결정 표)",
+          "properties": {
+            "speaking_ms": { "type": "integer", "minimum": 0 },
+            "syllables_per_min": { "type": ["number", "null"] },
+            "fillers_per_min": { "type": ["number", "null"] },
+            "filler_count": { "type": "integer", "minimum": 0 },
+            "syllable_count": { "type": "integer", "minimum": 0 },
+            "long_silences_ms": { "type": "array", "items": { "type": "array", "items": { "type": "integer" }, "minItems": 2, "maxItems": 2 }, "description": "[start_ms, end_ms] 3초 이상 침묵 [임시 기준]" }
+          }
+        }
+      }
+    }
+  }
+}
