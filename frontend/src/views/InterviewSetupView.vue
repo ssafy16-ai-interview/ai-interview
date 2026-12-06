@@ -41,6 +41,7 @@ function startPractice() {
     <div class="practice-setup-grid">
       <section class="panel question-panel">
         <h2>질문 준비</h2>
+        <p v-if="!followup && practice.practiceRole" class="muted">지원 직무 · {{ practice.practiceRole }}</p>
         <div v-if="followup" class="followup-question">
           <p><strong>{{ question }}</strong></p>
         </div>
@@ -88,7 +89,7 @@ function startPractice() {
         <div class="actions">
           <AppButton :disabled="!question || !practice.stream" @click="startPractice">{{ followup ? '꼬리질문 시작' : '면접 시작' }}</AppButton>
           <AppButton v-if="followup" :to="{ name: 'practice-result' }" variant="secondary">피드백으로 돌아가기</AppButton>
-          <AppButton v-else :to="{ name: 'home' }" variant="secondary">홈으로</AppButton>
+          <AppButton v-else :to="{ name: 'practice-preparation' }" variant="secondary">사전정보로 돌아가기</AppButton>
         </div>
       </section>
     </div>

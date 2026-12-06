@@ -47,7 +47,7 @@ function continuePractice() {
 
 function finish() {
   if (!practice.sessionFinished) {
-    saveError.value = !history.save(practice.rounds, practice.totalSeconds)
+    saveError.value = !history.save(practice.rounds, practice.totalSeconds, practice.practiceRole)
     if (saveError.value || !practice.finishSession()) return
   }
   void router.push({ name: 'practice-complete' })
@@ -104,7 +104,7 @@ function finish() {
       </section>
 
       <div v-if="inHistory" class="actions">
-        <AppButton :to="{ name: 'history', hash: `#${route.params.sessionId}` }" variant="secondary">내 면접 기록으로</AppButton>
+        <AppButton :to="{ name: 'history-session', params: { sessionId: route.params.sessionId } }" variant="secondary">세션 상세로</AppButton>
       </div>
       <div v-else class="actions">
         <AppButton v-if="practice.nextFollowup" @click="followupDialog = true">꼬리질문으로 연습하기</AppButton>

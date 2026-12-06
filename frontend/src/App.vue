@@ -11,7 +11,7 @@ const auth = usePreviewAuth()
       <RouterLink :to="{ name: auth.user ? 'home' : 'login' }" class="wordmark">다음 <span>/</span> 면접 연습</RouterLink>
       <nav v-if="auth.user" class="main-nav" aria-label="주 메뉴">
         <RouterLink :to="{ name: 'home' }">홈</RouterLink>
-        <RouterLink :to="{ name: 'practice-setup' }">면접 연습</RouterLink>
+        <RouterLink :to="{ name: 'practice-preparation' }">면접 연습</RouterLink>
         <RouterLink :to="{ name: 'history' }">내 면접 기록</RouterLink>
         <RouterLink :to="{ name: 'account' }">마이페이지</RouterLink>
       </nav>

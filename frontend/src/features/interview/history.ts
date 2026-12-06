@@ -8,6 +8,7 @@ export interface SavedInterview {
   finishedAt: number
   totalSeconds: number
   rounds: PracticeResult[]
+  role?: string
 }
 
 export const interviewDate = new Intl.DateTimeFormat('ko-KR', { dateStyle: 'medium', timeStyle: 'short' })
@@ -50,7 +51,7 @@ export const useInterviewHistory = defineStore('interview-history', () => {
     }
   }, { immediate: true, flush: 'sync' })
 
-  function save(rounds: PracticeResult[], totalSeconds: number) {
+  function save(rounds: PracticeResult[], totalSeconds: number, role: string) {
     const prefix = storagePrefix()
     if (!prefix || !rounds.length) return false
     try {
@@ -58,6 +59,7 @@ export const useInterviewHistory = defineStore('interview-history', () => {
         id: crypto.randomUUID(),
         finishedAt: Date.now(),
         totalSeconds,
+        role: role || undefined,
         rounds: rounds.map(round => ({ ...round })),
       }
       const previous = readHistory(prefix)

@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia'
 import { computed, ref, shallowRef } from 'vue'
 import { getLanguageExample, nonverbalExample, NONVERBAL_PREVIEW_DELAY_MS } from './exampleFeedback.ts'
+import type { InterviewPreparation } from './preparation.ts'
 
 export const ANSWER_LIMIT_SECONDS = 300
 export const QUESTION_LIMIT = 2000
@@ -51,6 +52,9 @@ export const useInterviewPractice = defineStore('interview-practice', () => {
   const requesting = ref(false)
   const cameraError = ref<CameraError | null>(null)
   const question = ref('')
+  const preparation = ref<InterviewPreparation>({ role: '', posting: '', introduction: '' })
+  const preparationConfirmed = ref(false)
+  const practiceRole = ref('')
   const rounds = ref<PracticeResult[]>([])
   const result = computed(() => rounds.value.at(-1) ?? null)
   const followupsUsed = ref(0)
@@ -175,12 +179,16 @@ export const useInterviewPractice = defineStore('interview-practice', () => {
     cameraError.value = null
     question.value = ''
     rounds.value = []
+    preparation.value = { role: '', posting: '', introduction: '' }
+    preparationConfirmed.value = false
+    practiceRole.value = ''
     followupsUsed.value = 0
     pendingFollowup.value = false
     sessionFinished.value = false
   }
 
   return { stream, requesting, cameraError, question, result, rounds, sessionFinished,
+    preparation, preparationConfirmed, practiceRole,
     followupsUsed, totalSeconds, pendingFollowup, nextFollowup, startCamera, stopCamera, begin,
     completeAnswer, prepareFollowup, cancelFollowupPreview, startFollowup, cancelAnswer, finishSession, reset }
 })

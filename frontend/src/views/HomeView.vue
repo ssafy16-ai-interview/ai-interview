@@ -20,7 +20,7 @@ const totalQuestions = computed(() => history.records.reduce((total, record) => 
       <section class="panel panel--tint practice-panel">
         <h2>오늘의 연습을 시작해 볼까요?</h2>
         <p>질문 선택부터 피드백까지,<br>나에게 집중하는 면접 연습.</p>
-        <AppButton :to="{ name: 'practice-setup' }">면접 연습 시작</AppButton>
+        <AppButton :to="{ name: 'practice-preparation' }">면접 연습 시작</AppButton>
       </section>
       <section class="panel comparison-panel">
         <h2>지난 연습에서 달라진 점</h2>
