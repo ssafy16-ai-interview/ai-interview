@@ -1,5 +1,6 @@
 package com.interviewcoach.api.auth;
 
+import com.interviewcoach.api.ApiResponses;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.time.Duration;
@@ -47,21 +48,21 @@ class AuthController {
     }
 
     @GetMapping("/auth/csrf")
-    ResponseEntity<AuthResponses.Success<CsrfResponse>> csrf(CsrfToken token, HttpServletRequest request) {
+    ResponseEntity<ApiResponses.Success<CsrfResponse>> csrf(CsrfToken token, HttpServletRequest request) {
         requireOrigin(request, false);
-        return AuthResponses.success(200, new CsrfResponse(token.getToken(), token.getHeaderName()));
+        return ApiResponses.success(200, new CsrfResponse(token.getToken(), token.getHeaderName()));
     }
 
     @PostMapping("/auth/signup")
-    ResponseEntity<AuthResponses.Success<UserResponse>> signup(@RequestBody EmailAuthService.Signup input,
+    ResponseEntity<ApiResponses.Success<UserResponse>> signup(@RequestBody EmailAuthService.Signup input,
             HttpServletRequest request) {
         requireOrigin(request, true);
         tokens.requireEnabled();
-        return AuthResponses.success(201, UserResponse.from(auth.signup(input)));
+        return ApiResponses.success(201, UserResponse.from(auth.signup(input)));
     }
 
     @PostMapping("/auth/login")
-    ResponseEntity<AuthResponses.Success<AccessTokens.TokenResponse>> login(@RequestBody EmailAuthService.Login input,
+    ResponseEntity<ApiResponses.Success<AccessTokens.TokenResponse>> login(@RequestBody EmailAuthService.Login input,
             @CookieValue(name = REFRESH_COOKIE, required = false) String existing, HttpServletRequest request,
             HttpServletResponse response) {
         requireOrigin(request, true);
@@ -70,7 +71,7 @@ class AuthController {
     }
 
     @PostMapping("/auth/refresh")
-    ResponseEntity<AuthResponses.Success<AccessTokens.TokenResponse>> refresh(
+    ResponseEntity<ApiResponses.Success<AccessTokens.TokenResponse>> refresh(
             @CookieValue(name = REFRESH_COOKIE, required = false) String cookie, HttpServletRequest request,
             HttpServletResponse response) {
         requireOrigin(request, true);
@@ -93,18 +94,18 @@ class AuthController {
     }
 
     @GetMapping("/me")
-    ResponseEntity<AuthResponses.Success<UserResponse>> me(@AuthenticationPrincipal Jwt principal) {
+    ResponseEntity<ApiResponses.Success<UserResponse>> me(@AuthenticationPrincipal Jwt principal) {
         var user = mapper.profile(principal.getSubject());
         if (user == null) throw new AuthFailure(401, "AUTH_REQUIRED", "다시 로그인해 주세요.");
-        return AuthResponses.success(200, UserResponse.from(user));
+        return ApiResponses.success(200, UserResponse.from(user));
     }
 
-    private ResponseEntity<AuthResponses.Success<AccessTokens.TokenResponse>> accept(EmailAuthService.Grant grant,
+    private ResponseEntity<ApiResponses.Success<AccessTokens.TokenResponse>> accept(EmailAuthService.Grant grant,
             HttpServletResponse response) {
         var token = tokens.issue(grant);
         Duration remaining = Duration.between(Instant.now(), grant.expires());
         writeCookie(response, grant.refresh(), remaining.isNegative() ? Duration.ZERO : remaining);
-        return AuthResponses.success(200, token);
+        return ApiResponses.success(200, token);
     }
 
     private void writeCookie(HttpServletResponse response, String value, Duration maxAge) {
@@ -125,14 +126,14 @@ class AuthController {
     }
 
     @ExceptionHandler(AuthFailure.class)
-    ResponseEntity<AuthResponses.Failure> handleAuthFailure(AuthFailure ex) {
+    ResponseEntity<ApiResponses.Failure> handleAuthFailure(AuthFailure ex) {
         return ResponseEntity.status(ex.status).header(HttpHeaders.CACHE_CONTROL, "no-store")
-            .body(AuthResponses.failure(ex.status, ex.code, ex.getMessage()));
+            .body(ApiResponses.failure(ex.status, ex.code, ex.getMessage()));
     }
 
     @ExceptionHandler(HttpMessageNotReadableException.class)
-    ResponseEntity<AuthResponses.Failure> invalidBody() {
+    ResponseEntity<ApiResponses.Failure> invalidBody() {
         return ResponseEntity.badRequest().header(HttpHeaders.CACHE_CONTROL, "no-store")
-            .body(AuthResponses.failure(400, "INVALID_JSON", "요청 형식을 확인해 주세요."));
+            .body(ApiResponses.failure(400, "INVALID_JSON", "요청 형식을 확인해 주세요."));
     }
 }

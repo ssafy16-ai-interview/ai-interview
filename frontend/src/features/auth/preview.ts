@@ -42,6 +42,7 @@ export const usePreviewAuth = defineStore('preview-auth', () => {
   const enabled = import.meta.env.DEV
   const user = ref<Profile | null>(null)
   const isPreview = ref(false)
+  let accessToken = ''
   let accessExpiresAt = 0
   let restoring: Promise<void> | undefined
   const accounts = new Map<string, { profile: Profile; passphrase: string }>()
@@ -64,6 +65,8 @@ export const usePreviewAuth = defineStore('preview-auth', () => {
 
   function signIn(profile: Profile) {
     user.value = profile
+    accessToken = ''
+    accessExpiresAt = 0
     isPreview.value = true
     expired.value = false
     if (import.meta.env.DEV) setDemoSignIn(profile.id === demoId)
@@ -75,6 +78,7 @@ export const usePreviewAuth = defineStore('preview-auth', () => {
     user.value = { id: remote.id, name: remote.display_name ?? remote.email ?? '면접 연습 사용자', email: remote.email ?? '' }
     isPreview.value = false
     expired.value = false
+    accessToken = token.access_token
     accessExpiresAt = Date.now() + token.expires_in * 1000
     if (enabled) setDemoSignIn(false)
   }
@@ -106,6 +110,13 @@ export const usePreviewAuth = defineStore('preview-auth', () => {
       if (Date.now() >= accessExpiresAt) clearSession(true)
     }
     return Boolean(user.value)
+  }
+
+  async function getAccessToken(forceRefresh = false) {
+    if (!user.value || isPreview.value) throw new EmailAuthError(401, '이메일 계정으로 로그인해 주세요.')
+    if (forceRefresh) await restoreSession()
+    if (!(await signedIn()) || !accessToken) throw new EmailAuthError(401, '다시 로그인해 주세요.')
+    return accessToken
   }
 
   function socialLogin(provider: PreviewProvider) {
@@ -183,6 +194,7 @@ export const usePreviewAuth = defineStore('preview-auth', () => {
     user.value = null
     isPreview.value = false
     expired.value = sessionExpired
+    accessToken = ''
     accessExpiresAt = 0
     if (enabled) setDemoSignIn(false)
   }
@@ -197,6 +209,6 @@ export const usePreviewAuth = defineStore('preview-auth', () => {
   }
 
   return { user, enabled, isPreview, register, login, loginDemo, canChangePassphrase, updateAccount, logout, socialOwners, socialLogin, toggleProvider,
-    restoreSession, signedIn,
+    restoreSession, signedIn, getAccessToken,
     resetPassphrase, deleteAccount, expire, expired }
 })

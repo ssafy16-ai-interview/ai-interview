@@ -61,6 +61,8 @@ export const useInterviewPractice = defineStore('interview-practice', () => {
   const stream = computed(() => devices.camera)
   const devicesReady = computed(() => Boolean(devices.camera && devices.microphone))
   const question = ref('')
+  const answerLimit = ref(ANSWER_LIMIT_SECONDS)
+  const serverRound = ref<{ sessionId: string; roundId: string } | null>(null)
   const preparation = ref<InterviewPreparation>({ role: '', posting: '', introduction: '' })
   const preparationConfirmed = ref(false)
   const practiceRole = ref('')
@@ -150,10 +152,12 @@ export const useInterviewPractice = defineStore('interview-practice', () => {
     }
   }
 
-  function begin(text: string) {
+  function begin(text: string, limit = ANSWER_LIMIT_SECONDS, origin: typeof serverRound.value = null) {
     const value = text.trim()
     if (!devicesReady.value || question.value || rounds.value.length || !value || value.length > QUESTION_LIMIT) return false
     question.value = value
+    answerLimit.value = limit
+    serverRound.value = origin
     kind.value = 'root'
     return true
   }
@@ -162,7 +166,7 @@ export const useInterviewPractice = defineStore('interview-practice', () => {
     if (!question.value) return false
     rounds.value.push({
       question: question.value,
-      durationSeconds: Math.min(ANSWER_LIMIT_SECONDS, Math.max(0, Math.floor(durationSeconds))),
+      durationSeconds: Math.min(answerLimit.value, Math.max(0, Math.floor(durationSeconds))),
       number: rounds.value.length + 1,
       nonverbalReadyAt: now + NONVERBAL_PREVIEW_DELAY_MS,
       language: getLanguageExample(followupsUsed.value, question.value === sampleQuestions[1]),
@@ -261,6 +265,8 @@ export const useInterviewPractice = defineStore('interview-practice', () => {
   function reset() {
     stopDevices()
     question.value = ''
+    answerLimit.value = ANSWER_LIMIT_SECONDS
+    serverRound.value = null
     rounds.value = []
     preparation.value = { role: '', posting: '', introduction: '' }
     preparationConfirmed.value = false
@@ -279,7 +285,7 @@ export const useInterviewPractice = defineStore('interview-practice', () => {
     savedSessionId.value = ''
   }
 
-  return { stream, devices, devicesReady, requesting, deviceErrors, recordingStream, question, result, rounds, sessionFinished, savedSessionId,
+  return { stream, devices, devicesReady, requesting, deviceErrors, recordingStream, question, answerLimit, serverRound, result, rounds, sessionFinished, savedSessionId,
     preparation, preparationConfirmed, practiceRole, recordingConsent, scenario, kind, recordingUrl, analysisReady,
     followupsUsed, totalSeconds, pendingFollowup, nextFollowup, startDevice, stopDevice, stopDevices, begin,
     completeAnswer, prepareFollowup, cancelFollowupPreview, startFollowup, cancelAnswer, finishSession, reset,

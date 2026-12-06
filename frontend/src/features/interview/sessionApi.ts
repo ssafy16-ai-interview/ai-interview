@@ -1,0 +1,32 @@
+import { apiRequest, EmailAuthError } from '../auth/emailApi'
+import { usePreviewAuth } from '../auth/preview'
+
+interface ServerRound { id: string; kind: string; status: string; question_text: string }
+export interface ServerSession { id: string; status: string; answer_limit_sec: number; rounds: ServerRound[] }
+export interface CreatedSession { session: ServerSession; root_round: ServerRound }
+export interface SessionInput {
+  question: { source: 'CUSTOM'; text: string; category: 'GENERAL' | 'EXPERIENCE' }
+  job_role?: string
+  answer_limit_sec: number
+}
+
+async function request<T>(path: string, options: RequestInit = {}) {
+  const auth = usePreviewAuth()
+  const send = (token: string) => apiRequest<T>(path, {
+    ...options, headers: { ...options.headers, Authorization: `Bearer ${token}` },
+  })
+  try {
+    return await send(await auth.getAccessToken())
+  } catch (error) {
+    if (!(error instanceof EmailAuthError) || error.status !== 401) throw error
+    return send(await auth.getAccessToken(true))
+  }
+}
+
+export const sessionApi = {
+  create: (input: SessionInput, key: string) => request<CreatedSession>('/sessions', {
+    method: 'POST', headers: { 'Content-Type': 'application/json', 'Idempotency-Key': key }, body: JSON.stringify(input),
+  }),
+  detail: (id: string) => request<ServerSession>(`/sessions/${encodeURIComponent(id)}`),
+  cancelRoot: (id: string) => request<{ round_id: string; status: string }>(`/rounds/${encodeURIComponent(id)}/cancel`, { method: 'POST' }),
+}

@@ -26,7 +26,9 @@ class ApiApplicationTest {
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final String TEST_KEY = Base64.getUrlEncoder().withoutPadding().encodeToString(new SecureRandom().generateSeed(32));
     private final String email = "auth-" + UUID.randomUUID() + "@example.test";
+    private final String otherEmail = "auth-" + UUID.randomUUID() + "@example.test";
     private final String passphrase = "Sample" + UUID.randomUUID() + "7";
+    private final String bankId = UUID.randomUUID().toString();
     @LocalServerPort
     int port;
 
@@ -40,13 +42,18 @@ class ApiApplicationTest {
 
     @AfterEach
     void removeSyntheticAccount() {
-        jdbc.queryForList("SELECT user_id FROM auth_email_credentials WHERE email = ?", String.class, email).forEach(id -> {
+        jdbc.queryForList("SELECT user_id FROM auth_email_credentials WHERE email IN (?, ?)", String.class, email, otherEmail).forEach(id -> {
+            jdbc.update("DELETE sb FROM session_baselines sb JOIN sessions s ON s.id = sb.session_id WHERE s.user_id = ?", id);
+            jdbc.update("DELETE FROM idempotency_keys WHERE user_id = ?", id);
+            jdbc.update("DELETE FROM rounds WHERE user_id = ?", id);
+            jdbc.update("DELETE FROM sessions WHERE user_id = ?", id);
             jdbc.update("UPDATE auth_refresh_tokens SET consumed_at = NULL, replaced_by_id = NULL WHERE family_id IN (SELECT id FROM auth_token_families WHERE user_id = ?)", id);
             jdbc.update("DELETE FROM auth_refresh_tokens WHERE family_id IN (SELECT id FROM auth_token_families WHERE user_id = ?)", id);
             jdbc.update("DELETE FROM auth_token_families WHERE user_id = ?", id);
             jdbc.update("DELETE FROM auth_email_credentials WHERE user_id = ?", id);
             jdbc.update("DELETE FROM users WHERE id = ?", id);
         });
+        jdbc.update("DELETE FROM questions WHERE id = ?", bankId);
     }
 
     @Test
@@ -120,6 +127,97 @@ class ApiApplicationTest {
             assertThat(JSON.readTree(wrongOrigin.body()).at("/error/code").asText()).isEqualTo("ORIGIN_DENIED");
             assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM auth_email_credentials WHERE email = ?", Integer.class, email)).isZero();
         }
+    }
+
+    @Test
+    void createsOneOwnedSessionAndRootWhenRequestsRepeatConcurrently() throws Exception {
+        try (HttpClient client = HttpClient.newBuilder().cookieHandler(new CookieManager()).build()) {
+            var identity = loginAccount(client, email);
+            var other = loginAccount(client, otherEmail);
+            String input = customQuestion("프로젝트에서 해결한 문제를 설명해 주세요.", 45);
+            assertThat(client.send(workRequest("/sessions", null, "anonymous", input), HttpResponse.BodyHandlers.ofString())
+                .statusCode()).isEqualTo(401);
+            var invalid = client.send(workRequest("/sessions", identity.token(), "invalid", customQuestion("질문", 29)), HttpResponse.BodyHandlers.ofString());
+            assertThat(invalid.statusCode()).isEqualTo(422);
+            var forged = client.send(workRequest("/sessions", identity.token(), "forged", input.replaceFirst("\\{", "{\"user_id\":\"" + other.id() + "\",")), HttpResponse.BodyHandlers.ofString());
+            assertThat(forged.statusCode()).isEqualTo(422);
+            var request = workRequest("/sessions", identity.token(), "start-once", input);
+            var a = client.sendAsync(request, HttpResponse.BodyHandlers.ofString());
+            var b = client.sendAsync(request, HttpResponse.BodyHandlers.ofString());
+            var first = a.join();
+            var second = b.join();
+            assertThat(first.statusCode()).isEqualTo(201);
+            assertThat(second.statusCode()).isEqualTo(201);
+            assertThat(data(first)).isEqualTo(data(second));
+            String session = data(first).at("/session/id").asText();
+            String round = data(first).at("/root_round/id").asText();
+            assertThat(first.headers().firstValue("Location")).contains("/api/v1/sessions/" + session);
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM sessions WHERE user_id = ?", Integer.class, identity.id())).isEqualTo(1);
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM rounds WHERE session_id = ? AND user_id = ? AND kind = 'ROOT' AND status = 'CREATED'", Integer.class, session, identity.id())).isEqualTo(1);
+            assertThat(jdbc.queryForObject("SELECT question_snapshot FROM rounds WHERE id = ?", String.class, round)).isEqualTo("프로젝트에서 해결한 문제를 설명해 주세요.");
+            assertThat(data(get(client, "/sessions/" + session, identity.token())).get("answer_limit_sec").intValue()).isEqualTo(45);
+            assertThat(get(client, "/sessions/" + session, other.token()).statusCode()).isEqualTo(404);
+            assertThat(client.send(workRequest("/rounds/" + round + "/cancel", other.token(), null, null), HttpResponse.BodyHandlers.ofString()).statusCode()).isEqualTo(404);
+
+            var conflict = client.send(workRequest("/sessions", identity.token(), "different-key", input), HttpResponse.BodyHandlers.ofString());
+            assertThat(conflict.statusCode()).isEqualTo(409);
+            assertThat(JSON.readTree(conflict.body()).at("/error/details/session_id").asText()).isEqualTo(session);
+            var keyConflict = client.send(workRequest("/sessions", identity.token(), "start-once", customQuestion("다른 질문", 45)), HttpResponse.BodyHandlers.ofString());
+            assertThat(keyConflict.statusCode()).isEqualTo(409);
+            assertThat(JSON.readTree(keyConflict.body()).at("/error/code").asText()).isEqualTo("IDEMPOTENCY_CONFLICT");
+            assertThat(client.send(workRequest("/rounds/" + round + "/cancel", identity.token(), null, null), HttpResponse.BodyHandlers.ofString()).statusCode()).isEqualTo(200);
+            assertThat(data(get(client, "/sessions/" + session, identity.token())).get("status").asText()).isEqualTo("CANCELLED");
+            assertThat(client.send(workRequest("/sessions", identity.token(), "fresh-key", input), HttpResponse.BodyHandlers.ofString()).statusCode()).isEqualTo(201);
+        }
+    }
+
+    @Test
+    void bankQuestionStoresTheOriginalSnapshotAndChoosesAnOwnedPreviousSession() throws Exception {
+        try (HttpClient client = HttpClient.newBuilder().cookieHandler(new CookieManager()).build()) {
+            var identity = loginAccount(client, email);
+            var prior = client.send(workRequest("/sessions", identity.token(), "prior", customQuestion("이전 질문", 30)), HttpResponse.BodyHandlers.ofString());
+            assertThat(prior.statusCode()).isEqualTo(201);
+            String priorSession = data(prior).at("/session/id").asText();
+            jdbc.update("UPDATE rounds SET status='READY', started_at=created_at, ended_at=UTC_TIMESTAMP(6) WHERE session_id=?", priorSession);
+            jdbc.update("UPDATE sessions SET status='COMPLETED', ended_at=UTC_TIMESTAMP(6) WHERE id=?", priorSession);
+            jdbc.update("INSERT INTO questions (id, text, category, rubric, version) VALUES (?, ?, 'GENERAL', JSON_OBJECT(), 1)", bankId, "면접 때 표시한 질문");
+            String bank = JSON.writeValueAsString(java.util.Map.of("question", java.util.Map.of("source", "BANK", "question_id", bankId), "answer_limit_sec", 300));
+            var response = client.send(workRequest("/sessions", identity.token(), "bank", bank), HttpResponse.BodyHandlers.ofString());
+            assertThat(response.statusCode()).isEqualTo(201);
+            var data = data(response);
+            assertThat(data.at("/session/comparison_baseline_session_id").asText()).isEqualTo(priorSession);
+            String session = data.at("/session/id").asText();
+            jdbc.update("UPDATE questions SET text=?, version=2 WHERE id=?", "바뀐 질문", bankId);
+            assertThat(data(get(client, "/sessions/" + session, identity.token())).at("/rounds/0/question_text").asText()).isEqualTo("면접 때 표시한 질문");
+        }
+    }
+
+    private record Identity(String id, String token) {}
+
+    private Identity loginAccount(HttpClient client, String accountEmail) throws Exception {
+        String csrf = data(get(client, "/auth/csrf", null)).get("token").asText();
+        var signup = post(client, "/auth/signup", signupBody(accountEmail), csrf, origin());
+        assertThat(signup.statusCode()).isEqualTo(201);
+        // Separate cookie jars prevent signing in as the second account from revoking the first family.
+        try (HttpClient loginClient = HttpClient.newBuilder().cookieHandler(new CookieManager()).build()) {
+            String loginCsrf = data(get(loginClient, "/auth/csrf", null)).get("token").asText();
+            var login = post(loginClient, "/auth/login", loginBody(accountEmail, passphrase), loginCsrf, origin());
+            assertThat(login.statusCode()).isEqualTo(200);
+            return new Identity(data(signup).get("id").asText(), data(login).get("access_token").asText());
+        }
+    }
+
+    private HttpRequest workRequest(String path, String token, String key, String body) {
+        var builder = HttpRequest.newBuilder(URI.create(origin() + "/api/v1" + path));
+        if (token != null) builder.header("Authorization", "Bearer " + token);
+        if (key != null) builder.header("Idempotency-Key", key);
+        if (body != null) builder.header("Content-Type", "application/json");
+        return builder.POST(body == null ? HttpRequest.BodyPublishers.noBody() : HttpRequest.BodyPublishers.ofString(body)).build();
+    }
+
+    private static String customQuestion(String text, int seconds) {
+        return JSON.writeValueAsString(java.util.Map.of("question", java.util.Map.of("source", "CUSTOM", "text", text, "category", "GENERAL"),
+            "job_role", "백엔드", "answer_limit_sec", seconds));
     }
 
     private String origin() { return "http://127.0.0.1:" + port; }
