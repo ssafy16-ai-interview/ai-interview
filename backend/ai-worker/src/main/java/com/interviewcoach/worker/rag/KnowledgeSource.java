@@ -23,6 +23,9 @@ public record KnowledgeSource(String documentId, int version, String title, Stri
     /** "---\ntitle: ..\nrights_note: ..\n---\n본문" 형식을 읽는다. */
     public static KnowledgeSource parse(String documentId, int version, String markdown) {
         String text = markdown.replace("\r\n", "\n");
+        if (text.startsWith("﻿")) { // 메모장 등이 붙이는 UTF-8 BOM 때문에 앞머리를 못 읽지 않게
+            text = text.substring(1);
+        }
         Map<String, String> meta = new LinkedHashMap<>();
         String body = text;
         if (text.startsWith("---\n")) {
@@ -46,8 +49,8 @@ public record KnowledgeSource(String documentId, int version, String title, Stri
     List<String> headings() {
         List<String> out = new ArrayList<>();
         for (String line : body.split("\n")) {
-            if (line.startsWith("#")) {
-                out.add(line.replaceFirst("^#+\\s*", ""));
+            if (MarkdownChunker.isHeading(line)) {
+                out.add(MarkdownChunker.headingText(line));
             }
         }
         return out;

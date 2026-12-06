@@ -77,4 +77,45 @@ class RagTest {
         assertThat(new KnowledgeRetriever(store, 3, 0.0).search(" ").mode())
             .isEqualTo(KnowledgeRetriever.Mode.NO_EVIDENCE);
     }
+
+    // ---- 코드 리뷰 12-06 회귀 ----
+
+    private static KnowledgeSource src(int version, String body) {
+        return new KnowledgeSource("d", version, "문서", "자체 작성", body);
+    }
+
+    @Test
+    void reindexingSameVersionRemovesChunksThatDisappeared() {
+        SimpleVectorStore store = SimpleVectorStore.builder(new HashEmbeddingModel()).build();
+        KnowledgeIndexer indexer = new KnowledgeIndexer(store, new MarkdownChunker(600));
+        indexer.index(src(1, "# 하나\n첫 내용\n# 둘\n둘 내용\n# 셋\n셋 오래된 내용\n"));
+        indexer.index(src(1, "# 하나\n첫 내용\n# 둘\n둘 내용\n"));
+        var all = store.similaritySearch(org.springframework.ai.vectorstore.SearchRequest.builder()
+            .query("셋 오래된 내용").topK(10).similarityThresholdAll().build());
+        assertThat(all).hasSize(2).noneMatch(d -> d.getText().contains("셋 오래된"));
+    }
+
+    @Test
+    void onlyRealHeadingsSplitAndCodeBlocksStayWhole() {
+        var chunks = new MarkdownChunker(600).split(src(1,
+            "# 준비\n```bash\n# 녹음 켜기\nrecord --on\n```\n#1 핵심은 결론부터다.\n"));
+        assertThat(chunks).hasSize(1);
+        assertThat(chunks.get(0).heading()).isEqualTo("준비");
+        assertThat(chunks.get(0).content()).contains("# 녹음 켜기\nrecord --on").contains("#1 핵심은 결론부터다.");
+    }
+
+    @Test
+    void longParagraphIsNotCutInsideSurrogatePair() {
+        String para = "가".repeat(99) + "😀" + "나".repeat(50);
+        var chunks = new MarkdownChunker(100).split(src(1, para));
+        assertThat(String.join("", chunks.stream().map(MarkdownChunker.Chunk::content).toList())).isEqualTo(para);
+        assertThat(chunks).allSatisfy(c ->
+            assertThat(Character.isHighSurrogate(c.content().charAt(c.content().length() - 1))).isFalse());
+    }
+
+    @Test
+    void frontMatterIsReadWithUtf8Bom() {
+        var s = KnowledgeSource.parse("d", 1, "﻿---\ntitle: 제목\nrights_note: 자체 작성\n---\n본문\n");
+        assertThat(s.title()).isEqualTo("제목");
+    }
 }

@@ -27,10 +27,14 @@ public final class MarkdownChunker {
         List<Chunk> out = new ArrayList<>();
         String heading = src.title();
         StringBuilder section = new StringBuilder();
+        boolean inCode = false;
         for (String line : src.body().split("\n")) {
-            if (line.startsWith("#")) {
+            if (line.strip().startsWith("```")) {
+                inCode = !inCode;
+            }
+            if (!inCode && isHeading(line)) {
                 flush(src, heading, section, out);
-                heading = line.replaceFirst("^#+\\s*", "").strip();
+                heading = headingText(line);
             } else {
                 section.append(line).append('\n');
             }
@@ -53,8 +57,13 @@ public final class MarkdownChunker {
                 piece.setLength(0);
             }
             if (p.length() > maxChars) { // 문단 하나가 너무 길면 글자 수로 자른다
-                for (int i = 0; i < p.length(); i += maxChars) {
-                    add(src, heading, p.substring(i, Math.min(p.length(), i + maxChars)), out);
+                for (int i = 0; i < p.length(); ) {
+                    int end = Math.min(p.length(), i + maxChars);
+                    if (end < p.length() && Character.isHighSurrogate(p.charAt(end - 1))) {
+                        end--; // 이모지 같은 서로게이트 쌍을 반으로 자르지 않는다
+                    }
+                    add(src, heading, p.substring(i, end), out);
+                    i = end;
                 }
                 continue;
             }
@@ -66,6 +75,17 @@ public final class MarkdownChunker {
         if (piece.length() > 0) {
             add(src, heading, piece.toString(), out);
         }
+    }
+
+    private static final java.util.regex.Pattern HEADING = java.util.regex.Pattern.compile("^#{1,6}\\s+\\S.*");
+
+    /** "# 제목"만 제목이다. "#1 핵심", "#태그"는 본문이다(코드 블록 안은 split 이 따로 거른다). */
+    static boolean isHeading(String line) {
+        return HEADING.matcher(line).matches();
+    }
+
+    static String headingText(String line) {
+        return line.replaceFirst("^#+\\s*", "").strip();
     }
 
     private static void add(KnowledgeSource src, String heading, String content, List<Chunk> out) {

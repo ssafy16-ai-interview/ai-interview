@@ -28,6 +28,10 @@ public class KnowledgeIndexer {
                 "document_id", c.documentId(), "version", c.version(), "ordinal", c.ordinal(),
                 "title", src.title(), "heading", c.heading())))
             .toList();
+        // 같은 판을 다시 색인하면 그 판의 기존 point 를 먼저 지운다. id 가 순번 기반이라 청크가 줄면
+        // 뒤쪽 point 가 남아 지운 내용이 계속 검색됐다. 다른 판은 건드리지 않는다(게시 전환은 api 가 정한다).
+        var b = new org.springframework.ai.vectorstore.filter.FilterExpressionBuilder();
+        store.delete(b.and(b.eq("document_id", src.documentId()), b.eq("version", src.version())).build());
         if (!docs.isEmpty()) {
             store.add(docs);
         }
