@@ -2,35 +2,31 @@
 import { ref } from 'vue'
 import { useRouter } from 'vue-router'
 import AppButton from '../components/AppButton.vue'
-import AppDialog from '../components/AppDialog.vue'
 import AppField from '../components/AppField.vue'
 import SocialButtons from '../components/SocialButtons.vue'
 import { usePreviewAuth } from '../features/auth/preview'
+import { authErrorMessage } from '../features/auth/emailApi'
 
 const auth = usePreviewAuth()
 const router = useRouter()
 const email = ref('')
 const passphrase = ref('')
 const error = ref('')
-const notice = ref('')
-const dialogOpen = ref(false)
+const pending = ref(false)
 
-function showNotice(message: string) {
-  notice.value = message
-  dialogOpen.value = true
-}
-
-function submit() {
-  if (!auth.enabled) {
-    showNotice('이메일 로그인은 계정 서비스 연결 후 이용할 수 있어요.')
-    return
+async function submit() {
+  if (pending.value) return
+  pending.value = true
+  error.value = ''
+  try {
+    await auth.login(email.value, passphrase.value)
+    passphrase.value = ''
+    await router.push({ name: 'home' })
+  } catch (cause) {
+    error.value = authErrorMessage(cause)
+  } finally {
+    pending.value = false
   }
-  if (!auth.login(email.value, passphrase.value)) {
-    error.value = '가입한 테스트 이메일과 비밀번호를 확인해 주세요.'
-    return
-  }
-  passphrase.value = ''
-  void router.push({ name: 'home' })
 }
 
 function enterDemo() {
@@ -64,8 +60,8 @@ function enterDemo() {
           <AppField v-model="passphrase" type="password" label="비밀번호" autocomplete="current-password" placeholder="비밀번호를 입력해 주세요" />
           <p v-if="error" class="form-error" role="alert">{{ error }}</p>
           <div class="actions">
-            <AppButton type="submit">로그인</AppButton>
-            <AppButton v-if="auth.enabled" variant="secondary" @click="enterDemo">실험용 계정으로 시작</AppButton>
+            <AppButton type="submit" :disabled="pending">{{ pending ? '로그인 중' : '로그인' }}</AppButton>
+            <AppButton v-if="auth.enabled" variant="secondary" :disabled="pending" @click="enterDemo">실험용 계정으로 시작</AppButton>
           </div>
         </form>
         <div class="actions account-prompt">
@@ -78,6 +74,5 @@ function enterDemo() {
       </section>
     </div>
     <p class="page-note">영상과 음성은 면접 분석에 사용됩니다. 처리 안내는 가입 및 촬영 전에 확인할 수 있어요.</p>
-    <AppDialog v-model="dialogOpen" title="이용 안내"><p>{{ notice }}</p></AppDialog>
   </div>
 </template>

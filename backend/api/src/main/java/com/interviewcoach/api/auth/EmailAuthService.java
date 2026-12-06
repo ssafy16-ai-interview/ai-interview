@@ -1,0 +1,149 @@
+package com.interviewcoach.api.auth;
+
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.security.SecureRandom;
+import java.time.Instant;
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
+import java.time.temporal.ChronoUnit;
+import java.util.Base64;
+import java.util.Locale;
+import java.util.UUID;
+import java.util.regex.Pattern;
+import org.springframework.dao.DuplicateKeyException;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+class EmailAuthService {
+    private static final Pattern EMAIL = Pattern.compile(
+        "[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+");
+    private static final Pattern REFRESH = Pattern.compile("[A-Za-z0-9_-]{43}");
+    private static final SecureRandom RANDOM = new SecureRandom();
+    private final AuthMapper mapper;
+    private final PasswordEncoder passwords;
+    private final String dummyHash;
+
+    EmailAuthService(AuthMapper mapper, PasswordEncoder passwords) {
+        this.mapper = mapper;
+        this.passwords = passwords;
+        this.dummyHash = passwords.encode(randomToken());
+    }
+
+    record Grant(String userId, String familyId, String refresh, Instant expires) {}
+    record Rotation(Grant grant, boolean reused) {}
+    record Signup(String display_name, String email, String password, boolean terms_accepted, boolean privacy_accepted) {}
+    record Login(String email, String password) {}
+
+    @Transactional
+    AuthMapper.Profile signup(Signup input) {
+        String email = normalizeEmail(input.email());
+        String name = input.display_name() == null ? "" : input.display_name().strip();
+        String password = input.password();
+        if (email == null || name.isBlank() || name.length() > 100 || !input.terms_accepted() || !input.privacy_accepted()
+                || !validPassword(password)) {
+            throw new AuthFailure(422, "INVALID_INPUT", "이름, 이메일, 비밀번호와 필수 동의를 확인해 주세요.");
+        }
+        String id = UUID.randomUUID().toString();
+        mapper.insertUser(id, name);
+        try {
+            mapper.insertCredential(id, email, passwords.encode(password));
+        } catch (DuplicateKeyException ex) {
+            throw new AuthFailure(409, "EMAIL_ALREADY_REGISTERED", "이미 등록된 이메일이에요.");
+        }
+        return new AuthMapper.Profile(id, name, "ACTIVE", email);
+    }
+
+    @Transactional
+    Grant login(Login input, String existingRefresh) {
+        String email = normalizeEmail(input.email());
+        String password = input.password();
+        if (email == null || password == null || password.isEmpty() || password.length() > 128) throw badLogin();
+        AuthMapper.Credential row = mapper.credential(email);
+        boolean matched = passwords.matches(password, row == null ? dummyHash : row.passwordHash());
+        if (!matched || row == null || !"ACTIVE".equals(row.status())) throw badLogin();
+
+        logout(existingRefresh);
+        Instant now = Instant.now().truncatedTo(ChronoUnit.SECONDS);
+        Instant expires = now.plus(7, ChronoUnit.DAYS);
+        String family = UUID.randomUUID().toString();
+        String token = randomToken();
+        mapper.insertFamily(family, row.userId(), utc(now), utc(expires));
+        mapper.insertRefresh(UUID.randomUUID().toString(), family, hash(token), utc(now), utc(expires));
+        return new Grant(row.userId(), family, token, expires);
+    }
+
+    @Transactional
+    Rotation rotate(String token) {
+        if (!validRefresh(token)) return new Rotation(null, false);
+        byte[] tokenHash = hash(token);
+        String familyId = mapper.refreshFamily(tokenHash);
+        if (familyId == null) return new Rotation(null, false);
+        AuthMapper.Family family = mapper.lockFamily(familyId);
+        AuthMapper.Refresh row = mapper.lockRefresh(tokenHash);
+        LocalDateTime now = utc(Instant.now());
+        if (family == null || row == null || family.revokedAt() != null || row.revokedAt() != null
+                || !"ACTIVE".equals(family.status()) || !family.expiresAt().isAfter(now) || !row.expiresAt().isAfter(now)) {
+            return new Rotation(null, false);
+        }
+        if (row.consumedAt() != null) {
+            mapper.revoke(familyId, now);
+            return new Rotation(null, true);
+        }
+        String successor = UUID.randomUUID().toString();
+        String replacement = randomToken();
+        mapper.insertRefresh(successor, familyId, hash(replacement), now, family.expiresAt());
+        if (mapper.consume(row.id(), successor, now) != 1) throw new IllegalStateException("Refresh rotation failed");
+        return new Rotation(new Grant(family.userId(), familyId, replacement, family.expiresAt().toInstant(ZoneOffset.UTC)), false);
+    }
+
+    @Transactional
+    void logout(String token) {
+        if (!validRefresh(token)) return;
+        String family = mapper.refreshFamily(hash(token));
+        if (family != null && mapper.lockFamily(family) != null) mapper.revoke(family, utc(Instant.now()));
+    }
+
+    private static AuthFailure badLogin() {
+        return new AuthFailure(401, "INVALID_CREDENTIALS", "이메일과 비밀번호를 확인해 주세요.");
+    }
+
+    private static String normalizeEmail(String input) {
+        if (input == null) return null;
+        String email = input.strip().toLowerCase(Locale.ROOT);
+        int separator = email.indexOf('@');
+        return email.length() <= 254 && separator > 0 && separator <= 64 && !email.startsWith(".")
+            && !email.substring(0, separator).endsWith(".") && !email.contains("..") && EMAIL.matcher(email).matches() ? email : null;
+    }
+
+    private static boolean validPassword(String value) {
+        return value != null && value.length() >= 8 && value.length() <= 128
+            && value.chars().anyMatch(c -> (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z'))
+            && value.chars().anyMatch(c -> c >= '0' && c <= '9');
+    }
+
+    private static boolean validRefresh(String token) {
+        return token != null && REFRESH.matcher(token).matches();
+    }
+
+    static String randomToken() {
+        byte[] bytes = new byte[32];
+        RANDOM.nextBytes(bytes);
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
+    }
+
+    private static byte[] hash(String token) {
+        try {
+            return MessageDigest.getInstance("SHA-256").digest(token.getBytes(StandardCharsets.US_ASCII));
+        } catch (NoSuchAlgorithmException ex) {
+            throw new IllegalStateException("SHA-256 is unavailable", ex);
+        }
+    }
+
+    static LocalDateTime utc(Instant instant) {
+        return LocalDateTime.ofInstant(instant, ZoneOffset.UTC);
+    }
+}

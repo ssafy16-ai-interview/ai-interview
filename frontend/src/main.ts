@@ -9,10 +9,14 @@ import './styles.css'
 
 const pinia = createPinia()
 const auth = usePreviewAuth(pinia)
+const authReady = auth.restoreSession()
 const practice = useInterviewPractice(pinia)
 const router = createAppRouter(
   createWebHistory(),
-  () => Boolean(auth.user),
+  async () => {
+    await authReady
+    return auth.signedIn()
+  },
   () => ({
     prepared: practice.preparationConfirmed,
     room: Boolean(practice.question && practice.devicesReady),
