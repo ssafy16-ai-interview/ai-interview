@@ -118,4 +118,31 @@ class RagTest {
         var s = KnowledgeSource.parse("d", 1, "﻿---\ntitle: 제목\nrights_note: 자체 작성\n---\n본문\n");
         assertThat(s.title()).isEqualTo("제목");
     }
+
+    @Test
+    void searchWithPublishedVersionsSkipsOldAndUnpublished() {
+        SimpleVectorStore store = SimpleVectorStore.builder(new HashEmbeddingModel()).build();
+        KnowledgeIndexer indexer = new KnowledgeIndexer(store, new MarkdownChunker(600));
+        String head = "---\ntitle: 답변 구조\nrights_note: 자체 작성\n---\n";
+        indexer.index(KnowledgeSource.parse("a", 1, head + "# 결과\n결과는 숫자로 말한다 옛 판\n"));
+        indexer.index(KnowledgeSource.parse("a", 2, head + "# 결과\n결과는 숫자로 말한다 새 판\n"));
+        indexer.index(KnowledgeSource.parse("b", 1, head + "# 결과\n결과는 숫자로 말한다 미게시\n"));
+        var retriever = new KnowledgeRetriever(store, 10, 0.0);
+
+        var all = retriever.search("결과는 숫자로 말한다");
+        assertThat(all.hits()).hasSize(3); // 거르지 않으면 옛 판·미게시가 섞인다
+
+        var published = retriever.search("결과는 숫자로 말한다", java.util.Map.of("a", 2));
+        assertThat(published.hits()).singleElement()
+            .satisfies(h -> assertThat(h.text()).contains("새 판"));
+
+        assertThat(retriever.search("결과는 숫자로 말한다", java.util.Map.of()).mode())
+            .isEqualTo(KnowledgeRetriever.Mode.NO_EVIDENCE);
+    }
+
+    @Test
+    void publishedFilterCoversEveryDocument() {
+        String f = KnowledgeRetriever.publishedFilter(java.util.Map.of("b", 1, "a", 2, "c", 3)).toString();
+        assertThat(f).contains("a").contains("b").contains("c");
+    }
 }
