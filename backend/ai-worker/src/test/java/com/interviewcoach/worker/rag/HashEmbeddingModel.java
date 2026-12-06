@@ -15,7 +15,7 @@ class HashEmbeddingModel implements EmbeddingModel {
 
     static float[] vector(String text) {
         float[] v = new float[DIM];
-        String s = text.replaceAll("\s+", "");
+        String s = text.replaceAll("\\s+", ""); // "\s" 는 자바 문자열에서 공백 한 칸이라 줄바꿈을 못 지운다
         for (int i = 0; i + 1 < s.length(); i++) {
             v[Math.floorMod(s.substring(i, i + 2).hashCode(), DIM)] += 1f;
         }
