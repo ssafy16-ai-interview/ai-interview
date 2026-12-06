@@ -37,6 +37,13 @@
 | 첫 데모 범위 | 합의 필요 | 노션 12: 로그인 → 질문 1개 → 촬영 → 보고서·근거 재생 → 기록 재조회 | `docs/REQUIREMENTS.md` |
 | 정기 회의 | 완료 | 화·목 (진행 상황, 문제와 해결, 다음 회의까지 할 분량) | 노션 feature & Workflow |
 | 팀명·서비스명 | 미착수 | | 노션 메인 "-" |
+| AI: 평가용 STT 방식 | 합의 필요 | 진영 제안: 조각 결과를 그대로 쓴다(녹화 뒤 3~4초). 대안은 녹화 뒤 통째 재전사(약 60초, CER 평균 16.0% → 11.4%). 120초 예산 안에는 둘 다 들어간다 | `docs/research/ai-01-timing.md` 8·9차 |
+| AI: 말하기 지표 이름(SPEECH_RATE·FILLER_RATE·LONG_SILENCE) | 합의 필요 | 계약 MetricKey·metric_definitions 에 넣을지 승규와 결정. 계약은 같이 쓰는 곳이라 PR 필요 | HANDOFF 8번, COMPARE-01 |
+| AI: 모든 항목 충족 시 꼬리질문 | 합의 필요 | 지금은 꼬리질문 없음. 대안: 결과·배운 점처럼 깊이를 더 볼 항목으로 "더 깊게" 질문 1개 | HANDOFF 6번 |
+| AI: 언어 평가 기준 검증 데이터 | 합의 필요 | 답변 20~30개를 두 사람이 따로 채점(평가 기준 E). 계산 도구는 준비됨 | `ai-03-feedback.md` 4차 |
+| AI: RAG 자료 밖 질문 안내 문구 | 합의 필요 | 지금은 임시 고정 문구(`KnowledgeAnswerService.NO_EVIDENCE_MESSAGE`) | HANDOFF 7번 |
+| AI: 씨앗 자료에 사용자 표현 추가(예: "눈 맞춤", "웃음") | 합의 필요 | 놓친 근거 3개가 모두 질문·자료 표현 차이 | `docs/research/rag-eval.md` |
+| AI: 비언어 대본 촬영(손·안경 만지기, 몸 흔들림) | 합의 필요 | 공개 데이터 없음. 촬영 안내·평가 도구 준비됨 | `docs/research/ai-02-behavior.md` 7절 |
 
 ## 3. 기술 확인 (실측·공식 문서)
 
