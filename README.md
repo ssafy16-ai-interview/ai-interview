@@ -17,7 +17,7 @@ SSAFY 16기 1학기 최종 관통 프로젝트 · 김진영, 이승규 · 제출
 
 ## 상태
 
-ENV-01에서 Vue 진입점, Spring API와 AI Worker, 로컬 데이터 서비스, Flyway V1~V5를 구성한다. 진행 상태는 `docs/REQUIREMENTS.md`, 작업 규칙은 `AGENTS.md`, 팀 안내는 `TEAM.md`.
+ENV-01 실행 뼈대와 V1~V5에 이어 AUTH-01 이메일 자격 증명 V6 및 Vue 이메일 가입·로그인 API를 구성한다. 진행 상태는 `docs/REQUIREMENTS.md`, 작업 규칙은 `AGENTS.md`, 팀 안내는 `TEAM.md`.
 
 ## 로컬 실행 (Windows PowerShell)
 
@@ -44,17 +44,23 @@ if (-not (Test-Path .env)) { Copy-Item .env.example .env }
 
 ```powershell
 Get-Content .env | ForEach-Object {
-    if ($_ -match '^(MYSQL_URL|MYSQL_USER|MYSQL_PASSWORD|RABBITMQ_HOST|RABBITMQ_USER|RABBITMQ_PASSWORD)=(.+)$') {
+    if ($_ -match '^(MYSQL_URL|MYSQL_USER|MYSQL_PASSWORD|RABBITMQ_HOST|RABBITMQ_USER|RABBITMQ_PASSWORD|JWT_SIGNING_KEY|AUTH_COOKIE_SECURE)=(.+)$') {
         [Environment]::SetEnvironmentVariable($Matches[1], $Matches[2], 'Process')
     }
 }
+# 루프백 HTTP 개발용으로 JWT 키가 없다면 현재 터미널에서 생성한다.
+if (-not $env:JWT_SIGNING_KEY) {
+    $env:JWT_SIGNING_KEY = [Convert]::ToBase64String([Security.Cryptography.RandomNumberGenerator]::GetBytes(32)).TrimEnd('=').Replace('+','-').Replace('/','_')
+}
+$env:AUTH_COOKIE_SECURE = 'false'
+$env:SERVER_ADDRESS = '127.0.0.1'
 docker compose --env-file .env -f infra/compose/compose.local.yml up -d --wait
 Invoke-WebRequest http://127.0.0.1:6333/readyz
 .\backend\gradlew.bat -p backend build
 .\backend\gradlew.bat -p backend :api:bootRun
 ```
 
-API 기동 후 다른 터미널에서 `Invoke-RestMethod http://127.0.0.1:8080/actuator/health`로 확인한다. API 기동 시 Flyway가 새 개발 DB에 V1~V5를 순서대로 적용한다. Worker는 같은 환경 변수를 불러온 터미널에서 `.\backend\gradlew.bat -p backend :ai-worker:bootRun`으로 실행한다.
+API 기동 후 다른 터미널에서 `Invoke-RestMethod http://127.0.0.1:8080/actuator/health`로 확인한다. Flyway는 새 DB에 V1~V6을 순서대로 적용한다. Worker는 같은 환경 변수를 불러온 터미널에서 `.\backend\gradlew.bat -p backend :ai-worker:bootRun`으로 실행한다. 배포 환경에서는 HTTPS와 Secure 쿠키를 사용하고, 같은 출처로 `/api`를 라우팅한다. HTTPS가 프록시에서 종료되면 신뢰하는 프록시의 출처 정보로 Spring을 구성한다.
 
 ```powershell
 Set-Location frontend
@@ -65,7 +71,7 @@ npm run build
 npm run dev
 ```
 
-브라우저에서 `http://localhost:5173/`을 열고 **실험용 계정으로 시작**을 누르거나 `test@test.com` / `testtest1`로 로그인한다. 실험용 계정은 Vite 개발 모드에서 동작하며 같은 탭에서 새로고침해도 로그인이 유지된다. 직접 가입한 미리보기 계정은 새로고침 시 사라진다.
+브라우저에서 `http://127.0.0.1:5173/`을 열고 **회원가입**과 이메일 로그인을 사용한다. Vue는 `/api`를 기본 `http://127.0.0.1:8080`으로 프록시하며, 별도 주소는 개발 서버를 시작하는 터미널의 `AUTH_API_PROXY_TARGET`으로 지정한다. 가입한 계정은 MySQL에 저장된다. **실험용 계정으로 시작**과 `test@test.com` / `testtest1`은 Vite 개발 모드의 별도 미리보기다.
 
 로그인 후 **면접 연습 시작**을 누른다. 지원 직무와 선택 항목인 공고 본문·자기소개서를 입력하면 **핵심 내용 확인**에서 원문 문장을 골라 보여준다. 자기소개서는 UTF-8 `.txt`로도 불러올 수 있다. 질문을 고르고 촬영에 동의한 뒤 **카메라 켜기**와 **마이크 켜기**로 두 장치를 각각 확인한다. 특정 장치가 차단되면 해당 장치만 다시 확인할 수 있다. 앱 안의 브라우저에서 계속 차단되면 같은 미리보기 주소를 Chrome 또는 Edge 주소창에 직접 연다. **면접 시작**을 누르면 영상과 음성을 현재 탭에 녹화한다. 답변을 마치거나 화면을 벗어나면 장치를 해제하며, 녹화는 결과에서 재생할 수 있다.
 

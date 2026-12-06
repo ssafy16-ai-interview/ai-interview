@@ -2,7 +2,7 @@ import { createRouter, type RouterHistory } from 'vue-router'
 
 export function createAppRouter(
   history: RouterHistory,
-  isSignedIn = () => false,
+  isSignedIn: () => boolean | Promise<boolean> = () => false,
   practiceAccess = () => ({ prepared: false, room: false, result: false, complete: false, followup: false, retry: false, processing: false }),
 ) {
   const router = createRouter({
@@ -30,9 +30,10 @@ export function createAppRouter(
       { path: '/:pathMatch(.*)*', redirect: { name: 'login' } },
     ],
   })
-  router.beforeEach((to) => {
-    if (to.meta.account && !isSignedIn()) return { name: 'login' }
-    if (to.meta.guest && isSignedIn()) return { name: 'home' }
+  router.beforeEach(async (to) => {
+    const signedIn = await isSignedIn()
+    if (to.meta.account && !signedIn) return { name: 'login' }
+    if (to.meta.guest && signedIn) return { name: 'home' }
     const access = practiceAccess()
     if (to.name === 'practice-setup' && !access.prepared) return { name: 'practice-preparation', replace: true }
     if (to.name === 'practice-room' && !access.room) return { name: 'practice-setup', replace: true }

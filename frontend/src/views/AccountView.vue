@@ -6,6 +6,7 @@ import AppDialog from '../components/AppDialog.vue'
 import AppField from '../components/AppField.vue'
 import { previewProviders, usePreviewAuth } from '../features/auth/preview'
 import { useInterviewHistory } from '../features/interview/history'
+import { authErrorMessage } from '../features/auth/emailApi'
 
 const auth = usePreviewAuth()
 const history = useInterviewHistory()
@@ -20,6 +21,8 @@ const status = ref('')
 const notice = ref('')
 const dialogOpen = ref(false)
 const confirmLogout = ref(false)
+const logoutPending = ref(false)
+const logoutError = ref('')
 const confirmDelete = ref(false)
 const deleteError = ref(false)
 
@@ -58,10 +61,19 @@ function save() {
     : '이름을 100자 이내로 입력해 주세요.'
 }
 
-function logout() {
-  confirmLogout.value = false
-  auth.logout()
-  void router.replace({ name: 'login' })
+async function logout() {
+  if (logoutPending.value) return
+  logoutError.value = ''
+  logoutPending.value = true
+  try {
+    await auth.logout()
+    confirmLogout.value = false
+    await router.replace({ name: 'login' })
+  } catch (cause) {
+    logoutError.value = authErrorMessage(cause)
+  } finally {
+    logoutPending.value = false
+  }
 }
 
 function expire() {
@@ -99,10 +111,10 @@ function removeAccount() {
             <div><dt>이름</dt><dd>{{ auth.user?.name }}</dd></div>
             <div><dt>이메일</dt><dd>{{ auth.user?.email }}</dd></div>
           </dl>
-          <div class="actions"><AppButton variant="secondary" @click="editAccount">계정 정보 수정</AppButton>
+          <div v-if="auth.isPreview" class="actions"><AppButton variant="secondary" @click="editAccount">계정 정보 수정</AppButton>
             <p v-if="status" class="muted" role="status">{{ status }}</p></div>
         </section>
-        <section class="panel">
+        <section v-if="auth.isPreview" class="panel">
           <h2>연결된 소셜 계정</h2>
           <ul class="provider-list">
             <li v-for="provider in previewProviders" :key="provider">
@@ -117,15 +129,15 @@ function removeAccount() {
       <div class="account-column">
         <section class="panel">
           <h2>로그인 상태</h2>
-          <p class="muted">테스트 계정으로 로그인되어 있어요.</p>
-          <div class="actions"><AppButton variant="secondary" @click="confirmLogout = true">로그아웃</AppButton>
-            <AppButton variant="text" @click="expire">로그인 만료 미리보기</AppButton></div>
+          <p class="muted">{{ auth.isPreview ? '실험용 계정' : '이메일 계정' }}으로 로그인되어 있어요.</p>
+          <div class="actions"><AppButton variant="secondary" @click="logoutError = ''; confirmLogout = true">로그아웃</AppButton>
+            <AppButton v-if="auth.isPreview" variant="text" @click="expire">로그인 만료 미리보기</AppButton></div>
         </section>
         <section class="panel">
           <h2>내 데이터</h2>
           <div class="actions">
             <AppButton variant="secondary" :to="{ name: 'privacy' }">개인정보·처리 안내</AppButton>
-            <AppButton variant="text" @click="deleteError = false; confirmDelete = true">계정 삭제</AppButton>
+            <AppButton v-if="auth.isPreview" variant="text" @click="deleteError = false; confirmDelete = true">계정 삭제</AppButton>
           </div>
         </section>
       </div>
@@ -154,9 +166,10 @@ function removeAccount() {
     </AppDialog>
     <AppDialog v-model="confirmLogout" title="로그아웃할까요?">
       <p>로그인 화면으로 돌아갑니다.</p>
+      <p v-if="logoutError" class="form-error" role="alert">{{ logoutError }}</p>
       <template #actions>
-        <AppButton variant="secondary" @click="confirmLogout = false">취소</AppButton>
-        <AppButton @click="logout">로그아웃</AppButton>
+        <AppButton variant="secondary" :disabled="logoutPending" @click="confirmLogout = false">취소</AppButton>
+        <AppButton :disabled="logoutPending" @click="logout">{{ logoutPending ? '로그아웃 중' : '로그아웃' }}</AppButton>
       </template>
     </AppDialog>
   </div>

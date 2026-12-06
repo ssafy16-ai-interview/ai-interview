@@ -45,7 +45,7 @@ export const useInterviewHistory = defineStore('interview-history', () => {
   const unavailable = ref(false)
 
   function storagePrefix() {
-    return auth.enabled && auth.user ? `interview-preview-history:v1:${auth.user.id}:` : null
+    return auth.user ? `interview-preview-history:v1:${auth.user.id}:` : null
   }
 
   watch(() => auth.user?.id, () => {

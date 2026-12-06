@@ -1,5 +1,6 @@
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
+import { EmailAuthError, emailApi, withAuthLock } from './emailApi'
 
 interface Profile {
   id: string
@@ -40,31 +41,71 @@ function restoreDemoSignIn() {
 export const usePreviewAuth = defineStore('preview-auth', () => {
   const enabled = import.meta.env.DEV
   const user = ref<Profile | null>(null)
+  const isPreview = ref(false)
+  let accessExpiresAt = 0
+  let restoring: Promise<void> | undefined
   const accounts = new Map<string, { profile: Profile; passphrase: string }>()
   const socialOwners = ref<Partial<Record<PreviewProvider, string>>>({})
   const expired = ref(false)
   if (import.meta.env.DEV) {
     accounts.set(demoEmail, { profile: demoProfile, passphrase: demoPassphrase })
-    if (restoreDemoSignIn()) user.value = demoProfile
+    if (restoreDemoSignIn()) {
+      user.value = demoProfile
+      isPreview.value = true
+    }
   }
 
-  function register(name: string, email: string, passphrase: string) {
-    const key = email.trim().toLowerCase()
-    if (!enabled || key === demoEmail || accounts.has(key)) return false
-    accounts.set(key, { profile: { id: crypto.randomUUID(), name: name.trim(), email: key }, passphrase })
-    return true
+  function register(name: string, email: string, passphrase: string, terms: boolean, privacy: boolean) {
+    if (enabled && email.trim().toLowerCase() === demoEmail) {
+      throw new EmailAuthError(409, '이 주소는 실험용 계정으로 예약돼 있어요. 로그인 화면에서 실험용 계정으로 시작해 주세요.')
+    }
+    return emailApi.signup(name, email, passphrase, terms, privacy)
   }
 
   function signIn(profile: Profile) {
     user.value = profile
+    isPreview.value = true
     expired.value = false
     if (import.meta.env.DEV) setDemoSignIn(profile.id === demoId)
     return true
   }
 
-  function login(email: string, passphrase: string) {
+  async function acceptServerToken(token: Awaited<ReturnType<typeof emailApi.login>>) {
+    const remote = await emailApi.me(token.access_token)
+    user.value = { id: remote.id, name: remote.display_name ?? remote.email ?? '면접 연습 사용자', email: remote.email ?? '' }
+    isPreview.value = false
+    expired.value = false
+    accessExpiresAt = Date.now() + token.expires_in * 1000
+    if (enabled) setDemoSignIn(false)
+  }
+
+  async function login(email: string, passphrase: string) {
     const account = accounts.get(email.trim().toLowerCase())
-    return enabled && Boolean(account?.passphrase && account.passphrase === passphrase && signIn(account.profile))
+    if (enabled && account?.passphrase && account.passphrase === passphrase) {
+      signIn(account.profile)
+      return
+    }
+    await withAuthLock(async () => acceptServerToken(await emailApi.login(email, passphrase)))
+  }
+
+  function restoreSession() {
+    if (isPreview.value || restoring) return restoring ?? Promise.resolve()
+    restoring = withAuthLock(async () => {
+      try {
+        await acceptServerToken(await emailApi.refresh())
+      } catch (error) {
+        if (user.value && error instanceof EmailAuthError && error.status === 401) clearSession(true)
+      }
+    }).finally(() => { restoring = undefined })
+    return restoring
+  }
+
+  async function signedIn() {
+    if (user.value && !isPreview.value && Date.now() >= accessExpiresAt) {
+      await restoreSession()
+      if (Date.now() >= accessExpiresAt) clearSession(true)
+    }
+    return Boolean(user.value)
   }
 
   function socialLogin(provider: PreviewProvider) {
@@ -82,7 +123,7 @@ export const usePreviewAuth = defineStore('preview-auth', () => {
 
   function toggleProvider(provider: PreviewProvider) {
     const email = user.value?.email
-    if (!enabled || !email) return false
+    if (!enabled || !isPreview.value || !email) return false
     if (!socialOwners.value[provider]) {
       socialOwners.value[provider] = email
       return true
@@ -104,13 +145,13 @@ export const usePreviewAuth = defineStore('preview-auth', () => {
   }
 
   function deleteAccount() {
-    if (!enabled || !user.value) return
+    if (!enabled || !isPreview.value || !user.value) return
     const email = user.value.email
     for (const provider of previewProviders) {
       if (socialOwners.value[provider] === email) delete socialOwners.value[provider]
     }
     accounts.delete(email)
-    logout()
+    clearSession()
   }
 
   function loginDemo() {
@@ -138,17 +179,24 @@ export const usePreviewAuth = defineStore('preview-auth', () => {
     return 'saved'
   }
 
-  function logout() {
+  function clearSession(sessionExpired = false) {
     user.value = null
-    expired.value = false
+    isPreview.value = false
+    expired.value = sessionExpired
+    accessExpiresAt = 0
     if (enabled) setDemoSignIn(false)
   }
 
-  function expire() {
-    logout()
-    expired.value = true
+  async function logout() {
+    if (user.value && !isPreview.value) await withAuthLock(() => emailApi.logout())
+    clearSession()
   }
 
-  return { user, enabled, register, login, loginDemo, canChangePassphrase, updateAccount, logout, socialOwners, socialLogin, toggleProvider,
+  function expire() {
+    if (isPreview.value) clearSession(true)
+  }
+
+  return { user, enabled, isPreview, register, login, loginDemo, canChangePassphrase, updateAccount, logout, socialOwners, socialLogin, toggleProvider,
+    restoreSession, signedIn,
     resetPassphrase, deleteAccount, expire, expired }
 })
