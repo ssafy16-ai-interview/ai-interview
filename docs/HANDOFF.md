@@ -42,7 +42,7 @@ bash scripts/check.sh
      - 대본 촬영 2종(머리·안경 만지기, 몸 흔들림). 공개 데이터를 찾았지만 없다(5차)
      - `review.csv` 사람 검수
      - 시선 정책 결정
-6. AI-03: ai-worker `feedback/` 패키지(판정·근거 ID 검증·꼬리질문 선택·말하기 지표). 4분 20초 합성 답변 LLM 1회 12.6초. 프롬프트 v2 + `PromptGuard`(전사 속 지시문을 근거에서 제외), temperature 0(같은 답변 3회 중 6항목 5개 일치, 꼬리질문 대상 일치). 기록 `docs/research/ai-03-feedback.md`. 남은 것: 모든 항목 충족 시 꼬리질문 정책(지금은 없음), PIPE-01 메시지 수신과 저장 연결(계약 필요), 질문 유형 MOTIVATION 등 기준(평가 기준 A-2 미작성)
+6. AI-03: ai-worker `feedback/` 패키지(판정·근거 ID 검증·꼬리질문 선택·말하기 지표). 4분 20초 합성 답변 LLM 1회 12.6초. 프롬프트 v2 + `PromptGuard`(전사 속 지시문을 근거에서 제외, 12-06 v2 로 개발 답변 오탐 18/21 → 0/21), temperature 0(같은 답변 3회 중 6항목 5개 일치, 꼬리질문 대상 일치). 기록 `docs/research/ai-03-feedback.md`. 남은 것: 모든 항목 충족 시 꼬리질문 정책(지금은 없음), PIPE-01 메시지 수신과 저장 연결(계약 필요), 질문 유형 MOTIVATION 등 기준(평가 기준 A-2 미작성)
 7. RAG-01: ai-worker `rag/` 패키지와 자체 작성 씨앗 지식 6개(`docs/research/rag-01-knowledge.md`). 색인 작업 흐름 `KnowledgeIndexJob`, NO_EVIDENCE 임계값 0.33(text-embedding-3-small + Qdrant 경로, 무관 질문 최대 0.284 / 관련 최소 0.369, 5차). SimpleVectorStore 는 메타데이터까지 임베딩해서 Qdrant 와 점수가 다르다(12-05 값 0.29 는 그쪽 기준이었음). 면접 주변 질문 중 "면접 전날 잠이 안 와요"(0.370)는 여전히 통과해 무관한 문서가 인용될 수 있다 → CHAT-01 에서 "자료가 질문에 답하는가" 2차 판단 필요. Qdrant 실제 연결 스모크 통과(12-06, 덮어쓰기·메타데이터 확인). 남은 것: 제목·소제목을 Qdrant 임베딩에 넣을지(5차), `KnowledgeIndexJob` 결과를 DB에 저장하는 연결(knowledge_index_jobs lease), 외부 자료 권리 확인
 8. COMPARE-01: ai-worker `compare/FeedbackComparator`. `SpeechReportMetrics`·`NonverbalReportMetrics` 가 말하기 지표와 비언어 ObservationBatch(분모 = 유효 관측 시간)를 report_metrics 줄(`ReportMetric`, DB 제약 검사)로 바꾸고, `FeedbackComparator.compareReport` 가 보고서 단위로 지표마다 비교 결과 1줄을 만든다(정의 없는 지표는 예외). 남은 것: 말하기 지표 이름(SPEECH_RATE·FILLER_RATE·LONG_SILENCE, 임시)을 계약 MetricKey·metric_definitions 에 넣을지 승규와 결정, 지표별 임계값 검증(지금은 PENDING_CRITERIA)
 9. 개발 환경: ai-worker는 JDK 21이 필요하다. 진영 PC는 `~/.jdks/jdk-21.0.13.1+2`(사용자 폴더 압축 해제)와 `-Porg.gradle.java.installations.paths=...`로 테스트했다. STT 측정은 `vision/.venv`에 faster-whisper 1.2.1을 설치했다
@@ -57,4 +57,4 @@ bash scripts/check.sh
 - 팀: 6개 평가 항목을 모두 충족한 답변의 꼬리질문 정책(지금은 꼬리질문 없음)
 - 팀: temperature 0 에서도 흔들리는 경계 항목(예: 상황·과제 MET/PARTIAL)의 화면 표시 방식 (ai-03 2차)
 - 팀: RAG 서비스 범위 밖 질문(연봉·합격 발표 등) 안내 문구, CHAT-01 의 "자료가 질문에 답하는가" 2차 판단 (rag-01 4차 보충)
-- 진영: 실제 면접 답변으로 PromptGuard 오탐 확인, 팀 녹화 음성으로 조각 STT 재측정
+- 진영: 실제 면접 답변으로 PromptGuard 오탐 확인(합성 개발 답변 21개는 통과, ai-03 3차), 팀 녹화 음성으로 조각 STT 재측정

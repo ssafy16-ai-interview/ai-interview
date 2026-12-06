@@ -47,3 +47,4 @@
 | 12-05 23:45 | 진영 | wsl --update 후 Docker 재시작했지만 여전히 WSL update required: 새 WSL(Store 판) 미설치 확인, HANDOFF 에 설치 명령 기록. Qdrant 스모크 미실행. 오늘 GMS 누적: chat 8, embedding 약 24 | 이 커밋 |
 | 12-06 10:25 | 진영 | 새 WSL(3.0.1) 설치 후 Docker 기동, `QdrantStoreSmokeTest` 통과(point 4 = 청크 4, document_id 유지). rag-01 2차·HANDOFF 갱신 | 이 커밋 |
 | 12-06 11:00 | 진영 | RAG-01 5차: SimpleVectorStore(메타데이터 포함)와 Qdrant(본문만)의 임베딩 경로 차이 발견, Qdrant 기준 임계값 0.29→0.33, `QdrantThresholdSmokeTest` 추가. GMS 임베딩 약 170회 | 이 커밋 |
+| 12-06 11:40 | 진영 | AI-03 3차: PromptGuard v1 이 개발 답변 21개 중 18개를 지시문으로 오탐 → 명령 말투·판정값+평가 용어 조합만 잡도록 v2, 테스트 2개 추가 | 이 커밋 |
