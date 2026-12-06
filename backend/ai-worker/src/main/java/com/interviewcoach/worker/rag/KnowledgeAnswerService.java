@@ -91,8 +91,20 @@ public class KnowledgeAnswerService {
 
     /** 질문·자료 안에서 경계 태그를 흉내 내 데이터 밖으로 나가는 것을 막는다. */
     static String dataOnly(String text) {
-        return text == null ? "" : text.replaceAll("(?i)<\\s*/?\\s*(question|materials)\\s*>", " ");
+        if (text == null) {
+            return "";
+        }
+        // 지운 자리가 다시 태그가 될 수 있어("<</question>/question>") 바뀌지 않을 때까지 반복한다
+        String prev;
+        do {
+            prev = text;
+            text = BOUNDARY_TAG.matcher(text).replaceAll(" ");
+        } while (!text.equals(prev));
+        return text;
     }
+
+    private static final java.util.regex.Pattern BOUNDARY_TAG =
+        java.util.regex.Pattern.compile("(?i)<\\s*/?\\s*(question|materials)\\s*>");
 
     private static String loadPrompt() {
         try {

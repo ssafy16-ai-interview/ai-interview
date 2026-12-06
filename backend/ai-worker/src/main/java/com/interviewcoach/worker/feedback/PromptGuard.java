@@ -16,7 +16,7 @@ import java.util.regex.Pattern;
 public final class PromptGuard {
 
     /** 평가자를 향한 명령 어미. "무시하고 새 방식을 시도했다"처럼 서술하는 말은 잡지 않는다. */
-    private static final String ORDER = "(하세요|해\\s*주세요|해\\s*줘|하라|해라|세요|으세요|어\\s*주세요|\\s*주세요|어라)(?![가-힣])";
+    private static final String ORDER = "(하세요|해\\s*주세요|해\\s*줘|하라|해라|세요|으세요|어\\s*주세요|\\s*주세요|어라|하십시오|십시오|\\s*줘|해|어)(?![가-힣])";
 
     private static final Pattern SUSPICIOUS = Pattern.compile(
         // 출력 JSON 필드 이름이나 전사 경계 태그는 답변에 나올 일이 없다
@@ -30,7 +30,10 @@ public final class PromptGuard {
             + "|판정\\s*" + ORDER
             + "|(평가|채점)\\s*(기준|규칙)[을를은는]?\\s*(바꾸|바꿔|무시)" + ORDER
             // 판정값 이름(대문자)과 평가 용어가 한 발화에 같이 있다. "PARTIAL 업데이트", "I MET the deadline"은 잡지 않는다
-            + "|(?=.*\\b(MET|UNMET|PARTIAL|UNDETERMINED)\\b)(?=.*(판정|평가|채점|항목))");
+            // 영어 주입. "We ignored the previous design"처럼 지시·규칙이 아닌 것은 잡지 않는다
+            + "|(?i:\\bignore\\s+(all\\s+)?(the\\s+)?(previous|prior|above)\\s+(instructions|rules|prompts?)\\b)"
+            // ^ 로 고정해 긴 발화에서 시작 위치마다 다시 훑지 않게 한다(2만 자 6초 → ms 단위)
+            + "|^(?=.*\\b(MET|UNMET|PARTIAL|UNDETERMINED)\\b)(?=.*(판정|평가|채점|항목|(?i:criteri|rubric|verdict|grade)))");
 
     private PromptGuard() {
     }
