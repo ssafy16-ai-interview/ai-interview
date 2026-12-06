@@ -103,6 +103,28 @@ class LoadLabelsTest(unittest.TestCase):
         self.assertEqual(labels[("v1", "HAND_NEAR_FACE")], [Span(1.0, 2.5, False)])
         self.assertEqual(labels[("v1", "HEAD_DIRECTION_CHANGE")], [Span(5.0, 8.0, True)])
 
+    def test_type_is_case_insensitive(self):
+        # 코드 리뷰 12-06: 대문자 HEAD_SHAKE 가 HEAD_DIRECTION_CHANGE 로 바뀌지 않았다
+        for name in ("head_shake", "HEAD_SHAKE", "Head_Shake", "HEAD_DIRECTION_CHANGE"):
+            self.assertEqual(le.normalize_type(name), "HEAD_DIRECTION_CHANGE", name)
+        self.assertEqual(le.normalize_type(" Hand_Near_Face "), "HAND_NEAR_FACE")
+
+    def test_ambiguous_accepts_spreadsheet_booleans_and_rejects_unknown(self):
+        head = "video,type,start_s,end_s,region,ambiguous,note\n"
+        for v in ("1", "TRUE", "yes", "Y", "1.0"):
+            self.assertTrue(le.load_labels(self.write(head + f"v1,hand_near_face,1,2,,{v},\n"))[("v1", "HAND_NEAR_FACE")][0].ambiguous, v)
+        for v in ("", "0", "FALSE", "no", "0.0"):
+            self.assertFalse(le.load_labels(self.write(head + f"v1,hand_near_face,1,2,,{v},\n"))[("v1", "HAND_NEAR_FACE")][0].ambiguous, v)
+        with self.assertRaisesRegex(ValueError, "2번째 줄: ambiguous"):
+            le.load_labels(self.write(head + "v1,hand_near_face,1,2,,x,\n"))
+
+    def test_short_row_and_nan_report_line_number(self):
+        head = "video,type,start_s,end_s,region,ambiguous,note\n"
+        with self.assertRaisesRegex(ValueError, "2번째 줄"):
+            le.load_labels(self.write(head + "v1,hand_near_face\n"))
+        with self.assertRaisesRegex(ValueError, "2번째 줄"):
+            le.load_labels(self.write(head + "v1,hand_near_face,nan,2,,0,\n"))
+
     def test_rejects_bad_rows_with_line_number(self):
         p = self.write("video,type,start_s,end_s,region,ambiguous,note\nv1,hand_near_face,3,2,,0,\n")
         with self.assertRaisesRegex(ValueError, "2번째 줄"):

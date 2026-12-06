@@ -23,6 +23,7 @@ from __future__ import annotations
 import argparse
 import csv
 import json
+import math
 import statistics
 import sys
 from dataclasses import dataclass
@@ -53,8 +54,21 @@ class Span:
 
 def normalize_type(name: str) -> str:
     """행동 이름이든 MetricKey 든 MetricKey 로 맞춘다(head_shake → HEAD_DIRECTION_CHANGE)."""
-    name = name.strip()
-    return metric_key(name.lower()) if name.islower() else name.upper()
+    return metric_key(name.strip().lower())
+
+
+TRUE_VALUES = {"1", "1.0", "true", "y", "yes"}
+FALSE_VALUES = {"", "0", "0.0", "false", "n", "no"}
+
+
+def parse_ambiguous(value: str | None, n: int) -> bool:
+    """엑셀이 저장하는 TRUE/FALSE 도 받는다. 모르는 값은 조용히 0 으로 두지 않고 멈춘다."""
+    v = (value or "").strip().lower()
+    if v in TRUE_VALUES:
+        return True
+    if v in FALSE_VALUES:
+        return False
+    raise ValueError(f"{n}번째 줄: ambiguous 값은 1/0 또는 TRUE/FALSE 여야 한다: {value!r}")
 
 
 def load_labels(path: Path) -> dict[tuple[str, str], list[Span]]:
@@ -68,11 +82,13 @@ def load_labels(path: Path) -> dict[tuple[str, str], list[Span]]:
         for n, row in enumerate(reader, start=2):
             try:
                 s, e = float(row["start_s"]), float(row["end_s"])
-            except ValueError as exc:
+            except (TypeError, ValueError) as exc:  # 열이 모자라면 None → TypeError
                 raise ValueError(f"{n}번째 줄: start_s/end_s 가 숫자가 아니다") from exc
+            if not (math.isfinite(s) and math.isfinite(e)):
+                raise ValueError(f"{n}번째 줄: start_s/end_s 가 유한한 수가 아니다")
             if e <= s:
                 raise ValueError(f"{n}번째 줄: end_s 가 start_s 보다 커야 한다")
-            amb = (row["ambiguous"] or "0").strip() in ("1", "true", "True", "y", "Y")
+            amb = parse_ambiguous(row["ambiguous"], n)
             key = (row["video"].strip(), normalize_type(row["type"]))
             out.setdefault(key, []).append(Span(s, e, amb))
     return out

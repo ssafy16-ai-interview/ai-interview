@@ -302,6 +302,7 @@ python vision/experiments/scripts/mpii_gaze_eval.py <data>/mpiifacegaze/data/Dat
 ### 평가 도구 `vision/experiments/scripts/label_eval.py`
 
 - 입력: 정답 CSV(`video, type, start_s, end_s, region, ambiguous, note`) + `ai02_features.py` 가 만든 `features.json`. 도구가 `observe()` 를 다시 돌려 감지 구간과 지표별 유효 관측 구간을 얻는다.
+- 입력 검사(12-06 코드 리뷰 반영): `type` 은 대소문자를 가리지 않는다(HEAD_SHAKE·head_shake 모두 HEAD_DIRECTION_CHANGE). `ambiguous` 는 1/0, TRUE/FALSE(엑셀), yes/no 를 받고 다른 값·열 부족·nan 은 줄 번호와 함께 멈춘다. 전에는 대문자 head_shake 와 엑셀 TRUE 가 조용히 잘못 집계됐다.
 - C-2 규칙 그대로:
   - 같은 행동끼리 시간 IoU 0.3 이상인 쌍을 IoU 큰 순서로 1:1 매칭
   - 애매 정답과 겹친 감지는 오탐 아님, 애매 정답을 놓친 것은 놓침 아님
