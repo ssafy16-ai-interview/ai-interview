@@ -1,11 +1,13 @@
 package com.interviewcoach.api.auth;
 
+import com.interviewcoach.api.ApiResponses;
 import java.util.Base64;
 import javax.crypto.SecretKey;
 import javax.crypto.spec.SecretKeySpec;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
@@ -17,6 +19,7 @@ import org.springframework.security.oauth2.server.resource.web.BearerTokenAuthen
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
+import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
 
 @Configuration(proxyBeanMethods = false)
 class AuthSecurity {
@@ -47,20 +50,23 @@ class AuthSecurity {
         csrf.setCookieCustomizer(cookie -> cookie.path(AuthController.COOKIE_PATH).httpOnly(true)
             .secure(secureCookie).sameSite("Lax"));
         var bearerEntryPoint = new BearerTokenAuthenticationEntryPoint();
+        var routes = PathPatternRequestMatcher.withDefaults();
         AuthenticationEntryPoint authenticationRequired = (request, response, ex) -> {
             bearerEntryPoint.commence(request, response, ex);
-            AuthResponses.writeError(response, 401, "AUTH_REQUIRED", "다시 로그인해 주세요.");
+            ApiResponses.writeError(response, 401, "AUTH_REQUIRED", "다시 로그인해 주세요.");
         };
 
         return http.sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             .requestCache(AbstractHttpConfigurer::disable)
             .logout(AbstractHttpConfigurer::disable)
-            .csrf(config -> config.csrfTokenRepository(csrf))
+            .csrf(config -> config.csrfTokenRepository(csrf).ignoringRequestMatchers(
+                routes.matcher(HttpMethod.POST, "/api/v1/sessions"),
+                routes.matcher(HttpMethod.POST, "/api/v1/rounds/{roundId}/cancel")))
             .exceptionHandling(config -> config
                 .authenticationEntryPoint(authenticationRequired)
                 .accessDeniedHandler((request, response, ex) -> {
                     boolean invalidCsrf = ex instanceof org.springframework.security.web.csrf.CsrfException;
-                    AuthResponses.writeError(response, 403, invalidCsrf ? "CSRF_INVALID" : "ACCESS_DENIED",
+                    ApiResponses.writeError(response, 403, invalidCsrf ? "CSRF_INVALID" : "ACCESS_DENIED",
                         invalidCsrf ? "요청 확인에 실패했어요. 다시 시도해 주세요." : "접근할 수 없어요.");
                 }))
             .oauth2ResourceServer(config -> config.authenticationEntryPoint(authenticationRequired)
@@ -69,6 +75,9 @@ class AuthSecurity {
                 .requestMatchers("/actuator/health", "/api/v1/auth/csrf", "/api/v1/auth/signup", "/api/v1/auth/login",
                     "/api/v1/auth/refresh", "/api/v1/auth/logout").permitAll()
                 .requestMatchers("/api/v1/me").authenticated()
+                .requestMatchers(routes.matcher(HttpMethod.POST, "/api/v1/sessions"),
+                    routes.matcher(HttpMethod.GET, "/api/v1/sessions/{sessionId}"),
+                    routes.matcher(HttpMethod.POST, "/api/v1/rounds/{roundId}/cancel")).authenticated()
                 .anyRequest().denyAll())
             .build();
     }

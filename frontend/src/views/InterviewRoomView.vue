@@ -5,16 +5,17 @@ import AppButton from '../components/AppButton.vue'
 import CameraPreview from '../components/CameraPreview.vue'
 import { recordAnswer } from '../features/interview/capture'
 import {
-  ANSWER_LIMIT_SECONDS, formatTime, remainingSeconds, useInterviewPractice,
+  formatTime, remainingSeconds, useInterviewPractice,
 } from '../features/interview/practice'
 
 const practice = useInterviewPractice()
 const router = useRouter()
-const secondsLeft = ref(ANSWER_LIMIT_SECONDS)
+const answerLimit = practice.answerLimit
+const secondsLeft = ref(answerLimit)
 const hidePreview = ref(false)
 const completed = ref(false)
 const captureError = ref(false)
-const elapsed = computed(() => formatTime(ANSWER_LIMIT_SECONDS - secondsLeft.value))
+const elapsed = computed(() => formatTime(answerLimit - secondsLeft.value))
 let interval: number | undefined
 let deadline = 0
 let stopRecording: ReturnType<typeof recordAnswer> | undefined
@@ -27,7 +28,7 @@ function stopClock() {
 
 async function complete() {
   if (completed.value) return
-  const elapsedSeconds = ANSWER_LIMIT_SECONDS - remainingSeconds(deadline, performance.now())
+  const elapsedSeconds = answerLimit - remainingSeconds(deadline, performance.now())
   completed.value = true
   stopClock()
   const recording = await stopRecording?.()
@@ -46,7 +47,7 @@ onMounted(() => {
     practice.stopDevices()
     return
   }
-  deadline = performance.now() + ANSWER_LIMIT_SECONDS * 1000
+  deadline = performance.now() + answerLimit * 1000
   interval = window.setInterval(() => {
     secondsLeft.value = remainingSeconds(deadline, performance.now())
     if (secondsLeft.value === 0) complete()
@@ -66,6 +67,7 @@ onUnmounted(() => {
       <div class="page-heading">
         <p class="practice-label">{{ practice.kind === 'retry' ? '다시 답변' : practice.kind === 'followup' ? `꼬리질문 ${practice.followupsUsed}` : '면접 질문' }}</p>
         <h1>{{ practice.question }}</h1>
+        <p v-if="practice.serverRound && practice.kind === 'root'" class="muted">면접 세션과 첫 질문을 저장했어요.</p>
       </div>
       <section class="panel timer-panel" aria-label="답변 시간">
         <h2>남은 시간</h2>
@@ -79,14 +81,14 @@ onUnmounted(() => {
           {{ completed ? '카메라가 꺼졌어요.' : hidePreview && practice.stream ? '카메라 연결은 유지되고 있어요.' : '카메라를 다시 켜려면 설정 화면으로 돌아가 주세요.' }}
         </CameraPreview>
         <div class="actions">
-          <p class="camera-state">{{ completed ? '녹화 정리 중' : captureError ? '녹화 불가' : '녹화 중' }} · {{ elapsed }} / {{ formatTime(ANSWER_LIMIT_SECONDS) }}</p>
+          <p class="camera-state">{{ completed ? '녹화 정리 중' : captureError ? '녹화 불가' : '녹화 중' }} · {{ elapsed }} / {{ formatTime(answerLimit) }}</p>
           <AppButton v-if="practice.stream" variant="secondary" @click="hidePreview = !hidePreview">
             {{ hidePreview ? '미리보기 보이기' : '미리보기 숨기기' }}
           </AppButton>
         </div>
         <p v-if="captureError" class="form-error" role="alert">녹화를 시작하지 못했어요. 장치를 다시 점검해 주세요.</p>
         <p v-else-if="!practice.devicesReady && !completed" class="form-error" role="alert">카메라나 마이크 연결이 끊겼어요.</p>
-        <p class="muted">5분이 지나면 연습이 자동으로 끝나요.</p>
+        <p class="muted">남은 시간이 다 되면 답변을 자동으로 종료해요.</p>
       </section>
       <aside class="panel practice-tip">
         <h2>지금은 답변에 집중하세요</h2>

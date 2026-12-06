@@ -22,3 +22,4 @@
 | 2026-12-06 | FE-01 브라우저 녹화는 현재 답변의 탭 메모리에만 두고, 업로드·분석은 선택한 예시 상태로 시연한다 | 실제 음성이 로컬 면접 기록이나 외부 서비스에 남지 않도록 한다 | 영상 데이터를 브라우저 영구 저장소에 보관 | `docs/research/web-media-preview.md`, `frontend/test/capture.test.mjs` |
 | 2026-12-06 | FE-01 장치 권한을 매체별로 요청하고 녹화를 시작할 때 두 트랙을 합친다 | 한 장치의 차단 여부를 표시하고 이미 연결한 장치는 다시 요청하지 않기 위해 | 하나의 권한 요청으로 두 유형을 동시에 받기 | `frontend/test/practice.test.mjs` |
 | 2026-12-06 | AUTH-01 V6에서 이메일 자격 증명을 분리하고 Spring Security의 PBKDF2 및 Nimbus를 사용한다. 로컬 Vue와 API는 같은 출처를 유지하도록 프록시한다 | 이미 적용된 V1~V5와 JWT 회전 계약을 유지한다 | 커스텀 서명 코드 및 별도 CORS 구성 | `ApiApplicationTest`, `docs/research/auth-01-email.md` |
+| 2026-12-06 | CORE-01은 사용자 행을 잠그고 기존 세션·라운드·멱등성 테이블에 생성 응답을 함께 반영한다 | 동일 사용자의 요청을 직렬화하고 API 응답 유실 시 같은 세션을 반환한다 | 클라이언트의 중복 클릭 방지에만 의존 | `ApiApplicationTest` |
