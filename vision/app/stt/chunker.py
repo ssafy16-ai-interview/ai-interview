@@ -3,9 +3,9 @@
 통째로 5분을 녹화 뒤에 전사하면 faster-whisper small 로 약 1분이 걸린다(ai-01-timing.md 6차).
 녹화 중에 chunk_s 초씩 겹쳐 잘라 전사하면, 녹화가 끝난 뒤에는 마지막 조각 하나만 남는다.
 
-기본은 45초 조각 + 조용한 곳 자르기(silence_search_s=6): 조각 끝 6초 안에서 가장 조용한 곳을 잘라 겹침 없이 잇는다.
-FLEURS 6분 측정(9차)에서 CER 11.6%로 같은 설정의 통째 전사(17.0%)보다 낮았고, 녹화 뒤 남는 시간은 약 8초였다.
-20초 조각은 22.2%(남는 시간 3.6초), 40초는 17.6% 로 조각 길이에 따라 흔들린다.
+기본은 조용한 곳 자르기(silence_search_s=4): 조각 끝 4초 안에서 가장 조용한 곳을 잘라 겹침 없이 잇는다.
+FLEURS 6분 측정에서 고정 20초+겹침 2초(CER 26.6%)보다 정확하고(22.2%) 녹화 뒤 남는 시간도 짧았다(3.6초).
+조각을 30~60초로 늘려도 세 표본 평균 CER 이 나아지지 않고 남는 시간만 늘어 20초를 유지한다(9차).
 겹침 방식(overlap_s>0, silence_search_s=0)도 남겨 둔다.
 한계: 자른 곳에 걸친 문장(조용한 곳이 없을 때)은 양쪽 조각에서 한 번씩 나올 수 있다.
 
@@ -34,8 +34,8 @@ TranscribeFn = Callable[[np.ndarray], Sequence[tuple[float, float, str]]]
 
 
 class ChunkedTranscriber:
-    def __init__(self, transcribe: TranscribeFn, rate: int = 16000, chunk_s: float = 45.0,
-                 overlap_s: float = 0.0, silence_search_s: float = 6.0):
+    def __init__(self, transcribe: TranscribeFn, rate: int = 16000, chunk_s: float = 20.0,
+                 overlap_s: float = 0.0, silence_search_s: float = 4.0):
         """silence_search_s > 0 이면 조각 끝 그 초 안에서 가장 조용한 곳을 잘라 겹침 없이 잇는다."""
         if not 0 <= overlap_s < chunk_s / 2:
             raise ValueError("overlap_s 는 0 이상, chunk_s 의 절반 미만이어야 한다")

@@ -30,6 +30,7 @@ def main() -> int:
     ap.add_argument("--wavs", type=Path, required=True)
     ap.add_argument("--transcript", type=Path, required=True)
     ap.add_argument("--limit", type=int, default=30)
+    ap.add_argument("--offset", type=int, default=0, help="앞에서 건너뛸 문장 수(다른 표본으로 재확인)")
     ap.add_argument("--model", default="small")
     ap.add_argument("--threads", type=int, default=4)
     ap.add_argument("--chunk-s", type=float, default=20.0)
@@ -42,7 +43,7 @@ def main() -> int:
     from faster_whisper import WhisperModel
 
     refs = load_transcript(args.transcript)
-    wavs = sorted(p for p in args.wavs.glob("*.wav") if p.name in refs)[: args.limit]
+    wavs = sorted(p for p in args.wavs.glob("*.wav") if p.name in refs)[args.offset: args.offset + args.limit]
     if not wavs:
         sys.exit("정답이 있는 wav 가 없다")
     audio_path = args.out.with_suffix(".wav")
