@@ -63,3 +63,4 @@
 | 12-06 18:25 | 진영 | 코드 리뷰 반영(RAG 색인): 같은 판 재색인 시 남는 청크 삭제(실제 Qdrant 확인), 본문 '#' 줄·코드 블록 제목 오인, 이모지 반토막, BOM 앞머리. 테스트 4개(ai-worker 77개 통과). 판 섞임은 게시 판 필터가 필요해 남김 | 이 커밋 |
 | 12-06 19:20 | 진영 | vision 수정 영향 측정: 팀 영상 2개(ai02_v4)에서 이벤트 4→4, 11→12(BODY_SWAY 1개 분할). GMS 없음 | 이 커밋 |
 | 12-06 20:24 | 진영 | PR #4·#5 병합 확인(승규 20:20). ai-worker `messaging/AnalysisMessages`: AnalysisJob 읽기, LanguageFeedback → AnalysisResult(성공·실패) 변환, contracts/events JSON 스키마로 직렬화 결과 검증 테스트 5개(기존 의존성 networknt 3.0.1 사용, 새 의존성 없음). api 테스트는 로컬 MYSQL_URL 없음으로 실패(환경 문제) | 이 커밋 |
+| 12-06 21:21 | 진영 | ai-worker `messaging/EvaluateJobHandler`: LLM_EVALUATE 작업 1건 → 결과 1건. 오류 코드 INVALID_PAYLOAD·TRANSCRIPT_NOT_FOUND(재시도 안 함), TRANSCRIPT_LOAD_FAILED·LLM_CALL_FAILED(재시도). 전사 읽기는 함수로 받아 팀 결정 전에도 테스트 가능. 테스트 6개, 모든 결과를 계약 스키마로 검증. GMS 호출 0 | 이 커밋 |
