@@ -100,5 +100,33 @@ export const useInterviewHistory = defineStore('interview-history', () => {
     }
   }
 
-  return { records, unavailable, save, updateNotes }
+  function remove(id: string) {
+    const prefix = storagePrefix()
+    if (!prefix) return false
+    try {
+      const current = readHistory(prefix)
+      if (!current.some(record => record.id === id)) return false
+      window.localStorage.removeItem(`${prefix}${id}`)
+      records.value = current.filter(record => record.id !== id)
+      return true
+    } catch {
+      return false
+    }
+  }
+
+  function clear() {
+    const prefix = storagePrefix()
+    if (!prefix) return false
+    try {
+      const storage = window.localStorage
+      Object.keys(storage).filter(key => key.startsWith(prefix)).forEach(key => storage.removeItem(key))
+      records.value = []
+      unavailable.value = false
+      return true
+    } catch {
+      return false
+    }
+  }
+
+  return { records, unavailable, save, updateNotes, remove, clear }
 })

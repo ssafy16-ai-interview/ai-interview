@@ -8,6 +8,7 @@ const auth = usePreviewAuth()
 const history = useInterviewHistory()
 const latest = computed(() => history.records[0])
 const totalQuestions = computed(() => history.records.reduce((total, record) => total + record.rounds.length, 0))
+const comparable = computed(() => history.records.slice(1).some(record => record.rounds[0]?.question === latest.value?.rounds[0]?.question))
 </script>
 
 <template>
@@ -24,7 +25,8 @@ const totalQuestions = computed(() => history.records.reduce((total, record) => 
       </section>
       <section class="panel comparison-panel">
         <h2>지난 연습에서 달라진 점</h2>
-        <p class="muted">비교할 연습 기록이 아직 없어요. 이전 기록이 생기면 달라진 점을 여기서 확인할 수 있어요.</p>
+        <p class="muted">{{ comparable ? '같은 기본 질문으로 연습한 기록이 있어요.' : '같은 기본 질문으로 두 번 연습하면 기록을 비교할 수 있어요.' }}</p>
+        <div class="actions completion-actions"><AppButton :to="{ name: 'progress' }" variant="secondary">성장 기록 보기</AppButton></div>
       </section>
     </div>
     <dl class="stats">

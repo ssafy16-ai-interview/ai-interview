@@ -16,7 +16,9 @@ const router = createAppRouter(
   () => ({
     prepared: practice.preparationConfirmed,
     room: Boolean(practice.question && practice.stream),
-    result: Boolean(practice.result),
+    result: Boolean(practice.result && practice.analysisReady),
+    processing: Boolean(practice.result && !practice.analysisReady),
+    retry: practice.pendingRetry && practice.canRetry,
     complete: practice.sessionFinished,
     followup: practice.pendingFollowup && Boolean(practice.nextFollowup),
   }),
@@ -24,7 +26,7 @@ const router = createAppRouter(
 
 router.afterEach((to, from, failure) => {
   if (failure || to.name === from.name) return
-  if (from.name === 'practice-followup' && to.meta.report) {
+  if ((from.name === 'practice-followup' || from.name === 'practice-retry') && to.meta.report) {
     practice.cancelFollowupPreview()
     return
   }
@@ -40,15 +42,20 @@ router.afterEach((to, from, failure) => {
     practice.cancelAnswer()
     return
   }
-  const continues = ((from.name === 'practice-setup' || from.name === 'practice-followup') && to.name === 'practice-room')
+  const continues = ((from.name === 'practice-setup' || from.name === 'practice-followup' || from.name === 'practice-retry') && to.name === 'practice-room')
+    || (from.name === 'practice-room' && to.name === 'practice-processing')
+    || (from.name === 'practice-processing' && to.meta.report)
     || (from.name === 'practice-preparation' && to.name === 'practice-setup')
-    || (from.meta.report && (to.meta.report || to.name === 'practice-complete' || to.name === 'practice-followup'))
+    || (from.meta.report && (to.meta.report || to.name === 'practice-complete' || to.name === 'practice-followup' || to.name === 'practice-retry'))
     || (from.name === 'practice-complete' && to.meta.report)
   const wasPracticing = typeof from.name === 'string' && from.name.startsWith('practice-')
   if (wasPracticing && !continues) {
     practice.reset()
   }
 })
-window.addEventListener('pagehide', practice.stopCamera)
+window.addEventListener('pagehide', () => {
+  practice.stopCamera()
+  practice.resetRecording()
+})
 
 createApp(App).use(pinia).use(router).mount('#app')

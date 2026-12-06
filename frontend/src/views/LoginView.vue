@@ -57,6 +57,7 @@ function enterDemo() {
       <section class="panel auth-panel" aria-labelledby="login-title">
         <h2 id="login-title">다시 만나서 반가워요</h2>
         <p class="muted">로그인하고 나의 연습을 이어가세요.</p>
+        <p v-if="auth.expired" class="form-error" role="alert">로그인 시간이 만료됐어요. 다시 로그인해 주세요.</p>
         <p v-if="auth.enabled" class="preview-note">실험용 계정으로 면접 연습을 미리 볼 수 있어요.</p>
         <form class="form" @submit.prevent="submit" @input="error = ''">
           <AppField v-model="email" type="email" label="이메일" autocomplete="username" placeholder="you@example.com" />
@@ -71,9 +72,9 @@ function enterDemo() {
           <span>아직 계정이 없나요?</span>
           <AppButton :to="{ name: 'signup' }" variant="secondary">회원가입</AppButton>
         </div>
-        <AppButton variant="text" @click="showNotice('비밀번호 재설정은 계정 서비스 연결 후 이용할 수 있어요.')">비밀번호를 잊으셨나요?</AppButton>
+        <AppButton variant="text" :to="{ name: 'password-reset' }">비밀번호를 잊으셨나요?</AppButton>
         <p class="social-label">또는 소셜 계정으로 로그인</p>
-        <SocialButtons @select="showNotice(`${$event} 로그인 연결을 준비 중이에요.`)" />
+        <SocialButtons />
       </section>
     </div>
     <p class="page-note">영상과 음성은 면접 분석에 사용됩니다. 처리 안내는 가입 및 촬영 전에 확인할 수 있어요.</p>

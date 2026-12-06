@@ -134,3 +134,22 @@ test('charges only when a follow-up starts and caps a session at two', async () 
   assert.deepEqual(practice.rounds.map(round => round.question), [sampleQuestions[0], first, second])
   assert.equal(practice.totalSeconds, 40)
 })
+
+test('a retry keeps the same question and has a separate three-attempt limit', async () => {
+  const practice = useInterviewPractice(createPinia())
+  const camera = { getUserMedia: async () => fakeCamera().stream }
+  await practice.startCamera(camera)
+  assert.equal(practice.begin(sampleQuestions[0]), true)
+  assert.equal(practice.completeAnswer(20), true)
+  for (let attempt = 0; attempt < 3; attempt++) {
+    assert.equal(practice.prepareRetry(), true)
+    assert.equal(practice.startRetry(), false)
+    await practice.startCamera(camera)
+    assert.equal(practice.startRetry(), true)
+    assert.equal(practice.question, sampleQuestions[0])
+    assert.equal(practice.completeAnswer(10), true)
+    assert.equal(practice.result.kind, 'retry')
+  }
+  assert.equal(practice.prepareRetry(), false)
+  assert.equal(practice.followupsUsed, 0)
+})
