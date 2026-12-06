@@ -59,7 +59,7 @@ class RagEvalSmokeTest {
         }
         double threshold = KnowledgeRetriever.THRESHOLD_TEXT_EMBEDDING_3_SMALL;
         KnowledgeRetriever top5 = new KnowledgeRetriever(store, 5, 0.0);
-        int on = 0, recall5 = 0, top1 = 0, grounded = 0, off = 0, noEvidence = 0;
+        int on = 0, recall5 = 0, top1 = 0, grounded = 0, off = 0, noEvidence = 0, within3 = 0, within5 = 0;
         for (Case c : cases()) {
             List<KnowledgeRetriever.Hit> hits = top5.search(c.question()).hits();
             KnowledgeRetriever.Hit best = hits.get(0);
@@ -74,12 +74,26 @@ class RagEvalSmokeTest {
                 top1 += best.documentId().equals(c.expectedDoc()) ? 1 : 0;
                 grounded += pass ? 1 : 0;
             }
+            // topK 3 과 5 에서 임계값을 넘는 기대 문서 청크가 들어오는지(답변 서비스가 실제로 받는 자료)
+            int rank = -1;
+            for (int i = 0; i < hits.size(); i++) {
+                if (hits.get(i).documentId().equals(c.expectedDoc()) && hits.get(i).score() >= threshold) {
+                    rank = i + 1;
+                    break;
+                }
+            }
+            if (!NONE.equals(c.expectedDoc())) {
+                within3 += rank >= 1 && rank <= 3 ? 1 : 0;
+                within5 += rank >= 1 ? 1 : 0;
+            }
             System.out.println("RAG_EVAL " + String.format("%.4f", best.score()) + " " + (pass ? "PASS" : "----")
+                + " rank=" + rank
                 + " expected=" + c.expectedDoc() + " top1=" + best.documentId() + " > " + best.heading()
                 + " | " + c.question());
         }
         System.out.println("RAG_EVAL on=" + on + " recall@5=" + recall5 + " top1=" + top1 + " grounded@" + threshold
-            + "=" + grounded + " | none=" + off + " no_evidence=" + noEvidence);
+            + "=" + grounded + " | none=" + off + " no_evidence=" + noEvidence
+            + " | expected_doc_above_threshold top3=" + within3 + " top5=" + within5);
         assertThat(on + off).isGreaterThanOrEqualTo(30);
     }
 
