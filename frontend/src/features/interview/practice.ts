@@ -11,6 +11,10 @@ export const sampleQuestions = [
 ] as const
 
 type CameraError = 'permission' | 'missing' | 'unavailable' | 'unsupported' | 'ended'
+interface PracticeResult {
+  question: string
+  durationSeconds: number
+}
 
 export const cameraMessages: Record<CameraError, string> = {
   permission: '브라우저의 사이트 설정에서 카메라를 허용한 뒤 다시 시도해 주세요.',
@@ -40,6 +44,8 @@ export const useInterviewPractice = defineStore('interview-practice', () => {
   const requesting = ref(false)
   const cameraError = ref<CameraError | null>(null)
   const question = ref('')
+  const result = ref<PracticeResult | null>(null)
+  const sessionFinished = ref(false)
   let requestVersion = 0
 
   function stopCamera() {
@@ -94,6 +100,25 @@ export const useInterviewPractice = defineStore('interview-practice', () => {
     const value = text.trim()
     if (!stream.value || !value || value.length > QUESTION_LIMIT) return false
     question.value = value
+    result.value = null
+    sessionFinished.value = false
+    return true
+  }
+
+  function completeAnswer(durationSeconds: number) {
+    if (!question.value || result.value) return false
+    result.value = {
+      question: question.value,
+      durationSeconds: Math.min(ANSWER_LIMIT_SECONDS, Math.max(0, Math.floor(durationSeconds))),
+    }
+    question.value = ''
+    stopCamera()
+    return true
+  }
+
+  function finishSession() {
+    if (!result.value) return false
+    sessionFinished.value = true
     return true
   }
 
@@ -101,7 +126,10 @@ export const useInterviewPractice = defineStore('interview-practice', () => {
     stopCamera()
     cameraError.value = null
     question.value = ''
+    result.value = null
+    sessionFinished.value = false
   }
 
-  return { stream, requesting, cameraError, question, startCamera, stopCamera, begin, reset }
+  return { stream, requesting, cameraError, question, result, sessionFinished,
+    startCamera, stopCamera, begin, completeAnswer, finishSession, reset }
 })

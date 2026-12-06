@@ -27,3 +27,12 @@ test('question setup and practice room are both protected routes', () => {
     assert.equal(match.meta.account, true)
   }
 })
+
+test('the result and completion screens have protected URLs', () => {
+  const router = createAppRouter(createMemoryHistory())
+  for (const name of ['result', 'complete']) {
+    const match = router.resolve('/practice/' + name)
+    assert.equal(match.name, 'practice-' + name)
+    assert.equal(match.meta.account, true)
+  }
+})

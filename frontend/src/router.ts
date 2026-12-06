@@ -3,7 +3,7 @@ import { createRouter, type RouterHistory } from 'vue-router'
 export function createAppRouter(
   history: RouterHistory,
   isSignedIn = () => false,
-  canEnterPractice = () => false,
+  practiceAccess = () => ({ room: false, result: false, complete: false }),
 ) {
   const router = createRouter({
     history,
@@ -13,6 +13,8 @@ export function createAppRouter(
       { path: '/home', name: 'home', component: () => import('./views/HomeView.vue'), meta: { account: true } },
       { path: '/practice/setup', name: 'practice-setup', component: () => import('./views/InterviewSetupView.vue'), meta: { account: true } },
       { path: '/practice/room', name: 'practice-room', component: () => import('./views/InterviewRoomView.vue'), meta: { account: true } },
+      { path: '/practice/result', name: 'practice-result', component: () => import('./views/RoundReportView.vue'), meta: { account: true } },
+      { path: '/practice/complete', name: 'practice-complete', component: () => import('./views/SessionCompleteView.vue'), meta: { account: true } },
       { path: '/account', name: 'account', component: () => import('./views/AccountView.vue'), meta: { account: true } },
       { path: '/:pathMatch(.*)*', redirect: { name: 'login' } },
     ],
@@ -20,7 +22,12 @@ export function createAppRouter(
   router.beforeEach((to) => {
     if (to.meta.account && !isSignedIn()) return { name: 'login' }
     if (to.meta.guest && isSignedIn()) return { name: 'home' }
-    if (to.name === 'practice-room' && !canEnterPractice()) return { name: 'practice-setup', replace: true }
+    const access = practiceAccess()
+    if (to.name === 'practice-room' && !access.room) return { name: 'practice-setup', replace: true }
+    if (to.name === 'practice-result' && !access.result) return { name: 'practice-setup', replace: true }
+    if (to.name === 'practice-complete' && !access.complete) {
+      return { name: access.result ? 'practice-result' : 'practice-setup', replace: true }
+    }
   })
   return router
 }

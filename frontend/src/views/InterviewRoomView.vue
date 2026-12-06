@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { useRouter } from 'vue-router'
 import AppButton from '../components/AppButton.vue'
 import AppDialog from '../components/AppDialog.vue'
 import CameraPreview from '../components/CameraPreview.vue'
@@ -8,13 +9,14 @@ import {
 } from '../features/interview/practice'
 
 const practice = useInterviewPractice()
+const router = useRouter()
 const secondsLeft = ref(ANSWER_LIMIT_SECONDS)
 const hidePreview = ref(false)
 const confirmEnd = ref(false)
 const completed = ref(false)
-const showFinished = ref(false)
 const elapsed = computed(() => formatTime(ANSWER_LIMIT_SECONDS - secondsLeft.value))
 let interval: number | undefined
+let deadline = 0
 
 function stopClock() {
   window.clearInterval(interval)
@@ -23,15 +25,16 @@ function stopClock() {
 
 function complete() {
   if (completed.value) return
+  const elapsedSeconds = ANSWER_LIMIT_SECONDS - remainingSeconds(deadline, performance.now())
+  if (!practice.completeAnswer(elapsedSeconds)) return
   completed.value = true
   stopClock()
-  practice.stopCamera()
   confirmEnd.value = false
-  showFinished.value = true
+  void router.replace({ name: 'practice-result' })
 }
 
 onMounted(() => {
-  const deadline = performance.now() + ANSWER_LIMIT_SECONDS * 1000
+  deadline = performance.now() + ANSWER_LIMIT_SECONDS * 1000
   interval = window.setInterval(() => {
     secondsLeft.value = remainingSeconds(deadline, performance.now())
     if (secondsLeft.value === 0) complete()
@@ -76,10 +79,6 @@ onUnmounted(stopClock)
           <AppButton @click="complete">답변 완료</AppButton>
           <AppButton variant="secondary" @click="confirmEnd = true">면접 종료</AppButton>
         </div>
-        <div v-else class="actions">
-          <AppButton :to="{ name: 'practice-setup' }" variant="secondary">다시 연습하기</AppButton>
-          <AppButton :to="{ name: 'home' }">홈으로</AppButton>
-        </div>
       </aside>
     </div>
     <AppDialog v-model="confirmEnd" title="면접 연습을 마칠까요?">
@@ -87,13 +86,6 @@ onUnmounted(stopClock)
       <template #actions>
         <AppButton variant="secondary" @click="confirmEnd = false">계속 답변</AppButton>
         <AppButton @click="complete">연습 마치기</AppButton>
-      </template>
-    </AppDialog>
-    <AppDialog v-model="showFinished" title="연습을 마쳤어요">
-      <p>영상은 저장되지 않았어요.</p>
-      <template #actions>
-        <AppButton :to="{ name: 'practice-setup' }" variant="secondary">다시 연습하기</AppButton>
-        <AppButton :to="{ name: 'home' }">홈으로</AppButton>
       </template>
     </AppDialog>
   </div>

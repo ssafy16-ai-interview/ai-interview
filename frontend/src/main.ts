@@ -13,12 +13,21 @@ const practice = useInterviewPractice(pinia)
 const router = createAppRouter(
   createWebHistory(),
   () => Boolean(auth.user),
-  () => Boolean(practice.question && practice.stream),
+  () => ({
+    room: Boolean(practice.question && practice.stream),
+    result: Boolean(practice.result),
+    complete: practice.sessionFinished,
+  }),
 )
 
 router.afterEach((to, from, failure) => {
   if (failure || to.name === from.name) return
-  if (from.name === 'practice-room' || (from.name === 'practice-setup' && to.name !== 'practice-room')) {
+  const continues = (from.name === 'practice-setup' && to.name === 'practice-room')
+    || (from.name === 'practice-room' && to.name === 'practice-result')
+    || (from.name === 'practice-result' && to.name === 'practice-complete')
+    || (from.name === 'practice-complete' && to.name === 'practice-result')
+  const wasPracticing = typeof from.name === 'string' && from.name.startsWith('practice-')
+  if (wasPracticing && !continues) {
     practice.reset()
   }
 })
