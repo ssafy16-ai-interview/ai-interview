@@ -66,3 +66,4 @@
 | 12-06 20:24 | 진영 | PR #4·#5 병합 확인(승규 20:20). ai-worker `messaging/AnalysisMessages`: AnalysisJob 읽기, LanguageFeedback → AnalysisResult(성공·실패) 변환, contracts/events JSON 스키마로 직렬화 결과 검증 테스트 5개(기존 의존성 networknt 3.0.1 사용, 새 의존성 없음). api 테스트는 로컬 MYSQL_URL 없음으로 실패(환경 문제) | 이 커밋 |
 | 12-06 20:23 | 승규 | FE-01 브랜치에 최신 main 병합 | 이 커밋 |
 | 12-06 20:37 | 승규 | FE-01 언어·비언어 화면 분리, 언어 코칭 통합, 꼬리질문 예시 흐름과 세션 요약 검증 | 이 커밋 |
+| 12-06 20:52 | 승규 | FE-01 예시 답변 전문, 답변 종료 단일화, 개발 로그인 및 세션 단위 브라우저 면접 기록 구현 | 이 커밋 |

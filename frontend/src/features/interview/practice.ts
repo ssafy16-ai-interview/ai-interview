@@ -1,6 +1,6 @@
 import { defineStore } from 'pinia'
 import { computed, ref, shallowRef } from 'vue'
-import { getLanguageExample, NONVERBAL_PREVIEW_DELAY_MS } from './exampleFeedback.ts'
+import { getLanguageExample, nonverbalExample, NONVERBAL_PREVIEW_DELAY_MS } from './exampleFeedback.ts'
 
 export const ANSWER_LIMIT_SECONDS = 300
 export const QUESTION_LIMIT = 2000
@@ -13,12 +13,13 @@ export const sampleQuestions = [
 ] as const
 
 type CameraError = 'permission' | 'missing' | 'unavailable' | 'unsupported' | 'ended'
-interface PracticeResult {
+export interface PracticeResult {
   question: string
   durationSeconds: number
   number: number
   nonverbalReadyAt: number
   language: ReturnType<typeof getLanguageExample>
+  nonverbal: typeof nonverbalExample
   followupStarted: boolean
 }
 
@@ -125,6 +126,7 @@ export const useInterviewPractice = defineStore('interview-practice', () => {
       number: rounds.value.length + 1,
       nonverbalReadyAt: now + NONVERBAL_PREVIEW_DELAY_MS,
       language: getLanguageExample(followupsUsed.value, question.value === sampleQuestions[1]),
+      nonverbal: nonverbalExample,
       followupStarted: false,
     })
     question.value = ''

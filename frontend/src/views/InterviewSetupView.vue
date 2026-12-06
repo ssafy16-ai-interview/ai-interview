@@ -5,7 +5,7 @@ import AppButton from '../components/AppButton.vue'
 import AppDialog from '../components/AppDialog.vue'
 import CameraPreview from '../components/CameraPreview.vue'
 import {
-  FOLLOWUP_LIMIT, QUESTION_LIMIT, cameraMessages, sampleQuestions, useInterviewPractice,
+  QUESTION_LIMIT, cameraMessages, sampleQuestions, useInterviewPractice,
 } from '../features/interview/practice'
 
 const router = useRouter()
@@ -42,7 +42,6 @@ function startPractice() {
       <section class="panel question-panel">
         <h2>질문 준비</h2>
         <div v-if="followup" class="followup-question">
-          <p class="muted">예시 꼬리질문 {{ practice.followupsUsed + 1 }} / {{ FOLLOWUP_LIMIT }}</p>
           <p><strong>{{ question }}</strong></p>
         </div>
         <template v-else>

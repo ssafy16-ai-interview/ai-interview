@@ -135,6 +135,10 @@ button { cursor: pointer; }
 .report-evidence { padding: clamp(20px, 2.3vw, 32px); border-radius: 20px; background: #102f29; color: white; }
 .report-question { margin-block: 12px 16px; font-size: 1.15rem; font-weight: 700; white-space: pre-wrap; overflow-wrap: anywhere; }
 .report-feedback p + p { margin-top: 12px; font-size: .9rem; }
+.answer-transcript { line-height: 1.75; white-space: pre-wrap; overflow-wrap: anywhere; }
+.history-session h2 { overflow-wrap: anywhere; }
+.history-rounds { display: grid; gap: 12px; padding: 0; margin: 20px 0 0; list-style: none; }
+.history-rounds li { display: grid; gap: 4px; padding-top: 12px; border-top: 1px solid var(--border); overflow-wrap: anywhere; }
 .completion-highlight h3 { margin: 0 0 6px; font-size: 1rem; }
 .followup-question p + p { margin-top: 8px; }
 .completion-highlight { display: grid; gap: 18px; }

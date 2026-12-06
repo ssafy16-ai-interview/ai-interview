@@ -2,7 +2,6 @@
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import AppButton from '../components/AppButton.vue'
-import AppDialog from '../components/AppDialog.vue'
 import CameraPreview from '../components/CameraPreview.vue'
 import {
   ANSWER_LIMIT_SECONDS, formatTime, remainingSeconds, useInterviewPractice,
@@ -12,7 +11,6 @@ const practice = useInterviewPractice()
 const router = useRouter()
 const secondsLeft = ref(ANSWER_LIMIT_SECONDS)
 const hidePreview = ref(false)
-const confirmEnd = ref(false)
 const completed = ref(false)
 const elapsed = computed(() => formatTime(ANSWER_LIMIT_SECONDS - secondsLeft.value))
 let interval: number | undefined
@@ -29,7 +27,6 @@ function complete() {
   if (!practice.completeAnswer(elapsedSeconds)) return
   completed.value = true
   stopClock()
-  confirmEnd.value = false
   void router.replace({ name: 'practice-result' })
 }
 
@@ -76,17 +73,9 @@ onUnmounted(stopClock)
         <p><strong>본인의 경험과 행동, 결과를 차례로 이야기해 주세요.</strong></p>
         <p class="muted">이번 연습에서는 카메라 미리보기와 답변 시간을 확인할 수 있어요.</p>
         <div v-if="!completed" class="actions">
-          <AppButton @click="complete">답변 완료</AppButton>
-          <AppButton variant="secondary" @click="confirmEnd = true">면접 종료</AppButton>
+          <AppButton @click="complete">답변 종료</AppButton>
         </div>
       </aside>
     </div>
-    <AppDialog v-model="confirmEnd" title="면접 연습을 마칠까요?">
-      <p>연습을 마치면 카메라가 꺼져요.</p>
-      <template #actions>
-        <AppButton variant="secondary" @click="confirmEnd = false">계속 답변</AppButton>
-        <AppButton @click="complete">연습 마치기</AppButton>
-      </template>
-    </AppDialog>
   </div>
 </template>

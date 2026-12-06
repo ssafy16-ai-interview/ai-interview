@@ -22,14 +22,14 @@ const practice = useInterviewPractice()
     <dl class="stats completion-stats">
       <div class="panel"><dt>완료한 질문</dt><dd>{{ practice.rounds.length }}개</dd></div>
       <div class="panel"><dt>총 연습 시간</dt><dd>{{ formatTime(practice.totalSeconds) }}</dd></div>
-      <div class="panel"><dt>기록 상태</dt><dd>미저장</dd></div>
+      <div class="panel"><dt>기록 상태</dt><dd>저장됨</dd></div>
     </dl>
     <section class="panel">
       <h2>이번 연습 돌아보기</h2>
-      <p class="muted">홈으로 나가기 전에 마지막 질문의 예시 결과를 다시 볼 수 있어요.</p>
+      <p class="muted">기본 질문과 꼬리질문의 예시 결과를 한 기록에서 다시 볼 수 있어요.</p>
       <div class="actions completion-actions">
-        <AppButton :to="{ name: 'practice-result' }" variant="secondary">질문별 결과 다시 보기</AppButton>
-        <AppButton :to="{ name: 'home' }">홈으로</AppButton>
+        <AppButton :to="{ name: 'history' }">내 면접 기록 보기</AppButton>
+        <AppButton :to="{ name: 'home' }" variant="secondary">홈으로</AppButton>
       </div>
     </section>
   </div>

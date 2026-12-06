@@ -43,3 +43,16 @@ test('the result and completion screens have protected URLs', () => {
   assert.equal(followup.name, 'practice-followup')
   assert.equal(followup.meta.account, true)
 })
+
+test('saved interviews and their feedback have protected URLs', () => {
+  const router = createAppRouter(createMemoryHistory())
+  const history = router.resolve('/history')
+  const feedback = router.resolve('/history/session-id/2?feedback=nonverbal')
+  assert.equal(history.name, 'history')
+  assert.equal(history.meta.account, true)
+  assert.equal(feedback.name, 'history-round')
+  assert.equal(feedback.meta.account, true)
+  assert.equal(feedback.meta.report, undefined)
+  assert.deepEqual({ ...feedback.params }, { sessionId: 'session-id', roundNumber: '2' })
+  assert.equal(feedback.query.feedback, 'nonverbal')
+})
