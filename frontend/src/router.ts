@@ -3,7 +3,7 @@ import { createRouter, type RouterHistory } from 'vue-router'
 export function createAppRouter(
   history: RouterHistory,
   isSignedIn = () => false,
-  practiceAccess = () => ({ room: false, result: false, complete: false }),
+  practiceAccess = () => ({ room: false, result: false, complete: false, followup: false }),
 ) {
   const router = createRouter({
     history,
@@ -12,8 +12,10 @@ export function createAppRouter(
       { path: '/signup', name: 'signup', component: () => import('./views/SignupView.vue'), meta: { guest: true } },
       { path: '/home', name: 'home', component: () => import('./views/HomeView.vue'), meta: { account: true } },
       { path: '/practice/setup', name: 'practice-setup', component: () => import('./views/InterviewSetupView.vue'), meta: { account: true } },
+      { path: '/practice/followup', name: 'practice-followup', component: () => import('./views/InterviewSetupView.vue'), props: { followup: true }, meta: { account: true } },
       { path: '/practice/room', name: 'practice-room', component: () => import('./views/InterviewRoomView.vue'), meta: { account: true } },
-      { path: '/practice/result', name: 'practice-result', component: () => import('./views/RoundReportView.vue'), meta: { account: true } },
+      { path: '/practice/result', name: 'practice-result', component: () => import('./views/RoundReportView.vue'), meta: { account: true, report: true } },
+      { path: '/practice/result/nonverbal', name: 'practice-nonverbal', component: () => import('./views/RoundReportView.vue'), props: { nonverbal: true }, meta: { account: true, report: true } },
       { path: '/practice/complete', name: 'practice-complete', component: () => import('./views/SessionCompleteView.vue'), meta: { account: true } },
       { path: '/account', name: 'account', component: () => import('./views/AccountView.vue'), meta: { account: true } },
       { path: '/:pathMatch(.*)*', redirect: { name: 'login' } },
@@ -24,7 +26,10 @@ export function createAppRouter(
     if (to.meta.guest && isSignedIn()) return { name: 'home' }
     const access = practiceAccess()
     if (to.name === 'practice-room' && !access.room) return { name: 'practice-setup', replace: true }
-    if (to.name === 'practice-result' && !access.result) return { name: 'practice-setup', replace: true }
+    if (to.meta.report && !access.result) return { name: 'practice-setup', replace: true }
+    if (to.name === 'practice-followup' && !access.followup) {
+      return { name: access.result ? 'practice-result' : 'practice-setup', replace: true }
+    }
     if (to.name === 'practice-complete' && !access.complete) {
       return { name: access.result ? 'practice-result' : 'practice-setup', replace: true }
     }

@@ -35,4 +35,11 @@ test('the result and completion screens have protected URLs', () => {
     assert.equal(match.name, 'practice-' + name)
     assert.equal(match.meta.account, true)
   }
+  const nonverbal = router.resolve('/practice/result/nonverbal')
+  assert.equal(nonverbal.name, 'practice-nonverbal')
+  assert.equal(nonverbal.meta.account, true)
+  assert.equal(nonverbal.meta.report, true)
+  const followup = router.resolve('/practice/followup')
+  assert.equal(followup.name, 'practice-followup')
+  assert.equal(followup.meta.account, true)
 })

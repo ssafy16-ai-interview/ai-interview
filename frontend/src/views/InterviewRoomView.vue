@@ -48,7 +48,7 @@ onUnmounted(stopClock)
   <div class="page">
     <div class="practice-room-heading">
       <div class="page-heading">
-        <p class="practice-label">면접 질문</p>
+        <p class="practice-label">{{ practice.followupsUsed ? `꼬리질문 ${practice.followupsUsed}` : '면접 질문' }}</p>
         <h1>{{ practice.question }}</h1>
       </div>
       <section class="panel timer-panel" aria-label="답변 시간">
