@@ -51,6 +51,8 @@ class AuthSecurity {
             .secure(secureCookie).sameSite("Lax"));
         var bearerEntryPoint = new BearerTokenAuthenticationEntryPoint();
         var routes = PathPatternRequestMatcher.withDefaults();
+        var startCapture = routes.matcher(HttpMethod.POST, "/api/v1/rounds/{roundId}/start");
+        var endCapture = routes.matcher(HttpMethod.POST, "/api/v1/rounds/{roundId}/end-capture");
         AuthenticationEntryPoint authenticationRequired = (request, response, ex) -> {
             bearerEntryPoint.commence(request, response, ex);
             ApiResponses.writeError(response, 401, "AUTH_REQUIRED", "다시 로그인해 주세요.");
@@ -61,7 +63,7 @@ class AuthSecurity {
             .logout(AbstractHttpConfigurer::disable)
             .csrf(config -> config.csrfTokenRepository(csrf).ignoringRequestMatchers(
                 routes.matcher(HttpMethod.POST, "/api/v1/sessions"),
-                routes.matcher(HttpMethod.POST, "/api/v1/rounds/{roundId}/cancel")))
+                routes.matcher(HttpMethod.POST, "/api/v1/rounds/{roundId}/cancel"), startCapture, endCapture))
             .exceptionHandling(config -> config
                 .authenticationEntryPoint(authenticationRequired)
                 .accessDeniedHandler((request, response, ex) -> {
@@ -77,7 +79,7 @@ class AuthSecurity {
                 .requestMatchers("/api/v1/me").authenticated()
                 .requestMatchers(routes.matcher(HttpMethod.POST, "/api/v1/sessions"),
                     routes.matcher(HttpMethod.GET, "/api/v1/sessions/{sessionId}"),
-                    routes.matcher(HttpMethod.POST, "/api/v1/rounds/{roundId}/cancel")).authenticated()
+                    routes.matcher(HttpMethod.POST, "/api/v1/rounds/{roundId}/cancel"), startCapture, endCapture).authenticated()
                 .anyRequest().denyAll())
             .build();
     }

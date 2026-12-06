@@ -3,6 +3,8 @@ package com.interviewcoach.api.session;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -22,6 +24,7 @@ class SessionService {
     private static final Set<String> QUESTION_FIELDS = Set.of("source", "question_id", "text", "category");
     private static final Set<String> CATEGORIES = Set.of("GENERAL", "EXPERIENCE", "MOTIVATION", "TECHNICAL");
     private static final Pattern KEY = Pattern.compile("[A-Za-z0-9._:-]{1,128}");
+    private static final Set<String> CAPTURE_TYPES = Set.of("video/webm", "video/mp4");
     private static final String POLICY = "v2.0";
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private final SessionMapper mapper;
@@ -37,6 +40,8 @@ class SessionService {
                          String policy_version, String comparison_baseline_session_id, List<RoundSummary> rounds) {}
     record Created(SessionDetail session, RoundSummary root_round) {}
     record Cancelled(String round_id, String status) {}
+    record CaptureStarted(String round_id, String status, Instant started_at, int input_revision) {}
+    record CaptureEnded(String round_id, String status, Instant started_at, Instant ended_at, int input_revision) {}
 
     @Transactional
     Created create(String user, String key, JsonNode body) {
@@ -100,21 +105,69 @@ class SessionService {
     }
 
     @Transactional
+    CaptureStarted startCapture(String user, String roundId, JsonNode input) {
+        var round = ownedRoundForUpdate(user, roundId);
+        requireActiveRoot(round);
+        onlyFields(input, Set.of("video"));
+        var video = input.path("video");
+        onlyFields(video, Set.of("mime_type"));
+        String mime = optionalText(video, "mime_type");
+        if (mime == null || !CAPTURE_TYPES.contains(mime)) {
+            throw fail(422, "UNSUPPORTED_CAPTURE", "이 녹화 형식은 지원하지 않아요.");
+        }
+        if ("CREATED".equals(round.status())) {
+            mapper.startRootCapture(roundId, mime);
+            round = mapper.lockOwnedRound(roundId, user);
+        } else if (!"RECORDING".equals(round.status()) || !round.localCapture() || !mime.equals(round.mimeType())) {
+            throw fail(409, "INVALID_STATE", "이 질문의 촬영을 시작할 수 없어요.");
+        }
+        return new CaptureStarted(roundId, round.status(), round.startedAt().toInstant(ZoneOffset.UTC), round.revision());
+    }
+
+    @Transactional
+    CaptureEnded endCapture(String user, String roundId) {
+        var round = ownedRoundForUpdate(user, roundId);
+        requireActiveRoot(round);
+        if (!round.localCapture()) throw fail(409, "INVALID_STATE", "시작된 로컬 촬영이 없어요.");
+        if ("RECORDING".equals(round.status())) {
+            mapper.endRootCapture(roundId);
+            round = mapper.lockOwnedRound(roundId, user);
+        } else if (!"FINALIZING".equals(round.status())) {
+            throw fail(409, "INVALID_STATE", "이 질문의 촬영을 종료할 수 없어요.");
+        }
+        return new CaptureEnded(roundId, round.status(), round.startedAt().toInstant(ZoneOffset.UTC),
+            round.endedAt().toInstant(ZoneOffset.UTC), round.revision());
+    }
+
+    @Transactional
     Cancelled cancel(String user, String roundId) {
-        if (!isUuid(roundId)) throw notFound();
-        lockUser(user);
-        SessionMapper.OwnedRound round = mapper.lockOwnedRound(roundId, user);
-        if (round == null) throw notFound();
+        var round = ownedRoundForUpdate(user, roundId);
         if ("CANCELLED".equals(round.status()) && "CANCELLED".equals(round.sessionStatus())) {
             return new Cancelled(roundId, "CANCELLED");
         }
-        if (!"ROOT".equals(round.kind()) || !"CREATED".equals(round.status()) || !"ACTIVE".equals(round.sessionStatus())) {
-            throw fail(409, "INVALID_STATE", "촬영 전 첫 질문만 취소할 수 있어요.");
+        requireActiveRoot(round);
+        boolean localInProgress = round.localCapture() && Set.of("RECORDING", "FINALIZING").contains(round.status());
+        if (!"CREATED".equals(round.status()) && !localInProgress) {
+            throw fail(409, "INVALID_STATE", "현재 단계의 면접은 취소할 수 없어요.");
         }
         if (mapper.cancelRoot(roundId) != 1 || mapper.cancelSession(round.sessionId()) != 1) {
             throw fail(409, "INVALID_STATE", "면접 상태가 바뀌었어요. 다시 확인해 주세요.");
         }
         return new Cancelled(roundId, "CANCELLED");
+    }
+
+    private SessionMapper.OwnedRound ownedRoundForUpdate(String user, String roundId) {
+        if (!isUuid(roundId)) throw notFound();
+        lockUser(user);
+        var round = mapper.lockOwnedRound(roundId, user);
+        if (round == null) throw notFound();
+        return round;
+    }
+
+    private static void requireActiveRoot(SessionMapper.OwnedRound round) {
+        if (!"ROOT".equals(round.kind()) || !"ACTIVE".equals(round.sessionStatus())) {
+            throw fail(409, "INVALID_STATE", "진행 중인 첫 질문에서만 할 수 있어요.");
+        }
     }
 
     private void lockUser(String user) {

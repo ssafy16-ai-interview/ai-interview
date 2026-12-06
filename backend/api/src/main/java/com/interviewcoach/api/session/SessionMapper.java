@@ -1,5 +1,6 @@
 package com.interviewcoach.api.session;
 
+import java.time.LocalDateTime;
 import java.util.List;
 import org.apache.ibatis.annotations.Delete;
 import org.apache.ibatis.annotations.Insert;
@@ -15,7 +16,8 @@ interface SessionMapper {
     record SessionRow(String id, String status, String role, int seconds, int followupLimit, int retryLimit,
                       String policy, String baselineSession) {}
     record RoundRow(String id, int sequence, String kind, String question, String status, String parentId, String retryId) {}
-    record OwnedRound(String sessionId, String kind, String status, String sessionStatus) {}
+    record OwnedRound(String sessionId, String kind, String status, String sessionStatus, boolean localCapture,
+                      String mimeType, int revision, LocalDateTime startedAt, LocalDateTime endedAt) {}
 
     @Select("SELECT id FROM users WHERE id = #{user} AND status = 'ACTIVE' FOR UPDATE")
     String lockUser(@Param("user") String user);
@@ -98,13 +100,34 @@ interface SessionMapper {
     List<RoundRow> rounds(@Param("session") String session, @Param("user") String user);
 
     @Select("""
-        SELECT r.session_id, r.kind, r.status AS round_status, s.status AS session_status FROM rounds r
+        SELECT r.session_id, r.kind, r.status AS round_status, s.status AS session_status,
+            COALESCE(JSON_UNQUOTE(r.capture_config->'$.mode') = 'LOCAL_PREVIEW', FALSE) AS local_capture,
+            JSON_UNQUOTE(r.capture_config->'$.video.mime_type') AS mime_type, r.input_revision, r.started_at, r.ended_at
+        FROM rounds r
         JOIN sessions s ON s.id = r.session_id AND s.user_id = r.user_id
-        WHERE r.id = #{id} AND r.user_id = #{user} AND s.status NOT IN ('DELETING','DELETED') FOR UPDATE
+        WHERE r.id = #{id} AND r.user_id = #{user} AND s.deleted_at IS NULL
+            AND s.status NOT IN ('DELETING','DELETED') FOR UPDATE
         """)
     OwnedRound lockOwnedRound(@Param("id") String id, @Param("user") String user);
 
-    @Update("UPDATE rounds SET status = 'CANCELLED' WHERE id = #{id} AND status = 'CREATED'")
+    @Update("""
+        UPDATE rounds SET status = 'RECORDING', started_at = UTC_TIMESTAMP(6),
+            capture_config = JSON_OBJECT('mode', 'LOCAL_PREVIEW', 'video', JSON_OBJECT('mime_type', #{mimeType}))
+        WHERE id = #{id} AND status = 'CREATED'
+        """)
+    void startRootCapture(@Param("id") String id, @Param("mimeType") String mimeType);
+
+    @Update("""
+        UPDATE rounds SET status = 'FINALIZING', ended_at = GREATEST(started_at, UTC_TIMESTAMP(6))
+        WHERE id = #{id} AND status = 'RECORDING'
+        """)
+    void endRootCapture(@Param("id") String id);
+
+    @Update("""
+        UPDATE rounds SET status = 'CANCELLED',
+            ended_at = COALESCE(ended_at, GREATEST(started_at, UTC_TIMESTAMP(6)))
+        WHERE id = #{id}
+        """)
     int cancelRoot(@Param("id") String id);
 
     @Update("UPDATE sessions SET status = 'CANCELLED', ended_at = UTC_TIMESTAMP(6) WHERE id = #{id} AND status = 'ACTIVE'")

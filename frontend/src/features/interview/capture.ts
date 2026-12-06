@@ -1,5 +1,4 @@
-export function recordAnswer(stream: MediaStream) {
-  const recorder = new MediaRecorder(stream)
+export function recordAnswer(recorder: MediaRecorder) {
   const chunks: Blob[] = []
   const finished = new Promise<Blob | null>(resolve => {
     recorder.addEventListener('dataavailable', event => {

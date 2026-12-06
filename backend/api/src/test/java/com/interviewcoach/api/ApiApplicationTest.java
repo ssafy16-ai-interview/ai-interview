@@ -6,6 +6,9 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.security.SecureRandom;
+import java.time.Instant;
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import java.util.Base64;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
@@ -192,6 +195,58 @@ class ApiApplicationTest {
         }
     }
 
+    @Test
+    void savesOwnedCaptureStateAndTimesOnceAcrossRetries() throws Exception {
+        try (HttpClient client = HttpClient.newBuilder().cookieHandler(new CookieManager()).build()) {
+            var owner = loginAccount(client, email);
+            var other = loginAccount(client, otherEmail);
+            var created = sendWork(client, "/sessions", owner.token(), "capture-root", customQuestion("촬영 시각 검증", 30));
+            assertThat(created.statusCode()).isEqualTo(201);
+            String root = data(created).at("/root_round/id").stringValue();
+            String round = "/rounds/" + root;
+            String video = """
+                {"video":{"mime_type":"video/webm"}}
+                """;
+            assertThat(sendWork(client, round + "/start", null, null, video).statusCode()).isEqualTo(401);
+            assertThat(sendWork(client, round + "/start", other.token(), null, video).statusCode()).isEqualTo(404);
+            assertThat(sendWork(client, round + "/end-capture", other.token(), null, null).statusCode()).isEqualTo(404);
+            assertThat(sendWork(client, round + "/end-capture", owner.token(), null, null).statusCode()).isEqualTo(409);
+            var unsupported = sendWork(client, round + "/start", owner.token(), null, video.replace("webm", "unknown"));
+            assertThat(unsupported.statusCode()).isEqualTo(422);
+            assertThat(jdbc.queryForObject("SELECT started_at FROM rounds WHERE id=?", LocalDateTime.class, root)).isNull();
+
+            var start = sendWork(client, round + "/start", owner.token(), null, video);
+            assertThat(start.statusCode()).isEqualTo(200);
+            assertThat(data(start).get("status").stringValue()).isEqualTo("RECORDING");
+            assertThat(data(start).get("input_revision").intValue()).isEqualTo(1);
+            assertThat(data(sendWork(client, round + "/start", owner.token(), null, video))).isEqualTo(data(start));
+            assertThat(sendWork(client, round + "/start", owner.token(), null, video.replace("webm", "mp4")).statusCode()).isEqualTo(409);
+            assertThat(jdbc.queryForObject("SELECT status FROM rounds WHERE id=?", String.class, root)).isEqualTo("RECORDING");
+            assertThat(jdbc.queryForObject("SELECT ended_at FROM rounds WHERE id=?", LocalDateTime.class, root)).isNull();
+
+            var end = sendWork(client, round + "/end-capture", owner.token(), null, null);
+            assertThat(end.statusCode()).isEqualTo(200);
+            assertThat(data(end).get("status").stringValue()).isEqualTo("FINALIZING");
+            var savedStart = Instant.parse(data(start).get("started_at").stringValue());
+            var savedEnd = Instant.parse(data(end).get("ended_at").stringValue());
+            assertThat(savedEnd).isAfterOrEqualTo(savedStart);
+            assertThat(data(sendWork(client, round + "/end-capture", owner.token(), null, null))).isEqualTo(data(end));
+            assertThat(sendWork(client, round + "/start", owner.token(), null, video).statusCode()).isEqualTo(409);
+            assertThat(jdbc.queryForObject("SELECT status FROM rounds WHERE id=?", String.class, root)).isEqualTo("FINALIZING");
+            assertThat(jdbc.queryForObject("SELECT started_at FROM rounds WHERE id=?", LocalDateTime.class, root))
+                .isEqualTo(LocalDateTime.ofInstant(savedStart, ZoneOffset.UTC));
+            assertThat(jdbc.queryForObject("SELECT ended_at FROM rounds WHERE id=?", LocalDateTime.class, root))
+                .isEqualTo(LocalDateTime.ofInstant(savedEnd, ZoneOffset.UTC));
+            assertThat(jdbc.queryForObject("SELECT duration_ms FROM rounds WHERE id=?", Integer.class, root)).isNull();
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM analysis_jobs WHERE round_id=?", Integer.class, root)).isZero();
+
+            assertThat(sendWork(client, round + "/cancel", owner.token(), null, null).statusCode()).isEqualTo(200);
+            assertThat(jdbc.queryForObject("SELECT ended_at FROM rounds WHERE id=?", LocalDateTime.class, root))
+                .isEqualTo(LocalDateTime.ofInstant(savedEnd, ZoneOffset.UTC));
+            assertThat(sendWork(client, "/sessions", owner.token(), "next-root", customQuestion("다음 촬영", 30)).statusCode()).isEqualTo(201);
+        }
+    }
+
     private record Identity(String id, String token) {}
 
     private Identity loginAccount(HttpClient client, String accountEmail) throws Exception {
@@ -213,6 +268,10 @@ class ApiApplicationTest {
         if (key != null) builder.header("Idempotency-Key", key);
         if (body != null) builder.header("Content-Type", "application/json");
         return builder.POST(body == null ? HttpRequest.BodyPublishers.noBody() : HttpRequest.BodyPublishers.ofString(body)).build();
+    }
+
+    private HttpResponse<String> sendWork(HttpClient client, String path, String token, String key, String body) throws Exception {
+        return client.send(workRequest(path, token, key, body), HttpResponse.BodyHandlers.ofString());
     }
 
     private static String customQuestion(String text, int seconds) {
