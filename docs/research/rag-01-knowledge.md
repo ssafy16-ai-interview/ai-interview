@@ -103,43 +103,49 @@ RUN_QDRANT_SMOKE=true ./gradlew :ai-worker:test --tests '*QdrantStoreSmokeTest'
 | 합격 발표는 보통 언제 나오나요? | 0.194 | 근거 없음 | nonverbal |
 
 - **유사도 임계값만으로는 막을 수 없다.** 주변 질문 3개가 관련 질문 최소값(0.340)과 같은 범위로 통과했고, 답과 무관한 문서가 1위로 왔다. 임계값을 0.38로 올리면 관련 질문 10개 중 4개도 떨어진다.
-- 임계값은 0.29 그대로 둔다(완전히 무관한 질문을 거르는 1차 거름망). → 5차에서 Qdrant 기준 0.33으로 바꿨다.
+- 임계값은 0.29 그대로 둔다(완전히 무관한 질문을 거르는 1차 거름망). Qdrant 에서도 같은 점수가 나온다(5차).
 - 2차 방어가 필요하다(CHAT-01 설계에 넣을 것):
   1. 답변 모델이 "검색된 자료가 질문에 답하는가"를 먼저 판단하고, 답하지 않으면 근거 없이 일반 안내로 답한다.
   2. 인용은 지금처럼 `KnowledgeRetriever.verify` 로 검색 결과·원문 일치만 남긴다.
   3. 서비스 범위 밖(연봉·합격 발표 등) 질문의 안내 문구는 팀이 정한다.
 
-## 5차: Qdrant 경로로 임계값 다시 재기 (2026-12-06, 진영)
+## 5차: Qdrant 경로에서도 같은 점수인가 (2026-12-06, 진영)
 
-4차는 테스트용 `SimpleVectorStore` 로 쟀다. 운영은 Qdrant 라서 같은 점수가 나오는지 `QdrantThresholdSmokeTest` 로 확인했다(로컬 Qdrant + GMS 임베딩, 같은 문장은 캐시로 한 번만 호출, 호출 47회 × 확인 3번).
+4차는 테스트용 `SimpleVectorStore` 로 쟀다. 운영 저장소 Qdrant 에서도 같은 점수가 나오는지 `QdrantThresholdSmokeTest` 로 확인했다(로컬 Qdrant + GMS 임베딩, 같은 문장은 캐시로 한 번만 호출).
 
-**두 저장소는 문서를 다르게 임베딩한다.** Spring AI 2.0.2 jar 를 역어셈블해서 확인했다.
+- 결과: 22개 질문 모두 두 저장소의 1위 점수 차이 0.000001 이하, 임계값 0.29 판정도 모두 같다. 관련 최소 0.348, 무관 최대 0.250. **0.29 를 그대로 쓴다.**
+- 같은 문장을 날마다 다시 보내면 점수가 ±0.02 정도 흔들렸다(예: STAR 0.420 → 0.425, 잠이 안 와요 0.2895 ~ 0.2966). 임계값 근처 질문은 실행마다 판정이 바뀔 수 있다.
 
-| 저장소 | 문서를 임베딩하는 경로 | 임베딩되는 글 |
-|---|---|---|
-| `SimpleVectorStore` | `EmbeddingModel.embed(Document)` → `OpenAiEmbeddingModel` | 메타데이터(제목·소제목 등) + 본문 (`getFormattedContent(MetadataMode.EMBED)`) |
-| `QdrantVectorStore` | `embed(List<Document>, options, BatchingStrategy)` 기본 구현 | 본문만 (`getText()`) |
+**잘못 낸 중간 결론과 정정.** 처음에는 두 저장소 점수가 최대 0.125 달라서 "Qdrant 는 본문만 임베딩한다"고 보고 임계값을 0.33 으로 올려 커밋했다(`f1e360d`). 원인은 테스트에 쓴 캐시 래퍼였다.
+- Spring AI 2.0.2 에서 배치 임베딩(Qdrant 가 쓰는 경로)은 `EmbeddingModel.getEmbeddingContent(Document)` 로 임베딩할 글을 정한다. 기본 구현은 본문(`getText()`)이다.
+- `OpenAiEmbeddingModel` 은 이를 덮어써서 메타데이터(제목·소제목 등)를 붙인 글(`getFormattedContent(metadataMode)`)을 쓴다. 그래서 실제 운영에서는 두 저장소 모두 메타데이터까지 임베딩한다.
+- 캐시 래퍼가 `getEmbeddingContent` 를 위임하지 않아 배치 경로만 본문을 임베딩했다. 위임하도록 고친 뒤 위 결과가 나왔고, 임계값을 0.29 로 되돌렸다.
+- 교훈: `EmbeddingModel` 을 감쌀 때는 `call` 뿐 아니라 `getEmbeddingContent` 도 위임해야 한다.
 
-그래서 같은 질문의 1위 점수가 최대 0.125 달랐고, 1위 문서가 바뀐 질문도 있었다. 4차 값 0.29 는 운영 경로 값이 아니었다.
+## 6차: 자료가 질문에 답하는가 2차 판단 (2026-12-06, 진영)
 
-Qdrant 경로 결과:
+4차 보충의 2차 방어를 `KnowledgeAnswerService`(ai-worker `rag/`)로 만들었다. 결과 모양은 DB 의 `chat_messages.response_mode`(GROUNDED / NO_EVIDENCE)·`retrieval_snapshot`, `chat_citations`(chunk_id·excerpt)에 맞췄다.
 
-| 질문 | 1위 점수 범위 |
-|---|---|
-| 관련 10개 | 0.369 ~ 0.650 |
-| 무관 6개 | 0.144 ~ 0.284 (김치찌개 0.284) |
+1. 검색(임계값 0.29). 결과가 없으면 LLM 을 부르지 않고 NO_EVIDENCE(`NO_RETRIEVAL`).
+2. 결과가 있으면 LLM 1회(temperature 0): `usable`(자료가 질문에 답하는가), 답, 인용(chunkId + 원문 그대로의 구절).
+3. `usable` 이 false 면 NO_EVIDENCE(`NOT_ANSWERED_BY_MATERIAL`). 인용은 `KnowledgeRetriever.verify` 로 검색 결과·원문 일치만 남기고, 하나도 안 남으면 NO_EVIDENCE(`NO_VERIFIED_CITATION`).
+4. GROUNDED 는 검증된 인용이 1개 이상이다(`KnowledgeAnswer` 생성자가 검사).
+5. NO_EVIDENCE 문구는 고정 [임시: 팀이 정함].
 
-- 0.29 로 두면 무관 질문 최대값(0.284)과 차이가 0.006 뿐이다. 가운데쯤인 **0.33**으로 바꿨다 [임시]. 관련 질문 최소값과는 0.039, 무관 질문 최대값과는 0.046 떨어져 있다.
-- 0.33 에서 판정: 관련 10개 모두 GROUNDED, 무관 6개 모두 NO_EVIDENCE.
-- 주변 질문 6개: 연봉 0.293, 복장 0.271, 자기소개서 0.322, 이력서 0.313, 합격 발표 0.184 는 NO_EVIDENCE 가 됐다. **잠이 안 와요(0.370, speaking 문서)만 통과**한다. 4차 보충의 2차 판단(CHAT-01)은 여전히 필요하다.
-- Qdrant 경로 1위 적중은 8/10 이다. "결과에 숫자가 없으면"이 followup-questions, "추가 질문을 하면"이 answer-structure 로 갔다.
-- 같은 문장을 여러 번 보내면 점수가 ±0.015 정도 흔들렸다(SimpleVectorStore 쪽 3회 비교). 임계값 근처 질문은 실행마다 판정이 바뀔 수 있다.
+단위 테스트 6개(`KnowledgeAnswerServiceTest`, 가짜 LLM). 실제 확인은 `KnowledgeAnswerSmokeTest`(Qdrant + gpt-4.1-mini, 질문 14개).
+
+| 프롬프트 | 근거 있어야 함 | 근거 없어야 함 | 틀린 것 |
+|---|---|---|---|
+| v1 | 3/3 | 2/4 | 이력서·자기소개서 질문에 면접 답변 자료(STAR·지원 동기)를 끌어와 답함 |
+| v2 (상황이 같아야 함, 자료에 없는 작업 요청은 답하지 않음) | 3/3 | 4/4 | 없음 |
+| v2 + 예시에 없는 질문 6개 | 4/5 | 8/8 | "면접관 눈을 계속 봐야 하나요?" → NO_EVIDENCE |
+
+- v2 의 새 규칙 예시(이력서·자기소개서·연봉)가 시험 질문과 겹쳐서, 예시에 없는 질문 6개를 따로 더 봤다. 근거 없어야 할 4개(포트폴리오, 코딩 테스트, 감사 메일, 대기실)는 모두 막았다.
+- 놓친 1개: 씨앗 자료는 "화상 면접에서 카메라 렌즈를 보라"를 다룬다. "화상 면접 서비스라 상황이 없으면 화상 면접으로 본다"는 줄을 넣어도 NO_EVIDENCE 였다. 검색된 청크가 1개뿐이라 "시선" 절이 아닌 다른 절이 왔을 수 있다. 어느 청크였는지는 아직 확인하지 않았다. 스모크 테스트의 기대값은 그대로 GROUNDED 로 두었다(지금은 실패).
+- 시간: 근거 있음 3.2~10.6초, LLM 이 "답하지 않음"으로 끝나면 1.1~2.0초, 검색에서 끝나면 0.3~0.8초.
+- GMS: 이 차수 채팅 약 40회, 임베딩 약 150회.
 
 남은 것:
-- 제목·소제목을 Qdrant 임베딩에도 넣을지 정해야 한다. 넣으려면 `KnowledgeIndexer` 가 Document 본문 앞에 제목을 붙이거나 Spring AI 의 배치 경로를 바꿔야 한다. 다만 `knowledge_chunks.content`(인용 검증 기준 원문)와 임베딩한 글이 달라지므로 인용 검증 쪽 영향을 먼저 봐야 한다.
-- `KnowledgeSmokeTest`(SimpleVectorStore)는 검색 품질 비교용으로만 쓰고, 임계값은 `QdrantThresholdSmokeTest` 로 잰다.
-
-```bash
-docker run -d --name qdrant-smoke -p 127.0.0.1:6333:6333 -p 127.0.0.1:6334:6334 qdrant/qdrant:v1.15.5
-RUN_RAG_SMOKE=true RUN_QDRANT_SMOKE=true OPENAI_BASE_URL=https://gms.ssafy.io/gmsapi/api.openai.com/v1   EMBEDDING_MODEL=text-embedding-3-small ./gradlew :ai-worker:test --tests '*QdrantThresholdSmokeTest'
-```
+- 위 놓친 질문의 검색 청크 확인(topK·임계값 또는 씨앗 문서 절 나누기 문제인지)
+- 서비스 범위 밖 질문 안내 문구(팀), 질문 30개 이상으로 다시 재기(`docs/research/README.md` rag-eval 목표)
+- 보고서 문맥(REPORT_ONLY)은 REPORT-01 뒤

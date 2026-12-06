@@ -5,7 +5,6 @@ import io.qdrant.client.QdrantGrpcClient;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.ai.document.Document;
-import org.springframework.ai.document.MetadataMode;
 import org.springframework.ai.embedding.Embedding;
 import org.springframework.ai.embedding.EmbeddingModel;
 import org.springframework.ai.embedding.EmbeddingRequest;
@@ -25,9 +24,7 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * 운영 저장소 Qdrant 경로로 NO_EVIDENCE 임계값을 확인한다. 비교용으로 SimpleVectorStore 점수도 찍는다.
- * 두 저장소는 문서를 다르게 임베딩한다(2026-12-06 확인): Qdrant 는 본문만(getText),
- * SimpleVectorStore 는 embed(Document) 를 거쳐 메타데이터(제목·소제목)까지 붙인 글. 그래서 점수가 다르다.
+ * 운영 저장소 Qdrant 경로로 NO_EVIDENCE 임계값을 확인하고, 임계값을 정할 때 쓴 SimpleVectorStore 와 점수가 같은지 본다.
  * 실제 임베딩(유료) + 로컬 Qdrant 가 필요해서 RUN_RAG_SMOKE=true 와 RUN_QDRANT_SMOKE=true 가 모두 있어야 돈다.
  * 같은 문장은 한 번만 임베딩한다(두 저장소가 캐시를 같이 쓴다).
  */
@@ -68,6 +65,7 @@ class QdrantThresholdSmokeTest {
             double minOn = 1;
             double maxOff = 0;
             int wrong = 0;
+            maxDiff = 0;
             for (String q : KnowledgeSmokeTest.QUERIES.keySet()) {
                 minOn = Math.min(minOn, line("on  ", q, simpleRetriever, qdrantRetriever, qdrantGated));
                 wrong += qdrantGated.search(q).mode() == KnowledgeRetriever.Mode.GROUNDED ? 0 : 1;
@@ -82,7 +80,9 @@ class QdrantThresholdSmokeTest {
             System.out.println("QDRANT_THRESHOLD qdrant min_on=" + String.format("%.4f", minOn) + " max_off="
                 + String.format("%.4f", maxOff) + " threshold=" + threshold + " wrong=" + wrong
                 + " embedding_calls=" + cached.calls);
+            System.out.println("QDRANT_THRESHOLD simple_vs_qdrant max_diff=" + String.format("%.6f", maxDiff));
             assertThat(wrong).isZero();
+            assertThat(maxDiff).isLessThan(1e-3);
         } finally {
             // 컬렉션을 만들기 전에 실패하면 지울 것이 없다. 원래 예외를 가리지 않게 있을 때만 지운다
             if (client.collectionExistsAsync(collection).get()) {
@@ -100,8 +100,11 @@ class QdrantThresholdSmokeTest {
         System.out.println("QDRANT_THRESHOLD " + kind + " simple=" + String.format("%.4f", a.score())
             + " qdrant=" + String.format("%.4f", b.score()) + " " + gated.search(q).mode() + " " + b.documentId()
             + " | " + q);
+        maxDiff = Math.max(maxDiff, Math.abs(a.score() - b.score()));
         return b.score();
     }
+
+    private static double maxDiff;
 
     /** 같은 글은 한 번만 실제 모델로 보낸다. */
     static class CachingEmbedding implements EmbeddingModel {
@@ -132,13 +135,17 @@ class QdrantThresholdSmokeTest {
         }
 
         /**
-         * OpenAiEmbeddingModel 처럼 메타데이터(제목·소제목 등)를 붙인 글을 임베딩한다.
-         * getText() 만 쓰면 운영과 다른 벡터가 나와 점수가 0.1 가까이 달라진다(2026-12-06 확인).
+         * 무엇을 임베딩할지는 실제 모델에 맡긴다. OpenAiEmbeddingModel 은 이 메서드를 덮어써서 메타데이터(제목·소제목 등)를
+         * 붙인 글을 쓴다. 감싸면서 이걸 빠뜨리면 배치 경로(Qdrant)만 본문을 임베딩해 점수가 최대 0.125 달라진다(2026-12-06).
          */
         @Override
+        public String getEmbeddingContent(Document document) {
+            return delegate.getEmbeddingContent(document);
+        }
+
+        @Override
         public float[] embed(Document document) {
-            return call(new EmbeddingRequest(List.of(document.getFormattedContent(MetadataMode.EMBED)), null))
-                .getResults().get(0).getOutput();
+            return call(new EmbeddingRequest(List.of(getEmbeddingContent(document)), null)).getResults().get(0).getOutput();
         }
 
         @Override
