@@ -103,8 +103,43 @@ RUN_QDRANT_SMOKE=true ./gradlew :ai-worker:test --tests '*QdrantStoreSmokeTest'
 | 합격 발표는 보통 언제 나오나요? | 0.194 | 근거 없음 | nonverbal |
 
 - **유사도 임계값만으로는 막을 수 없다.** 주변 질문 3개가 관련 질문 최소값(0.340)과 같은 범위로 통과했고, 답과 무관한 문서가 1위로 왔다. 임계값을 0.38로 올리면 관련 질문 10개 중 4개도 떨어진다.
-- 임계값은 0.29 그대로 둔다(완전히 무관한 질문을 거르는 1차 거름망).
+- 임계값은 0.29 그대로 둔다(완전히 무관한 질문을 거르는 1차 거름망). → 5차에서 Qdrant 기준 0.33으로 바꿨다.
 - 2차 방어가 필요하다(CHAT-01 설계에 넣을 것):
   1. 답변 모델이 "검색된 자료가 질문에 답하는가"를 먼저 판단하고, 답하지 않으면 근거 없이 일반 안내로 답한다.
   2. 인용은 지금처럼 `KnowledgeRetriever.verify` 로 검색 결과·원문 일치만 남긴다.
   3. 서비스 범위 밖(연봉·합격 발표 등) 질문의 안내 문구는 팀이 정한다.
+
+## 5차: Qdrant 경로로 임계값 다시 재기 (2026-12-06, 진영)
+
+4차는 테스트용 `SimpleVectorStore` 로 쟀다. 운영은 Qdrant 라서 같은 점수가 나오는지 `QdrantThresholdSmokeTest` 로 확인했다(로컬 Qdrant + GMS 임베딩, 같은 문장은 캐시로 한 번만 호출, 호출 47회 × 확인 3번).
+
+**두 저장소는 문서를 다르게 임베딩한다.** Spring AI 2.0.2 jar 를 역어셈블해서 확인했다.
+
+| 저장소 | 문서를 임베딩하는 경로 | 임베딩되는 글 |
+|---|---|---|
+| `SimpleVectorStore` | `EmbeddingModel.embed(Document)` → `OpenAiEmbeddingModel` | 메타데이터(제목·소제목 등) + 본문 (`getFormattedContent(MetadataMode.EMBED)`) |
+| `QdrantVectorStore` | `embed(List<Document>, options, BatchingStrategy)` 기본 구현 | 본문만 (`getText()`) |
+
+그래서 같은 질문의 1위 점수가 최대 0.125 달랐고, 1위 문서가 바뀐 질문도 있었다. 4차 값 0.29 는 운영 경로 값이 아니었다.
+
+Qdrant 경로 결과:
+
+| 질문 | 1위 점수 범위 |
+|---|---|
+| 관련 10개 | 0.369 ~ 0.650 |
+| 무관 6개 | 0.144 ~ 0.284 (김치찌개 0.284) |
+
+- 0.29 로 두면 무관 질문 최대값(0.284)과 차이가 0.006 뿐이다. 가운데쯤인 **0.33**으로 바꿨다 [임시]. 관련 질문 최소값과는 0.039, 무관 질문 최대값과는 0.046 떨어져 있다.
+- 0.33 에서 판정: 관련 10개 모두 GROUNDED, 무관 6개 모두 NO_EVIDENCE.
+- 주변 질문 6개: 연봉 0.293, 복장 0.271, 자기소개서 0.322, 이력서 0.313, 합격 발표 0.184 는 NO_EVIDENCE 가 됐다. **잠이 안 와요(0.370, speaking 문서)만 통과**한다. 4차 보충의 2차 판단(CHAT-01)은 여전히 필요하다.
+- Qdrant 경로 1위 적중은 8/10 이다. "결과에 숫자가 없으면"이 followup-questions, "추가 질문을 하면"이 answer-structure 로 갔다.
+- 같은 문장을 여러 번 보내면 점수가 ±0.015 정도 흔들렸다(SimpleVectorStore 쪽 3회 비교). 임계값 근처 질문은 실행마다 판정이 바뀔 수 있다.
+
+남은 것:
+- 제목·소제목을 Qdrant 임베딩에도 넣을지 정해야 한다. 넣으려면 `KnowledgeIndexer` 가 Document 본문 앞에 제목을 붙이거나 Spring AI 의 배치 경로를 바꿔야 한다. 다만 `knowledge_chunks.content`(인용 검증 기준 원문)와 임베딩한 글이 달라지므로 인용 검증 쪽 영향을 먼저 봐야 한다.
+- `KnowledgeSmokeTest`(SimpleVectorStore)는 검색 품질 비교용으로만 쓰고, 임계값은 `QdrantThresholdSmokeTest` 로 잰다.
+
+```bash
+docker run -d --name qdrant-smoke -p 127.0.0.1:6333:6333 -p 127.0.0.1:6334:6334 qdrant/qdrant:v1.15.5
+RUN_RAG_SMOKE=true RUN_QDRANT_SMOKE=true OPENAI_BASE_URL=https://gms.ssafy.io/gmsapi/api.openai.com/v1   EMBEDDING_MODEL=text-embedding-3-small ./gradlew :ai-worker:test --tests '*QdrantThresholdSmokeTest'
+```

@@ -15,6 +15,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * 실제 임베딩으로 씨앗 지식 6개의 검색 품질(질문 10개의 1위·3위 안 적중)을 잰다.
+ * 주의: SimpleVectorStore 는 메타데이터까지 붙여 임베딩해서 운영(Qdrant, 본문만)과 점수가 다르다.
+ * 임계값 판단은 QdrantThresholdSmokeTest 로 한다.
  * 유료 호출이라 RUN_RAG_SMOKE=true 일 때만 돈다. 예:
  * OPENAI_API_KEY=... OPENAI_BASE_URL=https://gms.ssafy.io/gmsapi/api.openai.com/v1 EMBEDDING_MODEL=text-embedding-3-small
  */

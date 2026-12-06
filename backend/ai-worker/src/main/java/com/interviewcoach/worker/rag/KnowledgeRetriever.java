@@ -27,11 +27,12 @@ public class KnowledgeRetriever {
     }
 
     /**
-     * text-embedding-3-small 기준 NO_EVIDENCE 임계값(코사인 유사도) [임시].
-     * 2026-12-05 씨앗 지식 6개: 관련 질문 10개의 1위 점수 최소 0.340, 무관 질문 6개 최대 0.242 → 가운데쯤 0.29.
-     * 임베딩 모델을 바꾸면 점수 분포가 달라지므로 다시 재야 한다(rag-01-knowledge.md 4차).
+     * text-embedding-3-small + Qdrant 기준 NO_EVIDENCE 임계값(코사인 유사도) [임시].
+     * 2026-12-06 씨앗 지식 6개, Qdrant 경로: 관련 질문 10개의 1위 점수 최소 0.369, 무관 질문 6개 최대 0.284 → 가운데쯤 0.33.
+     * 12-05 값 0.29 는 SimpleVectorStore 로 쟀는데, 그쪽은 메타데이터까지 붙여 임베딩해서 Qdrant(본문만)와 점수가 다르다.
+     * 임베딩 모델이나 저장소를 바꾸면 다시 재야 한다(rag-01-knowledge.md 5차, QdrantThresholdSmokeTest).
      */
-    public static final double THRESHOLD_TEXT_EMBEDDING_3_SMALL = 0.29;
+    public static final double THRESHOLD_TEXT_EMBEDDING_3_SMALL = 0.33;
 
     private final VectorStore store;
     private final int topK;
