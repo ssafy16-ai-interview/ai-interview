@@ -9,9 +9,17 @@ export interface SavedInterview {
   totalSeconds: number
   rounds: PracticeResult[]
   role?: string
+  title?: string
+  memo?: string
 }
 
+export const INTERVIEW_TITLE_LIMIT = 100
+export const INTERVIEW_MEMO_LIMIT = 2000
 export const interviewDate = new Intl.DateTimeFormat('ko-KR', { dateStyle: 'medium', timeStyle: 'short' })
+
+export function interviewTitle(session: SavedInterview) {
+  return session.title || session.rounds[0]?.question || '면접 연습'
+}
 
 function readHistory(prefix: string): SavedInterview[] {
   const storage = window.localStorage
@@ -53,7 +61,7 @@ export const useInterviewHistory = defineStore('interview-history', () => {
 
   function save(rounds: PracticeResult[], totalSeconds: number, role: string) {
     const prefix = storagePrefix()
-    if (!prefix || !rounds.length) return false
+    if (!prefix || !rounds.length) return null
     try {
       const session: SavedInterview = {
         id: crypto.randomUUID(),
@@ -66,11 +74,31 @@ export const useInterviewHistory = defineStore('interview-history', () => {
       window.localStorage.setItem(`${prefix}${session.id}`, JSON.stringify(session))
       records.value = [session, ...previous]
       unavailable.value = false
+      return session.id
+    } catch {
+      return null
+    }
+  }
+
+  function updateNotes(id: string, title: string, memo: string) {
+    const prefix = storagePrefix()
+    const nextTitle = title.trim()
+    const nextMemo = memo.trim()
+    if (!prefix || nextTitle.length > INTERVIEW_TITLE_LIMIT || nextMemo.length > INTERVIEW_MEMO_LIMIT) return false
+    try {
+      const current = readHistory(prefix)
+      const session = current.find(record => record.id === id)
+      if (!session) return false
+      session.title = nextTitle || undefined
+      session.memo = nextMemo || undefined
+      window.localStorage.setItem(`${prefix}${id}`, JSON.stringify(session))
+      records.value = current
+      unavailable.value = false
       return true
     } catch {
       return false
     }
   }
 
-  return { records, unavailable, save }
+  return { records, unavailable, save, updateNotes }
 })

@@ -76,21 +76,25 @@ function proceed(role: string) {
         <form class="form" @submit.prevent="review">
           <AppField v-model="practice.preparation.role" label="지원 직무" :maxlength="ROLE_LIMIT"
             placeholder="예: 백엔드 개발자" />
-          <label class="field">
-            <span>채용공고 본문 (선택)</span>
-            <textarea v-model="practice.preparation.posting" rows="5" :maxlength="PREPARATION_TEXT_LIMIT"
-              placeholder="공고의 담당 업무나 지원 자격을 붙여넣으세요."></textarea>
-          </label>
-          <label class="field">
-            <span>자기소개서 (선택)</span>
-            <textarea v-model="practice.preparation.introduction" rows="5" :maxlength="PREPARATION_TEXT_LIMIT"
-              placeholder="자기소개서의 내용을 붙여넣으세요."></textarea>
-          </label>
-          <label class="field preparation-file">
-            <span>자기소개서 .txt 불러오기</span>
-            <input type="file" accept=".txt,text/plain" @change="importIntroduction">
-          </label>
-          <p v-if="fileError" class="form-error" role="alert">{{ fileError }}</p>
+          <div class="preparation-sources">
+            <label class="field">
+              <span>채용공고 본문 (선택)</span>
+              <textarea v-model="practice.preparation.posting" rows="8" :maxlength="PREPARATION_TEXT_LIMIT"
+                placeholder="공고의 담당 업무나 지원 자격을 붙여넣으세요."></textarea>
+            </label>
+            <div class="preparation-introduction">
+              <label class="field">
+                <span>자기소개서 (선택)</span>
+                <textarea v-model="practice.preparation.introduction" rows="8" :maxlength="PREPARATION_TEXT_LIMIT"
+                  placeholder="자기소개서의 내용을 붙여넣으세요."></textarea>
+              </label>
+              <label class="field preparation-file">
+                <span>자기소개서 .txt 불러오기</span>
+                <input type="file" accept=".txt,text/plain" @change="importIntroduction">
+              </label>
+              <p v-if="fileError" class="form-error" role="alert">{{ fileError }}</p>
+            </div>
+          </div>
           <p v-if="formError" class="form-error" role="alert">{{ formError }}</p>
           <div class="actions">
             <AppButton type="submit">핵심 내용 확인</AppButton>

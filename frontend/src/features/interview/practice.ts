@@ -60,6 +60,7 @@ export const useInterviewPractice = defineStore('interview-practice', () => {
   const followupsUsed = ref(0)
   const pendingFollowup = ref(false)
   const sessionFinished = ref(false)
+  const savedSessionId = ref('')
   const nextFollowup = computed(() => {
     if (sessionFinished.value || question.value || followupsUsed.value >= FOLLOWUP_LIMIT || result.value?.followupStarted) return null
     return result.value?.language.followup ?? null
@@ -167,10 +168,11 @@ export const useInterviewPractice = defineStore('interview-practice', () => {
     cameraError.value = null
   }
 
-  function finishSession() {
+  function finishSession(savedId = '') {
     if (!result.value || question.value) return false
     if (pendingFollowup.value) cancelFollowupPreview()
     sessionFinished.value = true
+    savedSessionId.value = savedId
     return true
   }
 
@@ -185,9 +187,10 @@ export const useInterviewPractice = defineStore('interview-practice', () => {
     followupsUsed.value = 0
     pendingFollowup.value = false
     sessionFinished.value = false
+    savedSessionId.value = ''
   }
 
-  return { stream, requesting, cameraError, question, result, rounds, sessionFinished,
+  return { stream, requesting, cameraError, question, result, rounds, sessionFinished, savedSessionId,
     preparation, preparationConfirmed, practiceRole,
     followupsUsed, totalSeconds, pendingFollowup, nextFollowup, startCamera, stopCamera, begin,
     completeAnswer, prepareFollowup, cancelFollowupPreview, startFollowup, cancelAnswer, finishSession, reset }

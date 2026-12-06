@@ -47,8 +47,9 @@ function continuePractice() {
 
 function finish() {
   if (!practice.sessionFinished) {
-    saveError.value = !history.save(practice.rounds, practice.totalSeconds, practice.practiceRole)
-    if (saveError.value || !practice.finishSession()) return
+    const savedId = history.save(practice.rounds, practice.totalSeconds, practice.practiceRole)
+    saveError.value = !savedId
+    if (!savedId || !practice.finishSession(savedId)) return
   }
   void router.push({ name: 'practice-complete' })
 }

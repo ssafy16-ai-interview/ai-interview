@@ -1,8 +1,13 @@
 <script setup lang="ts">
+import { computed } from 'vue'
 import AppButton from '../components/AppButton.vue'
+import InterviewNotesForm from '../components/InterviewNotesForm.vue'
+import { useInterviewHistory } from '../features/interview/history'
 import { formatTime, useInterviewPractice } from '../features/interview/practice'
 
 const practice = useInterviewPractice()
+const history = useInterviewHistory()
+const session = computed(() => history.records.find(record => record.id === practice.savedSessionId))
 </script>
 
 <template>
@@ -24,6 +29,10 @@ const practice = useInterviewPractice()
       <div class="panel"><dt>총 연습 시간</dt><dd>{{ formatTime(practice.totalSeconds) }}</dd></div>
       <div class="panel"><dt>기록 상태</dt><dd>저장됨</dd></div>
     </dl>
+    <section v-if="session" class="panel completion-notes">
+      <h2>면접 제목과 메모</h2>
+      <InterviewNotesForm :key="session.id" :session="session" />
+    </section>
     <section class="panel">
       <h2>이번 연습 돌아보기</h2>
       <p class="muted">기본 질문과 꼬리질문의 예시 결과를 한 기록에서 다시 볼 수 있어요.</p>

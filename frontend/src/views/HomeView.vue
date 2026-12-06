@@ -2,7 +2,7 @@
 import { computed } from 'vue'
 import AppButton from '../components/AppButton.vue'
 import { usePreviewAuth } from '../features/auth/preview'
-import { interviewDate, useInterviewHistory } from '../features/interview/history'
+import { interviewDate, interviewTitle, useInterviewHistory } from '../features/interview/history'
 
 const auth = usePreviewAuth()
 const history = useInterviewHistory()
@@ -34,7 +34,7 @@ const totalQuestions = computed(() => history.records.reduce((total, record) => 
     <section class="panel empty-panel">
       <h2>최근 면접</h2>
       <template v-if="latest">
-        <p class="report-question">{{ latest.rounds[0]?.question }}</p>
+        <p class="report-question">{{ interviewTitle(latest) }}</p>
         <p class="muted">{{ interviewDate.format(latest.finishedAt) }}</p>
         <div class="actions completion-actions"><AppButton :to="{ name: 'history' }" variant="secondary">내 면접 기록 보기</AppButton></div>
       </template>

@@ -1,14 +1,35 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import AppButton from '../components/AppButton.vue'
-import { interviewDate, useInterviewHistory } from '../features/interview/history'
+import InterviewNotesForm from '../components/InterviewNotesForm.vue'
+import { interviewDate, interviewTitle, useInterviewHistory } from '../features/interview/history'
 import { formatTime } from '../features/interview/practice'
 
 const history = useInterviewHistory()
 const route = useRoute()
 const showDetail = computed(() => route.name === 'history-session')
 const selected = computed(() => history.records.find(record => record.id === route.params.sessionId))
+const editing = ref(false)
+const notesSaved = ref(false)
+const editButton = ref<HTMLButtonElement | null>(null)
+
+watch(() => selected.value?.id, () => {
+  editing.value = false
+  notesSaved.value = false
+})
+
+function editNotes() {
+  notesSaved.value = false
+  editing.value = true
+}
+
+async function closeEditor(saved: boolean) {
+  editing.value = false
+  notesSaved.value = saved
+  await nextTick()
+  editButton.value?.focus()
+}
 </script>
 
 <template>
@@ -17,18 +38,33 @@ const selected = computed(() => history.records.find(record => record.id === rou
       <div class="page-heading"><h1>면접 기록 상세</h1></div>
       <p v-if="history.unavailable" class="form-error" role="alert">이 브라우저에서 면접 기록을 불러올 수 없어요.</p>
       <section v-else-if="selected" class="panel history-session">
-        <h2>{{ selected.rounds[0]?.question }}</h2>
-        <p v-if="selected.role" class="muted">지원 직무 · {{ selected.role }}</p>
-        <p class="muted">
-          <time :datetime="new Date(selected.finishedAt).toISOString()">{{ interviewDate.format(selected.finishedAt) }}</time>
-          · 질문 {{ selected.rounds.length }}개 · {{ formatTime(selected.totalSeconds) }}
-        </p>
+        <div class="history-session-heading">
+          <div class="history-session-summary">
+            <InterviewNotesForm v-if="editing" :key="selected.id" :session="selected" inline
+              @saved="closeEditor(true)" @cancel="closeEditor(false)" />
+            <template v-else>
+              <h2>{{ interviewTitle(selected) }}</h2>
+              <p v-if="selected.memo" class="history-memo">{{ selected.memo }}</p>
+            </template>
+            <p v-if="selected.role" class="muted">지원 직무 · {{ selected.role }}</p>
+            <p class="muted">
+              <time :datetime="new Date(selected.finishedAt).toISOString()">{{ interviewDate.format(selected.finishedAt) }}</time>
+              · 질문 {{ selected.rounds.length }}개 · {{ formatTime(selected.totalSeconds) }}
+            </p>
+            <p v-if="notesSaved" class="muted" role="status">제목과 메모를 저장했어요.</p>
+          </div>
+          <button v-if="!editing" ref="editButton" type="button" class="button button--secondary" @click="editNotes">
+            제목·메모 수정
+          </button>
+        </div>
         <ol class="history-rounds">
           <li v-for="round in selected.rounds" :key="round.number">
-            <strong>{{ round.number === 1 ? '기본 질문' : `꼬리질문 ${round.number - 1}` }}</strong>
-            <RouterLink :to="{ name: 'history-round', params: { sessionId: selected.id, roundNumber: round.number } }">
-              {{ round.question }}
-            </RouterLink>
+            <div class="history-round-text">
+              <strong>{{ round.number === 1 ? '기본 질문' : `꼬리질문 ${round.number - 1}` }}</strong>
+              <p>{{ round.question }}</p>
+            </div>
+            <AppButton :to="{ name: 'history-round', params: { sessionId: selected.id, roundNumber: round.number } }"
+              :aria-label="round.number === 1 ? '기본 질문 피드백 확인' : `꼬리질문 ${round.number - 1} 피드백 확인`" variant="secondary">확인</AppButton>
           </li>
         </ol>
       </section>
@@ -44,7 +80,7 @@ const selected = computed(() => history.records.find(record => record.id === rou
       <div v-else-if="history.records.length" class="report-stack">
         <section v-for="session in history.records" :key="session.id" class="panel history-session history-list-item">
           <div>
-            <h2>{{ session.rounds[0]?.question }}</h2>
+            <h2>{{ interviewTitle(session) }}</h2>
             <p class="muted">
               <time :datetime="new Date(session.finishedAt).toISOString()">{{ interviewDate.format(session.finishedAt) }}</time>
               · 질문 {{ session.rounds.length }}개 · {{ formatTime(session.totalSeconds) }}
