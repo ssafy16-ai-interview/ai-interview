@@ -11,6 +11,8 @@
 - 정답 행이 하나도 없는 행동은 "표시 안 함"인지 "행동 없음"인지 알 수 없다. 그래서 정답 파일에 한 번이라도
   나온 행동만 평가한다. 행동이 없는 영상도 평가에 넣으려면 --types 로 그 행동을 표시했다고 알려 준다.
 
+두 사람 표시 일치도: --second-labels <두 번째 사람 CSV> (features 없이)
+
 사용 예(영상·정답은 저장소 밖):
     vision/.venv/Scripts/python vision/experiments/scripts/label_eval.py --labels <data>/labels.csv \\
         <ai02 출력>/v01/features.json <ai02 출력>/v02/features.json --out <data>/label_eval.json
@@ -35,6 +37,7 @@ MIN_IOU = 0.3            # C-2 [임시]
 OBSERVABLE_MIN = 0.5     # 정답 구간 중 관측 가능한 비율이 이보다 낮으면 "관측 불가 정답" [임시]
 # C-2 통과 기준(제안) [임시]
 PASS_PRECISION, PASS_RECALL, PASS_FP_PER_5MIN = 0.85, 0.80, 1.0
+AGREEMENT_F1 = 0.8       # 두 사람 표시 일치 기준 (C-2) [임시]
 
 
 @dataclass(frozen=True)
@@ -192,12 +195,37 @@ def evaluate(labels: dict[tuple[str, str], list[Span]], observations: dict[str, 
                       "pass": {"precision": PASS_PRECISION, "recall": PASS_RECALL, "fp_per_5min": PASS_FP_PER_5MIN}}}
 
 
+def agreement(first: dict[tuple[str, str], list[Span]], second: dict[tuple[str, str], list[Span]]) -> dict:
+    """두 사람이 따로 만든 정답 시간표의 일치도(C-2: F1 0.8 [임시] 미만이면 행동 정의 문장을 고친다).
+
+    두 번째 사람의 표시를 감지 결과 자리에 놓고 같은 규칙으로 센다. 두 번째 사람의 애매 표시는 뺀다.
+    관측 품질은 모르므로 관측 불가는 따로 세지 않는다.
+    """
+    report = {}
+    for t in sorted({k for _, k in first} | {k for _, k in second}):
+        videos = sorted({v for v, k in first if k == t} | {v for v, k in second if k == t})
+        cs = []
+        for v in videos:
+            dets = [x for x in second.get((v, t), []) if not x.ambiguous]
+            labels = first.get((v, t), [])
+            end = max([x.end_s for x in dets + labels], default=0.0)
+            cs.append(count(dets, labels, [Span(0.0, end)]))
+        total = merge(cs)
+        r = rates(total)
+        p, rc = r["precision"], r["recall"]
+        f1 = round(2 * p * rc / (p + rc), 3) if p and rc else 0.0
+        report[t] = {"tp": total["tp"], "only_second": total["fp"], "only_first": total["fn"], "f1": f1,
+                     "agrees": f1 >= AGREEMENT_F1}
+    return report
+
+
 def main() -> int:
     from app.pipelines.nonverbal import observe
 
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--labels", type=Path, required=True)
-    ap.add_argument("features", type=Path, nargs="+", help="ai02_features.py 가 만든 features.json")
+    ap.add_argument("features", type=Path, nargs="*", help="ai02_features.py 가 만든 features.json")
+    ap.add_argument("--second-labels", type=Path, help="두 번째 사람의 정답 CSV. 주면 두 사람 일치도만 낸다")
     ap.add_argument("--types", help="표시한 행동(쉼표 구분). 없으면 정답 파일에 나온 행동만")
     ap.add_argument("--baseline-s", type=float, default=3.0)
     ap.add_argument("--frame-s", type=float, default=0.1)
@@ -205,6 +233,14 @@ def main() -> int:
     args = ap.parse_args()
 
     labels = load_labels(args.labels)
+    if args.second_labels:
+        report = agreement(labels, load_labels(args.second_labels))
+        print(json.dumps(report, ensure_ascii=False, indent=1))
+        if args.out:
+            args.out.write_text(json.dumps(report, ensure_ascii=False, indent=1), encoding="utf-8")
+        return 0
+    if not args.features:
+        ap.error("features.json 을 하나 이상 주거나 --second-labels 를 준다")
     observations = {}
     for p in args.features:
         rows = json.loads(p.read_text(encoding="utf-8"))["rows"]

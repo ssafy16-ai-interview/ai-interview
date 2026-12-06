@@ -310,7 +310,7 @@ python vision/experiments/scripts/mpii_gaze_eval.py <data>/mpiifacegaze/data/Dat
 - 정하지 않았던 두 가지를 이렇게 두었다 [임시]:
   - 정답 구간의 50% 이상이 유효 관측 밖이면 관측 불가로 센다.
   - 정답 파일에 한 번도 안 나온 행동은 평가하지 않는다. "이 영상에는 그 행동이 없다"를 평가에 넣으려면 `--types` 로 표시한 행동을 알려 준다(그래야 그 영상의 감지가 오탐으로 잡힌다).
-- 단위 테스트 11개(`experiments/tests/test_label_eval.py`). 합성 프레임으로 CLI 끝까지 확인(맞힘·오탐·놓침·관측 불가 각 1개 → 의도대로 나옴).
+- 단위 테스트 12개(`experiments/tests/test_label_eval.py`). 합성 프레임으로 CLI 끝까지 확인(맞힘·오탐·놓침·관측 불가 각 1개 → 의도대로 나옴).
 
 ### 대본 촬영 안내 (C-2 평가용 영상 구성에 맞춤)
 
@@ -330,5 +330,5 @@ python vision/experiments/scripts/ai02_features.py <영상> --out <data>/ai02_ev
 python vision/experiments/scripts/label_eval.py --labels <data>/labels.csv <data>/ai02_eval/*/features.json   --types hand_near_face,hair_touch,glasses_touch,head_turn,head_down,head_shake,body_sway --out <data>/label_eval.json
 ```
 
-- 두 사람 표시 비교도 같은 도구로 할 수 있다(한 사람 표시를 감지 결과 자리에 넣는 기능은 아직 없음 → 필요하면 추가).
+- 두 사람 표시 일치도: `label_eval.py --labels <첫 사람.csv> --second-labels <둘째 사람.csv>` → 행동별 F1, 0.8 [임시] 미만이면 그 행동의 정의 문장을 고친다(C-2).
 

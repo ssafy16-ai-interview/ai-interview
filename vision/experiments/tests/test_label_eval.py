@@ -78,6 +78,16 @@ class EvaluateTest(unittest.TestCase):
         self.assertEqual(r["by_type"]["HAND_NEAR_FACE"]["fp"], 1)
 
 
+class AgreementTest(unittest.TestCase):
+    def test_f1_between_two_annotators(self):
+        a = {("v1", "HAND_NEAR_FACE"): [Span(10, 12), Span(30, 32), Span(50, 52)]}
+        b = {("v1", "HAND_NEAR_FACE"): [Span(10.3, 12.2), Span(30, 31.8), Span(70, 71), Span(80, 81, ambiguous=True)]}
+        r = le.agreement(a, b)["HAND_NEAR_FACE"]
+        self.assertEqual((r["tp"], r["only_first"], r["only_second"]), (2, 1, 1))
+        self.assertAlmostEqual(r["f1"], 0.667, places=3)
+        self.assertFalse(r["agrees"])
+
+
 class LoadLabelsTest(unittest.TestCase):
     def write(self, text):
         f = tempfile.NamedTemporaryFile("w", suffix=".csv", delete=False, encoding="utf-8")
