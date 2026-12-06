@@ -8,6 +8,8 @@ import { formatTime, useInterviewPractice } from '../features/interview/practice
 const practice = useInterviewPractice()
 const history = useInterviewHistory()
 const session = computed(() => history.records.find(record => record.id === practice.savedSessionId))
+const followupCount = computed(() => practice.rounds.filter(round => round.kind === 'followup').length)
+const retryCount = computed(() => practice.rounds.filter(round => round.kind === 'retry').length)
 </script>
 
 <template>
@@ -18,7 +20,7 @@ const session = computed(() => history.records.find(record => record.id === prac
     </div>
     <section class="panel panel--tint completion-highlight">
       <h2>한 번 더 연습한 만큼, 다음은 더 편안하게.</h2>
-      <p class="completion-count">기본 질문 1개 · 꼬리질문 {{ practice.rounds.length - 1 }}개 완료</p>
+      <p class="completion-count">기본 질문 1개 · 꼬리질문 {{ followupCount }}개 완료<span v-if="retryCount"> · 다시 답변 {{ retryCount }}개</span></p>
       <div>
         <h3>예시 피드백</h3>
         <p>{{ practice.result.language.coaching }}</p>

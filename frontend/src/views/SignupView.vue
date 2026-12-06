@@ -4,7 +4,7 @@ import AppButton from '../components/AppButton.vue'
 import AppDialog from '../components/AppDialog.vue'
 import AppField from '../components/AppField.vue'
 import SocialButtons from '../components/SocialButtons.vue'
-import { usePreviewAuth } from '../features/auth/preview'
+import { usePreviewAuth, validPreviewPassphrase } from '../features/auth/preview'
 
 const auth = usePreviewAuth()
 const name = ref('')
@@ -34,7 +34,7 @@ function submit() {
     error.value = '이름을 입력해 주세요.'
     return
   }
-  if (passphrase.value.length < 8 || !/[a-z]/i.test(passphrase.value) || !/\d/.test(passphrase.value)) {
+  if (!validPreviewPassphrase(passphrase.value)) {
     error.value = '영문과 숫자를 포함해 비밀번호를 8자 이상 입력해 주세요.'
     return
   }
@@ -76,7 +76,7 @@ function submit() {
             <legend class="sr-only">필수 동의 항목</legend>
             <label><input v-model="terms" type="checkbox"> 필수 · 서비스 이용약관에 동의합니다.</label>
             <label><input v-model="privacy" type="checkbox"> 필수 · 개인정보 수집·이용에 동의합니다.</label>
-            <AppButton variant="text" @click="showNotice('약관 안내', '이 화면의 동의 선택은 미리보기용입니다. 정식 약관은 계정 서비스 연결 시 제공됩니다.')">약관 내용 보기</AppButton>
+            <AppButton variant="text" :to="{ name: 'privacy' }">개인정보 처리 안내 보기</AppButton>
           </fieldset>
           <p v-if="error" class="form-error" role="alert">{{ error }}</p>
           <div class="actions">
@@ -89,7 +89,7 @@ function submit() {
       <aside class="signup-aside">
         <section class="panel">
           <h2>소셜 계정으로 간편하게</h2>
-          <SocialButtons @select="showNotice('이용 안내', `${$event} 계정 연결을 준비 중이에요.`)" />
+          <SocialButtons />
           <p class="muted social-hint">처음이라면 인증 후 필수 약관을 확인해 주세요.</p>
         </section>
         <section class="panel panel--tint">

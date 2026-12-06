@@ -1,5 +1,30 @@
 <script setup lang="ts">
-defineEmits<{ select: [provider: string] }>()
+import { useRouter } from 'vue-router'
+import { ref } from 'vue'
+import AppButton from './AppButton.vue'
+import AppDialog from './AppDialog.vue'
+import { previewProviders, usePreviewAuth } from '../features/auth/preview'
+
+const router = useRouter()
+const auth = usePreviewAuth()
+const provider = ref<typeof previewProviders[number]>('Google')
+const show = ref(false)
+const failed = ref(false)
+
+function select(value: typeof previewProviders[number]) {
+  provider.value = value
+  failed.value = false
+  show.value = true
+}
+
+function confirm() {
+  if (!auth.socialLogin(provider.value)) {
+    failed.value = true
+    return
+  }
+  show.value = false
+  void router.replace({ name: 'home' })
+}
 
 const googleLayers = [
   { src: 'Vector1.png', inset: '-15.47% -14.99% -13.39% -13.7%', offset: '2.741px 3.093px' },
@@ -14,7 +39,7 @@ const googleLayers = [
 
 <template>
   <div class="social-buttons">
-    <button type="button" class="social-button google" @click="$emit('select', 'Google')">
+    <button type="button" class="social-button google" @click="select('Google')">
       <span class="google-logo" aria-hidden="true">
         <span v-for="layer in googleLayers" :key="layer.src" class="google-layer"
           :style="{ inset: layer.inset, maskPosition: layer.offset }">
@@ -23,13 +48,22 @@ const googleLayers = [
       </span>
       Google로 로그인
     </button>
-    <button type="button" class="social-button naver" @click="$emit('select', '네이버')">
+    <button type="button" class="social-button naver" @click="select('네이버')">
       <img src="/social/OAuthNaverOfficialIcon.png" width="20" height="20" alt="">네이버 로그인
     </button>
-    <button type="button" class="social-button kakao" @click="$emit('select', '카카오')">
+    <button type="button" class="social-button kakao" @click="select('카카오')">
       <img src="/social/OAuthKakaoOfficialSymbol.svg" alt="">카카오 로그인
     </button>
   </div>
+  <AppDialog v-model="show" :title="`${provider} 로그인 미리보기`">
+    <p v-if="auth.enabled">이 과정은 이 브라우저의 실험용 계정으로 진행됩니다.</p>
+    <p v-else>소셜 로그인은 계정 서비스 연결 후 이용할 수 있어요.</p>
+    <p v-if="failed" class="form-error" role="alert">미리보기 계정을 열지 못했어요.</p>
+    <template #actions>
+      <AppButton variant="secondary" @click="show = false">취소</AppButton>
+      <AppButton v-if="auth.enabled" @click="confirm">실험용 계정으로 계속</AppButton>
+    </template>
+  </AppDialog>
 </template>
 
 <style scoped>
