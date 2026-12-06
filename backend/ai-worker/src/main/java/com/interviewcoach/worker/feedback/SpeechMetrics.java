@@ -9,7 +9,7 @@ import java.util.regex.Pattern;
 /**
  * 평가 기준 B(말하기) 지표. 모두 코드가 전사에서 계산한다. LLM 은 이 숫자를 받아 설명만 쓴다.
  *
- * @param speakingMs        발화 구간 길이의 합
+ * @param speakingMs        발화 구간을 합친 길이(겹친 부분은 한 번만)
  * @param syllablesPerMin   한글 음절 수 ÷ 발화 시간(분). 발화가 없으면 null(관측 못 함)
  * @param fillersPerMin     군말 수 ÷ 발화 시간(분). 발화가 없으면 null
  * @param fillerCount       군말 수
@@ -35,9 +35,18 @@ public record SpeechMetrics(int speakingMs, Double syllablesPerMin, Double fille
         int syllables = 0;
         int fillers = 0;
         List<int[]> silences = new ArrayList<>();
-        TranscriptSpan prev = null;
-        for (TranscriptSpan s : spans) {
-            speakingMs += s.durationMs();
+        // STT 가 순서를 보장하지 않거나 구간이 겹칠 수 있다. 시작 순으로 보고, 지금까지 말한 끝(spokenTo)을 기준으로
+        // 발화 시간은 겹침 없이 더하고 침묵은 그 뒤의 빈틈만 센다
+        List<TranscriptSpan> ordered = spans.stream()
+            .sorted(java.util.Comparator.comparingInt(TranscriptSpan::startMs)).toList();
+        Integer spokenTo = null;
+        for (TranscriptSpan s : ordered) {
+            int from = spokenTo == null ? s.startMs() : Math.max(s.startMs(), spokenTo);
+            speakingMs += Math.max(0, s.endMs() - from);
+            if (spokenTo != null && s.startMs() - spokenTo >= LONG_SILENCE_MS) {
+                silences.add(new int[] {spokenTo, s.startMs()});
+            }
+            spokenTo = spokenTo == null ? s.endMs() : Math.max(spokenTo, s.endMs());
             syllables += count(HANGUL.matcher(s.text()));
             Matcher w = WORD.matcher(s.text());
             while (w.find()) {
@@ -45,10 +54,6 @@ public record SpeechMetrics(int speakingMs, Double syllablesPerMin, Double fille
                     fillers++;
                 }
             }
-            if (prev != null && s.startMs() - prev.endMs() >= LONG_SILENCE_MS) {
-                silences.add(new int[] {prev.endMs(), s.startMs()});
-            }
-            prev = s;
         }
         if (speakingMs == 0) {
             return new SpeechMetrics(0, null, null, 0, List.of(), 0);

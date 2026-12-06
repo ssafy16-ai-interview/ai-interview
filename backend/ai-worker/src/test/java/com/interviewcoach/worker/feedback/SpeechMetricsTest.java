@@ -35,4 +35,22 @@ class SpeechMetricsTest {
         assertThat(m.syllablesPerMin()).isNull();
         assertThat(m.fillersPerMin()).isNull();
     }
+
+    /** 코드 리뷰 12-06: 순서가 뒤섞이거나 겹친 구간 */
+    @Test
+    void unsortedAndOverlappingSpansAreHandled() {
+        var unsorted = SpeechMetrics.of(List.of(new TranscriptSpan("s2", 34_000, 64_000, "둘"),
+            new TranscriptSpan("s1", 0, 30_000, "하나")));
+        assertThat(unsorted.longSilences()).hasSize(1);
+        assertThat(unsorted.longSilences().get(0)).containsExactly(30_000, 34_000);
+
+        var nested = SpeechMetrics.of(List.of(new TranscriptSpan("a", 0, 10_000, "가"),
+            new TranscriptSpan("b", 1_000, 2_000, "나"), new TranscriptSpan("c", 6_000, 7_000, "다")));
+        assertThat(nested.longSilences()).isEmpty(); // a 가 말하는 중이다
+        assertThat(nested.speakingMs()).isEqualTo(10_000);
+
+        var dup = SpeechMetrics.of(List.of(new TranscriptSpan("a", 0, 60_000, "가"),
+            new TranscriptSpan("b", 0, 60_000, "나")));
+        assertThat(dup.speakingMs()).isEqualTo(60_000);
+    }
 }

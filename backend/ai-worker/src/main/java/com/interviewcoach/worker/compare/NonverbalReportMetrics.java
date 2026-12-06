@@ -50,10 +50,21 @@ public final class NonverbalReportMetrics {
         return rows;
     }
 
+    /** 겹친 구간은 합쳐서 센다. 두 번 세면 분모가 커져 빈도가 낮게 나온다. */
     static int validMs(List<int[]> intervals) {
+        if (intervals == null) {
+            return 0;
+        }
+        List<int[]> sorted = intervals.stream().filter(iv -> iv[1] > iv[0])
+            .sorted(java.util.Comparator.comparingInt(iv -> iv[0])).toList();
         int sum = 0;
-        for (int[] iv : intervals) {
-            sum += Math.max(0, iv[1] - iv[0]);
+        int coveredTo = Integer.MIN_VALUE;
+        for (int[] iv : sorted) {
+            int from = Math.max(iv[0], coveredTo);
+            if (iv[1] > from) {
+                sum += iv[1] - from;
+            }
+            coveredTo = Math.max(coveredTo, iv[1]);
         }
         return sum;
     }

@@ -47,4 +47,12 @@ class NonverbalReportMetricsTest {
         assertThat(row.status()).isEqualTo(ReportMetric.Status.MEASURED);
         assertThat(row.value()).isEqualTo(0.0);
     }
+
+    /** 코드 리뷰 12-06: 겹친 유효 구간을 두 번 세면 빈도가 낮게 나온다 */
+    @Test
+    void overlappingValidIntervalsAreMerged() {
+        assertThat(NonverbalReportMetrics.validMs(List.of(new int[]{0, 60_000}, new int[]{0, 60_000}))).isEqualTo(60_000);
+        assertThat(NonverbalReportMetrics.validMs(List.of(new int[]{30_000, 50_000}, new int[]{0, 40_000}))).isEqualTo(50_000);
+        assertThat(NonverbalReportMetrics.validMs(null)).isZero();
+    }
 }
