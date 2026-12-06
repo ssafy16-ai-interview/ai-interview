@@ -45,17 +45,21 @@ RUN_RAG_SMOKE=true OPENAI_API_KEY=... OPENAI_BASE_URL=https://gms.ssafy.io/gmsap
   ./gradlew :ai-worker:test --tests '*KnowledgeSmokeTest'
 ```
 
-## 2차: Qdrant 연결 확인 준비 (2026-12-05, 진영)
+## 2차: Qdrant 연결 확인 (2026-12-05 준비, 12-06 실행, 진영)
 
 - `QdrantStoreSmokeTest`: 실제 Qdrant(gRPC 6334)에 임시 컬렉션을 만들고 씨앗 문서 1개를 두 번 색인한다. 확인하는 것은 세 가지다.
   - 청크 id(UUID)가 point id 로 그대로 들어간다.
   - 같은 문서·버전을 다시 넣으면 덮어쓴다(point 수 = 청크 수).
   - 검색 결과에 `document_id` 등 메타데이터가 남는다.
 - 임베딩은 `HashEmbeddingModel` 을 써서 GMS 를 부르지 않는다. 끝나면 컬렉션을 지운다.
-- **아직 실행 못 함**: 이 PC 의 Docker 엔진이 뜨지 않는다. 12-05 재부팅으로 하이퍼바이저는 켜졌지만, Docker 로그가 `WSL update required` 를 남긴다(Windows 10 기본 WSL 이라 `wsl --version` 도 없음). 관리자 권한으로 `wsl --update` 후 Docker 를 다시 켜고 아래를 실행해야 한다.
+- **결과 (2026-12-06 실행)**: 통과(1/1, 7.6초). Qdrant `v1.15.5` 를 `docker run` 으로 로컬(127.0.0.1)에만 열고 돌렸다.
+  - 두 번 색인한 뒤 point 수 4 = 청크 수 4 → 같은 청크 UUID 로 덮어쓴다(중복 없음).
+  - 1위 결과의 `document_id` = `experience-star` → 메타데이터가 검색 결과까지 남는다.
+- 막혔던 이유: Windows 10 기본 WSL 이라 Docker Desktop 이 `WSL update required` 로 멈췄다. `wsl --install --no-distribution --web-download`(관리자) + 재부팅으로 WSL 3.0.1 을 깔고 해결.
+- compose 로 띄우려면 MySQL·RabbitMQ 비밀번호 환경변수가 필요해서, 스모크는 Qdrant 만 따로 띄웠다.
 
 ```bash
-docker compose -f infra/compose/compose.local.yml up -d qdrant
+docker run -d --name qdrant-smoke -p 127.0.0.1:6333:6333 -p 127.0.0.1:6334:6334 qdrant/qdrant:v1.15.5
 RUN_QDRANT_SMOKE=true ./gradlew :ai-worker:test --tests '*QdrantStoreSmokeTest'
 ```
 
