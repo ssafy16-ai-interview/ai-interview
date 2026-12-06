@@ -75,16 +75,25 @@ def measurements(name: str, rows: list[dict], base: dict) -> dict:
     return out
 
 
-def build_events(rows: list[dict], segs: dict[str, list[br.Segment]], base: dict) -> list[dict]:
+def _clip(start: int, end: int, intervals: list[list[int]] | None) -> list[tuple[int, int]]:
+    """이벤트를 유효 관측 구간 안쪽 조각으로 자른다. 관측 못 한 시간에는 행동을 두지 않는다(POL-20)."""
+    if intervals is None:
+        return [(start, end)] if end > start else []
+    return [(max(start, s), min(end, e)) for s, e in intervals if min(end, e) > max(start, s)]
+
+
+def build_events(rows: list[dict], segs: dict[str, list[br.Segment]], base: dict,
+                 valid: dict[str, list[list[int]]] | None = None) -> list[dict]:
+    """valid: 지표별 유효 관측 구간(ms). 주면 이벤트를 그 안으로 자른다. 끊긴 고개 돌림은 두 조각이 된다."""
     events = []
     for name, ss in segs.items():
+        key = metric_key(name)
         for seg in ss:
-            start, end = to_ms(seg.start_s), to_ms(seg.end_s)
-            if end <= start:
-                continue
-            events.append({"type": metric_key(name), "start_ms": start, "end_ms": end,
-                           "measurements": measurements(name, _inside(rows, seg), base),
-                           "rubric_version": br.RUBRIC_VERSION})
+            for start, end in _clip(to_ms(seg.start_s), to_ms(seg.end_s), None if valid is None else valid.get(key, [])):
+                piece = br.Segment(start / 1000, end / 1000)
+                events.append({"type": key, "start_ms": start, "end_ms": end,
+                               "measurements": measurements(name, _inside(rows, piece), base),
+                               "rubric_version": br.RUBRIC_VERSION})
     return sorted(events, key=lambda e: (e["start_ms"], e["type"]))
 
 

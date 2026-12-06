@@ -72,5 +72,49 @@ class ObserveTest(unittest.TestCase):
         self.assertEqual(observe([]), {"events": [], "quality": [], "summary": {}})
 
 
+
+class ReviewRegressionTest(unittest.TestCase):
+    """코드 리뷰 12-06 에서 재현된 것들."""
+
+    def test_event_does_not_span_unobserved_frames(self):
+        # 4~7초 yaw 30°, 그 사이 5.4~5.7초(3프레임) 얼굴 없음 → 이벤트가 그 틈을 덮지 않는다
+        rows = [row(i / 10, yaw=30.0 if 40 <= i < 70 else 0.0, face=not (54 <= i < 57)) for i in range(90)]
+        out = observe(rows)
+        valid = {q["metric_key"]: q["valid_intervals"] for q in out["quality"]}
+        for e in out["events"]:
+            ivs = valid[e["type"]]
+            self.assertTrue(any(s <= e["start_ms"] and e["end_ms"] <= t for s, t in ivs), (e["type"], e["start_ms"], e["end_ms"], ivs))
+        self.assertTrue([e for e in out["events"] if e["type"] == "HEAD_TURN"])
+
+    def test_head_shake_does_not_bridge_long_face_loss(self):
+        # 4.4~5.0초와 6.4~7.0초에만 좌우로 흔듦, 사이 1.4초 얼굴 없음 → 두 조각을 이어 흔들기로 보지 않는다
+        def yaw(i):
+            return 20.0 if (44 <= i < 50 or 64 <= i < 70) and i % 2 else 0.0
+        rows = [row(i / 10, yaw=yaw(i), face=not (50 <= i < 64)) for i in range(100)]
+        out = observe(rows)
+        valid = {q["metric_key"]: q["valid_intervals"] for q in out["quality"]}
+        for e in out["events"]:
+            if e["type"] == "HEAD_DIRECTION_CHANGE":
+                self.assertTrue(any(s <= e["start_ms"] and e["end_ms"] <= t for s, t in valid[e["type"]]), e)
+
+    def test_head_shake_measurement_matches_rule(self):
+        # 2~6초 동안 0.2초마다 0↔20° → 흔들기 이벤트의 direction_changes 는 판정 기준(4회) 이상이어야 한다
+        rows = [row(i / 10, yaw=20.0 if 20 <= i < 60 and (i // 2) % 2 else 0.0) for i in range(80)]
+        ev = [e for e in observe(rows)["events"] if e["type"] == "HEAD_DIRECTION_CHANGE"]
+        self.assertTrue(ev)
+        from app.detectors import rules as br
+        self.assertGreaterEqual(ev[0]["measurements"]["direction_changes"], br.SHAKE_CHANGES)
+
+    def test_distribution_with_few_values(self):
+        from app.pipelines.nonverbal import dist
+        d = dist(list(range(1, 11)))
+        self.assertLessEqual(d["p5"], d["median"])
+        self.assertGreaterEqual(d["p95"], d["median"])
+        self.assertEqual(dist([3.0])["p95"], 3.0)
+
+    def test_same_timestamps_do_not_divide_by_zero(self):
+        out = observe([row(1.0), row(1.0)])
+        self.assertIn("summary", out)
+
 if __name__ == "__main__":
     unittest.main()

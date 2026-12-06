@@ -306,18 +306,24 @@ def count_transitions(flags: list[bool]) -> int:
     return sum(1 for a, b in zip(flags, flags[1:]) if not a and b)
 
 
-def turning_points(times_s: list[float], values: list[float | None], deadband: float) -> list[float]:
+def turning_points(times_s: list[float], values: list[float | None], deadband: float,
+                   max_gap_s: float | None = None) -> list[float]:
     """방향이 바뀐 시각들. 직전 꼭짓점에서 deadband 이상 반대로 움직여야 전환으로 센다(잡음 무시).
 
-    None(얼굴 미검출)은 건너뛴다.
+    None(얼굴 미검출)은 건너뛴다. max_gap_s 를 주면 값이 그보다 오래 끊긴 뒤에는 처음부터 다시 센다
+    (관측 못 한 틈의 앞뒤를 한 움직임으로 잇지 않는다).
     """
     turns: list[float] = []
     extreme: float | None = None
     direction: int | None = None  # +1 증가 중, -1 감소 중
     extreme_t = 0.0  # extreme 과 같이 채워진다
+    last_t: float | None = None
     for t, v in zip(times_s, values):
         if v is None:
             continue
+        if max_gap_s is not None and last_t is not None and t - last_t > max_gap_s:
+            extreme, direction = None, None
+        last_t = t
         if extreme is None:
             extreme, extreme_t = v, t
             continue
@@ -336,11 +342,12 @@ def turning_points(times_s: list[float], values: list[float | None], deadband: f
 
 
 def oscillation_segments(times_s: list[float], values: list[float | None], window_s: float,
-                         min_changes: int, min_range: float, deadband: float) -> list[Segment]:
+                         min_changes: int, min_range: float, deadband: float,
+                         max_gap_s: float | None = None) -> list[Segment]:
     """window_s 창 안에 방향 전환이 min_changes 회 이상이고 값 폭이 min_range 를 넘는 구간 (겹치면 합침)."""
     if len(times_s) != len(values):
         raise ValueError("times_s 와 values 의 길이가 다르다")
-    turns = turning_points(times_s, values, deadband)
+    turns = turning_points(times_s, values, deadband, max_gap_s)
     hits: list[Segment] = []
     for i, start in enumerate(turns):
         inside = [t for t in turns[i:] if t <= start + window_s]

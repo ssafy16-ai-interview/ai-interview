@@ -14,7 +14,12 @@ def dist(values) -> dict | None:
     vals = [v for v in values if v is not None]
     if not vals:
         return None
-    q = statistics.quantiles(vals, n=20) if len(vals) >= 20 else [min(vals)] * 19
+    if len(vals) >= 20:
+        q = statistics.quantiles(vals, n=20)
+    elif len(vals) >= 2:  # 표본이 적으면 양 끝을 포함하는 방식(전에는 p95 가 최솟값이 됐다)
+        q = statistics.quantiles(vals, n=20, method="inclusive")
+    else:
+        q = [vals[0]] * 19
     return {"min": round(min(vals), 3), "p5": round(q[0], 3), "median": round(statistics.median(vals), 3),
             "p95": round(q[-1], 3), "max": round(max(vals), 3)}
 
@@ -55,10 +60,11 @@ def behaviors(rows: list[dict], baseline_s: float, frame_s: float) -> tuple[dict
 
     segs = {
         "hand_near_face": br.to_segments(t, [bool(r.get("near")) for r in rows], frame_s),
+        # 얼굴이 한 프레임보다 길게 끊기면 그 앞뒤 움직임을 이어 세지 않는다
         "head_shake": br.oscillation_segments(t, get("yaw"), br.SHAKE_WINDOW_S, br.SHAKE_CHANGES,
-                                              br.SHAKE_RANGE_DEG, br.SHAKE_DEADBAND_DEG),
+                                              br.SHAKE_RANGE_DEG, br.SHAKE_DEADBAND_DEG, max_gap_s=frame_s * 1.5),
         "body_sway": br.oscillation_segments(t, sway_x, br.SWAY_WINDOW_S, br.SWAY_CHANGES,
-                                             br.SWAY_RANGE, br.SWAY_DEADBAND),
+                                             br.SWAY_RANGE, br.SWAY_DEADBAND, max_gap_s=frame_s * 1.5),
         "head_turn": br.to_segments(t, turn, frame_s, min_s=br.HEAD_TURN_MIN_S),
         "head_down": br.to_segments(t, down, frame_s, min_s=br.HEAD_DOWN_MIN_S),
         "gaze_away": br.to_segments(t, gaze_off, frame_s, min_s=br.GAZE_OFF_MIN_S),
@@ -68,7 +74,7 @@ def behaviors(rows: list[dict], baseline_s: float, frame_s: float) -> tuple[dict
         "smile": br.to_segments(t, smile, frame_s, min_s=0.5),
     }
     face_frames = sum(r["face"] for r in rows) or 1
-    minutes = (t[-1] - t[0]) / 60 if len(t) > 1 else 1
+    minutes = max(t[-1] - t[0], frame_s) / 60 if len(t) > 1 else 1  # 시각이 모두 같아도 0 으로 나누지 않는다
     summary = {
         "baseline": {k: (round(v, 3) if v is not None else None) for k, v in base.items()},
         "smile_ratio": round(sum(smile) / face_frames, 3),
@@ -105,6 +111,6 @@ def observe(rows: list[dict], baseline_s: float = 3.0, frame_s: float = 0.1) -> 
         return {"events": [], "quality": [], "summary": {}}
     segs, summary, _ = behaviors(rows, baseline_s, frame_s)
     base = summary["baseline"]
-    return {"events": build_events(rows, segs, base),
-            "quality": build_quality(rows, frame_s, base, list(segs)),
-            "summary": summary}
+    quality = build_quality(rows, frame_s, base, list(segs))
+    valid = {q["metric_key"]: q["valid_intervals"] for q in quality}
+    return {"events": build_events(rows, segs, base, valid), "quality": quality, "summary": summary}
