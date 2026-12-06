@@ -46,7 +46,7 @@
 | 12-05 22:45 | 진영 | 1시간 점검(테스트 통과, Docker WSL 대기). HANDOFF 물어볼 것에 오늘 나온 결정·확인 항목 7개 정리. GMS 0회(누적 chat 8, embedding 약 24) | 이 커밋 |
 | 12-05 23:45 | 진영 | wsl --update 후 Docker 재시작했지만 여전히 WSL update required: 새 WSL(Store 판) 미설치 확인, HANDOFF 에 설치 명령 기록. Qdrant 스모크 미실행. 오늘 GMS 누적: chat 8, embedding 약 24 | 이 커밋 |
 | 12-06 10:25 | 진영 | 새 WSL(3.0.1) 설치 후 Docker 기동, `QdrantStoreSmokeTest` 통과(point 4 = 청크 4, document_id 유지). rag-01 2차·HANDOFF 갱신 | 이 커밋 |
-| 12-06 11:00 | 진영 | RAG-01 5차: 저장소별 점수 차이로 보고 임계값 0.29→0.33 (아래 13:30 에 정정) | f1e360d |
-| 12-06 11:40 | 진영 | AI-03 3차: PromptGuard v1 이 개발 답변 21개 중 18개를 지시문으로 오탐 → 명령 말투·판정값+평가 용어 조합만 잡도록 v2, 테스트 2개 추가 | 이 커밋 |
-| 12-06 13:30 | 진영 | RAG-01 5차 정정: 점수 차이는 테스트 캐시 래퍼가 `getEmbeddingContent` 를 위임하지 않아 생긴 것. 운영 경로도 메타데이터 포함 임베딩, Qdrant = SimpleVectorStore 점수 → 임계값 0.29 로 되돌림. 6차: `KnowledgeAnswerService`(자료 적합성 2차 판단, 프롬프트 v2) + 테스트 6개 + 스모크(14개 중 13개). 오늘 GMS 누적: 채팅 약 45, 임베딩 약 330 | 이 커밋 |
-| 12-06 14:30 | 진영 | RAG 평가 1차(`rag-eval.md`): 새 질문 36개, Recall@5 21/24, 답변 GROUNDED 21/24·NO_EVIDENCE 10/12, 인용 41/41. `KnowledgeAnswer` 에 모델 제안 인용 수 추가. GMS 채팅 27회 | 이 커밋 |
+| 12-06 10:33 | 진영 | RAG-01 5차: 저장소별 점수 차이로 보고 임계값 0.29→0.33 (아래 10:51 에 정정) | f1e360d |
+| 12-06 10:37 | 진영 | AI-03 3차: PromptGuard v1 이 개발 답변 21개 중 18개를 지시문으로 오탐 → 명령 말투·판정값+평가 용어 조합만 잡도록 v2, 테스트 2개 추가 | 이 커밋 |
+| 12-06 10:51 | 진영 | RAG-01 5차 정정: 점수 차이는 테스트 캐시 래퍼가 `getEmbeddingContent` 를 위임하지 않아 생긴 것. 운영 경로도 메타데이터 포함 임베딩, Qdrant = SimpleVectorStore 점수 → 임계값 0.29 로 되돌림. 6차: `KnowledgeAnswerService`(자료 적합성 2차 판단, 프롬프트 v2) + 테스트 6개 + 스모크(14개 중 13개). 오늘 GMS 누적: 채팅 약 45, 임베딩 약 330 | 이 커밋 |
+| 12-06 10:58 | 진영 | RAG 평가 1차(`rag-eval.md`): 새 질문 36개, Recall@5 21/24, 답변 GROUNDED 21/24·NO_EVIDENCE 10/12, 인용 41/41. `KnowledgeAnswer` 에 모델 제안 인용 수 추가. GMS 채팅 27회 | 이 커밋 |
