@@ -11,7 +11,11 @@ const auth = usePreviewAuth()
 const history = useInterviewHistory()
 const router = useRouter()
 const name = ref(auth.user?.name ?? '')
-const email = ref(auth.user?.email ?? '')
+const current = ref('')
+const replacement = ref('')
+const confirmation = ref('')
+const editError = ref('')
+const editOpen = ref(false)
 const status = ref('')
 const notice = ref('')
 const dialogOpen = ref(false)
@@ -24,8 +28,34 @@ function showNotice(message: string) {
   dialogOpen.value = true
 }
 
+function editAccount() {
+  name.value = auth.user?.name ?? ''
+  current.value = ''
+  replacement.value = ''
+  confirmation.value = ''
+  editError.value = ''
+  status.value = ''
+  editOpen.value = true
+}
+
 function save() {
-  status.value = auth.updateName(name.value) ? '이름을 변경했어요.' : '이름을 입력해 주세요.'
+  editError.value = ''
+  if (replacement.value !== confirmation.value) {
+    editError.value = '새 비밀번호 확인이 일치하지 않아요.'
+    return
+  }
+  const result = auth.updateAccount(name.value, current.value, replacement.value)
+  if (result === 'saved') {
+    current.value = ''
+    replacement.value = ''
+    confirmation.value = ''
+    editOpen.value = false
+    status.value = '계정 정보를 저장했어요.'
+    return
+  }
+  editError.value = result === 'current-error' ? '현재 비밀번호를 확인해 주세요.'
+    : result === 'replacement-error' ? '새 비밀번호는 영문과 숫자를 포함해 8자 이상 입력해 주세요.'
+    : '이름을 100자 이내로 입력해 주세요.'
 }
 
 function logout() {
@@ -65,14 +95,12 @@ function removeAccount() {
       <div class="account-column">
         <section class="panel">
           <h2>기본 정보</h2>
-          <form class="form" @submit.prevent="save" @input="status = ''">
-            <AppField v-model="name" label="이름" autocomplete="name" :maxlength="100" />
-            <AppField v-model="email" type="email" label="이메일" readonly />
-            <div class="actions">
-              <AppButton type="submit">변경 내용 저장</AppButton>
-              <p v-if="status" class="muted" role="status">{{ status }}</p>
-            </div>
-          </form>
+          <dl class="account-details">
+            <div><dt>이름</dt><dd>{{ auth.user?.name }}</dd></div>
+            <div><dt>이메일</dt><dd>{{ auth.user?.email }}</dd></div>
+          </dl>
+          <div class="actions"><AppButton variant="secondary" @click="editAccount">계정 정보 수정</AppButton>
+            <p v-if="status" class="muted" role="status">{{ status }}</p></div>
         </section>
         <section class="panel">
           <h2>연결된 소셜 계정</h2>
@@ -88,11 +116,6 @@ function removeAccount() {
       </div>
       <div class="account-column">
         <section class="panel">
-          <h2>보안</h2>
-          <p class="muted">비밀번호를 안전하게 관리하세요.</p>
-          <AppButton variant="secondary" :to="{ name: 'password-reset' }">비밀번호 변경</AppButton>
-        </section>
-        <section class="panel">
           <h2>로그인 상태</h2>
           <p class="muted">테스트 계정으로 로그인되어 있어요.</p>
           <div class="actions"><AppButton variant="secondary" @click="confirmLogout = true">로그아웃</AppButton>
@@ -100,15 +123,29 @@ function removeAccount() {
         </section>
         <section class="panel">
           <h2>내 데이터</h2>
-          <p class="muted">면접 기록에서 세션별 데이터를 관리할 수 있어요.</p>
           <div class="actions">
-            <AppButton variant="secondary" :to="{ name: 'history' }">내 면접 기록으로</AppButton>
             <AppButton variant="secondary" :to="{ name: 'privacy' }">개인정보·처리 안내</AppButton>
             <AppButton variant="text" @click="deleteError = false; confirmDelete = true">계정 삭제</AppButton>
           </div>
         </section>
       </div>
     </div>
+    <AppDialog v-model="editOpen" title="계정 정보 수정">
+      <form id="account-edit-form" class="form" @submit.prevent="save">
+        <AppField v-model="name" label="이름" autocomplete="name" :maxlength="100" />
+        <fieldset v-if="auth.canChangePassphrase" class="account-password-fields">
+          <legend>비밀번호 변경 (선택)</legend>
+          <label class="field"><span>현재 비밀번호</span><input v-model="current" type="password" autocomplete="current-password" maxlength="128"></label>
+          <label class="field"><span>새 비밀번호</span><input v-model="replacement" type="password" autocomplete="new-password" maxlength="128"></label>
+          <label class="field"><span>새 비밀번호 확인</span><input v-model="confirmation" type="password" autocomplete="new-password" maxlength="128"></label>
+        </fieldset>
+        <p v-if="editError" class="form-error" role="alert">{{ editError }}</p>
+      </form>
+      <template #actions>
+        <AppButton variant="secondary" @click="editOpen = false">취소</AppButton>
+        <AppButton type="submit" form="account-edit-form">변경 내용 저장</AppButton>
+      </template>
+    </AppDialog>
     <AppDialog v-model="dialogOpen" title="이용 안내"><p>{{ notice }}</p></AppDialog>
     <AppDialog v-model="confirmDelete" title="실험용 계정과 기록을 삭제할까요?">
       <p>이 계정의 브라우저 면접 기록이 모두 삭제되고 로그인 화면으로 돌아갑니다.</p>

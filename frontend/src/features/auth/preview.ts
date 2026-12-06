@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia'
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 
 interface Profile {
   id: string
@@ -122,12 +122,20 @@ export const usePreviewAuth = defineStore('preview-auth', () => {
     return signIn(demoProfile)
   }
 
-  function updateName(name: string) {
+  const canChangePassphrase = computed(() => Boolean(user.value && accounts.get(user.value.email)?.passphrase))
+
+  function updateAccount(name: string, current: string, replacement: string) {
     const account = user.value && accounts.get(user.value.email)
-    if (!account || !name.trim()) return false
-    account.profile = { ...account.profile, name: name.trim() }
+    const nextName = name.trim()
+    if (!account || !nextName || nextName.length > 100) return 'name-error'
+    if (current || replacement) {
+      if (!account.passphrase || account.passphrase !== current) return 'current-error'
+      if (!validPreviewPassphrase(replacement)) return 'replacement-error'
+      account.passphrase = replacement
+    }
+    account.profile = { ...account.profile, name: nextName }
     user.value = account.profile
-    return true
+    return 'saved'
   }
 
   function logout() {
@@ -141,6 +149,6 @@ export const usePreviewAuth = defineStore('preview-auth', () => {
     expired.value = true
   }
 
-  return { user, enabled, register, login, loginDemo, updateName, logout, socialOwners, socialLogin, toggleProvider,
+  return { user, enabled, register, login, loginDemo, canChangePassphrase, updateAccount, logout, socialOwners, socialLogin, toggleProvider,
     resetPassphrase, deleteAccount, expire, expired }
 })

@@ -15,7 +15,7 @@ const router = createAppRouter(
   () => Boolean(auth.user),
   () => ({
     prepared: practice.preparationConfirmed,
-    room: Boolean(practice.question && practice.stream),
+    room: Boolean(practice.question && practice.devicesReady),
     result: Boolean(practice.result && practice.analysisReady),
     processing: Boolean(practice.result && !practice.analysisReady),
     retry: practice.pendingRetry && practice.canRetry,
@@ -35,7 +35,7 @@ router.afterEach((to, from, failure) => {
     return
   }
   if (from.name === 'practice-setup' && to.name === 'practice-preparation') {
-    practice.stopCamera()
+    practice.stopDevices()
     return
   }
   if (from.name === 'practice-room' && to.name === 'practice-setup') {
@@ -54,7 +54,7 @@ router.afterEach((to, from, failure) => {
   }
 })
 window.addEventListener('pagehide', () => {
-  practice.stopCamera()
+  practice.stopDevices()
   practice.resetRecording()
 })
 

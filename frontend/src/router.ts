@@ -23,7 +23,7 @@ export function createAppRouter(
       { path: '/practice/result/nonverbal', name: 'practice-nonverbal', component: () => import('./views/RoundReportView.vue'), props: { nonverbal: true }, meta: { account: true, report: true } },
       { path: '/practice/complete', name: 'practice-complete', component: () => import('./views/SessionCompleteView.vue'), meta: { account: true } },
       { path: '/history', name: 'history', component: () => import('./views/InterviewHistoryView.vue'), meta: { account: true } },
-      { path: '/progress', name: 'progress', component: () => import('./views/InterviewProgressView.vue'), meta: { account: true } },
+      { path: '/progress', redirect: { name: 'history' } },
       { path: '/history/:sessionId', name: 'history-session', component: () => import('./views/InterviewHistoryView.vue'), meta: { account: true } },
       { path: '/history/:sessionId/:roundNumber', name: 'history-round', component: () => import('./views/RoundReportView.vue'), props: route => ({ nonverbal: route.query.feedback === 'nonverbal' }), meta: { account: true } },
       { path: '/account', name: 'account', component: () => import('./views/AccountView.vue'), meta: { account: true } },

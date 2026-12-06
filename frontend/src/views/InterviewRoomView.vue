@@ -38,11 +38,12 @@ async function complete() {
 
 onMounted(() => {
   try {
-    if (!practice.stream) throw new Error('Stream unavailable')
-    stopRecording = recordAnswer(practice.stream)
+    const stream = practice.recordingStream()
+    if (!stream) throw new Error('Stream unavailable')
+    stopRecording = recordAnswer(stream)
   } catch {
     captureError.value = true
-    practice.stopCamera()
+    practice.stopDevices()
     return
   }
   deadline = performance.now() + ANSWER_LIMIT_SECONDS * 1000
@@ -84,7 +85,7 @@ onUnmounted(() => {
           </AppButton>
         </div>
         <p v-if="captureError" class="form-error" role="alert">녹화를 시작하지 못했어요. 장치를 다시 점검해 주세요.</p>
-        <p v-else-if="!practice.stream && !completed" class="form-error" role="alert">카메라나 마이크 연결이 끊겼어요.</p>
+        <p v-else-if="!practice.devicesReady && !completed" class="form-error" role="alert">카메라나 마이크 연결이 끊겼어요.</p>
         <p class="muted">5분이 지나면 연습이 자동으로 끝나요.</p>
       </section>
       <aside class="panel practice-tip">
