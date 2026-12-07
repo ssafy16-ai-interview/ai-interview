@@ -4,7 +4,8 @@ import AppButton from '../components/AppButton.vue'
 import AppDialog from '../components/AppDialog.vue'
 import AppField from '../components/AppField.vue'
 import SocialButtons from '../components/SocialButtons.vue'
-import { usePreviewAuth } from '../features/auth/preview'
+import { usePreviewAuth, validPreviewPassphrase } from '../features/auth/preview'
+import { authErrorMessage } from '../features/auth/emailApi'
 
 const auth = usePreviewAuth()
 const name = ref('')
@@ -18,6 +19,7 @@ const dialogOpen = ref(false)
 const dialogTitle = ref('')
 const dialogText = ref('')
 const registered = ref(false)
+const pending = ref(false)
 
 function showNotice(title: string, message: string) {
   dialogTitle.value = title
@@ -25,16 +27,14 @@ function showNotice(title: string, message: string) {
   dialogOpen.value = true
 }
 
-function submit() {
-  if (!auth.enabled) {
-    showNotice('이용 안내', '회원가입은 계정 서비스 연결 후 이용할 수 있어요.')
-    return
-  }
+async function submit() {
+  if (registered.value || pending.value) return
+  error.value = ''
   if (!name.value.trim()) {
     error.value = '이름을 입력해 주세요.'
     return
   }
-  if (passphrase.value.length < 8 || !/[a-z]/i.test(passphrase.value) || !/\d/.test(passphrase.value)) {
+  if (!validPreviewPassphrase(passphrase.value)) {
     error.value = '영문과 숫자를 포함해 비밀번호를 8자 이상 입력해 주세요.'
     return
   }
@@ -46,14 +46,18 @@ function submit() {
     error.value = '필수 항목에 모두 동의해 주세요.'
     return
   }
-  if (!auth.register(name.value, email.value, passphrase.value)) {
-    error.value = '이 미리보기에서 이미 등록한 이메일이에요.'
-    return
+  pending.value = true
+  try {
+    await auth.register(name.value, email.value, passphrase.value, terms.value, privacy.value)
+    passphrase.value = ''
+    confirmation.value = ''
+    registered.value = true
+    showNotice('회원가입을 완료했어요', '가입한 이메일과 비밀번호로 로그인해 주세요.')
+  } catch (cause) {
+    error.value = authErrorMessage(cause)
+  } finally {
+    pending.value = false
   }
-  passphrase.value = ''
-  confirmation.value = ''
-  registered.value = true
-  showNotice('테스트 계정이 만들어졌어요', '방금 입력한 테스트 이메일과 비밀번호로 로그인해 주세요.')
 }
 </script>
 
@@ -66,7 +70,6 @@ function submit() {
     <div class="signup-grid">
       <section class="panel">
         <h2>계정 정보</h2>
-        <p v-if="auth.enabled" class="preview-note">테스트용 정보를 사용해 주세요. 새로고침하면 사라집니다.</p>
         <form class="form" @submit.prevent="submit" @input="error = ''">
           <AppField v-model="name" label="이름" autocomplete="name" placeholder="이름을 입력해 주세요" :maxlength="100" />
           <AppField v-model="email" type="email" label="이메일" autocomplete="email" placeholder="you@example.com" :maxlength="254" />
@@ -76,11 +79,11 @@ function submit() {
             <legend class="sr-only">필수 동의 항목</legend>
             <label><input v-model="terms" type="checkbox"> 필수 · 서비스 이용약관에 동의합니다.</label>
             <label><input v-model="privacy" type="checkbox"> 필수 · 개인정보 수집·이용에 동의합니다.</label>
-            <AppButton variant="text" @click="showNotice('약관 안내', '이 화면의 동의 선택은 미리보기용입니다. 정식 약관은 계정 서비스 연결 시 제공됩니다.')">약관 내용 보기</AppButton>
+            <AppButton variant="text" :to="{ name: 'privacy' }">개인정보 처리 안내 보기</AppButton>
           </fieldset>
           <p v-if="error" class="form-error" role="alert">{{ error }}</p>
           <div class="actions">
-            <AppButton type="submit" :disabled="registered">회원가입 완료</AppButton>
+            <AppButton type="submit" :disabled="registered || pending">{{ pending ? '가입 중' : '회원가입 완료' }}</AppButton>
             <AppButton :to="{ name: 'login' }" variant="secondary">로그인으로 돌아가기</AppButton>
           </div>
         </form>
@@ -89,7 +92,7 @@ function submit() {
       <aside class="signup-aside">
         <section class="panel">
           <h2>소셜 계정으로 간편하게</h2>
-          <SocialButtons @select="showNotice('이용 안내', `${$event} 계정 연결을 준비 중이에요.`)" />
+          <SocialButtons />
           <p class="muted social-hint">처음이라면 인증 후 필수 약관을 확인해 주세요.</p>
         </section>
         <section class="panel panel--tint">

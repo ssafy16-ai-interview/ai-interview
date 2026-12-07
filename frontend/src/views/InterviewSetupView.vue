@@ -1,93 +1,215 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, onBeforeUnmount, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import AppButton from '../components/AppButton.vue'
 import AppDialog from '../components/AppDialog.vue'
 import CameraPreview from '../components/CameraPreview.vue'
+import { EmailAuthError } from '../features/auth/emailApi'
+import { usePreviewAuth } from '../features/auth/preview'
+import { previewScenarios } from '../features/interview/capture'
+import { sessionApi, type ServerSession, type SessionInput } from '../features/interview/sessionApi'
 import {
-  QUESTION_LIMIT, cameraMessages, sampleQuestions, useInterviewPractice,
+  ANSWER_LIMIT_SECONDS, QUESTION_LIMIT, deviceLabels, deviceMessages, sampleQuestions, useInterviewPractice,
 } from '../features/interview/practice'
 
 const router = useRouter()
+const props = defineProps<{ followup?: boolean; retry?: boolean }>()
 const practice = useInterviewPractice()
+const auth = usePreviewAuth()
 const questionSource = ref<'sample' | 'custom'>('sample')
 const sample = ref<string>(sampleQuestions[0])
 const customQuestion = ref('')
-const permissionDialog = ref(false)
-const question = computed(() => (questionSource.value === 'sample' ? sample.value : customQuestion.value).trim())
+const answerLimit = ref(ANSWER_LIMIT_SECONDS)
+const validLimit = computed(() => Number.isInteger(answerLimit.value) && answerLimit.value >= 30 && answerLimit.value <= ANSWER_LIMIT_SECONDS)
+const busy = ref(false)
+const startError = ref('')
+const pendingSession = ref<ServerSession | null>(null)
+const confirmCancel = ref(false)
+const pendingRoot = computed(() => pendingSession.value?.rounds.find(round =>
+  round.kind === 'ROOT' && ['CREATED', 'RECORDING', 'FINALIZING'].includes(round.status)))
+let requestKey = ''
+let lastInput = ''
+let disposed = false
+const recorderAvailable = typeof MediaRecorder !== 'undefined'
+const question = computed(() => props.retry ? practice.result?.question ?? '' : props.followup
+  ? practice.nextFollowup?.question ?? ''
+  : (questionSource.value === 'sample' ? sample.value : customQuestion.value).trim())
 
-async function openCamera() {
-  permissionDialog.value = false
-  await practice.startCamera()
-  if (practice.cameraError === 'permission') permissionDialog.value = true
+onBeforeUnmount(() => { disposed = true })
+
+async function openRoom(started: boolean) {
+  if (started && !disposed) await router.push({ name: 'practice-room' })
 }
 
-function startPractice() {
-  if (practice.begin(question.value)) void router.push({ name: 'practice-room' })
+async function startSavedRound(session: ServerSession, root: NonNullable<typeof pendingRoot.value>) {
+  if (disposed) return
+  if (!practice.begin(root.question_text, session.answer_limit_sec, { sessionId: session.id, roundId: root.id })) {
+    pendingSession.value = session
+    startError.value = '면접은 저장됐어요. 장치를 확인한 뒤 이어서 시작해 주세요.'
+    return
+  }
+  await openRoom(true)
+}
+
+async function startPractice() {
+  if (busy.value || !practice.recordingConsent || !recorderAvailable || !practice.devicesReady) return
+  if (props.retry || props.followup) {
+    await openRoom(props.retry ? practice.startRetry() : practice.startFollowup())
+    return
+  }
+  if (!question.value || !validLimit.value) return
+  if (auth.isPreview) {
+    await openRoom(practice.begin(question.value, answerLimit.value))
+    return
+  }
+
+  const input: SessionInput = {
+    question: { source: 'CUSTOM', text: question.value, category: questionSource.value === 'sample' ? 'EXPERIENCE' : 'GENERAL' },
+    job_role: practice.practiceRole || undefined,
+    answer_limit_sec: answerLimit.value,
+  }
+  const fingerprint = JSON.stringify(input)
+  if (fingerprint !== lastInput) {
+    requestKey = crypto.randomUUID()
+    lastInput = fingerprint
+  }
+  busy.value = true
+  startError.value = ''
+  try {
+    const result = await sessionApi.create(input, requestKey)
+    await startSavedRound(result.session, result.root_round)
+  } catch (error) {
+    const sessionId = error instanceof EmailAuthError && error.code === 'ROUND_IN_PROGRESS' ? error.details?.session_id : null
+    if (typeof sessionId === 'string' && !disposed) {
+      try {
+        pendingSession.value = await sessionApi.detail(sessionId)
+        return
+      } catch {
+        startError.value = '진행 중인 면접을 불러오지 못했어요. 다시 시도해 주세요.'
+        return
+      }
+    }
+    startError.value = error instanceof EmailAuthError ? error.message : '면접을 저장하지 못했어요. 연결을 확인한 뒤 다시 시도해 주세요.'
+  } finally {
+    busy.value = false
+  }
+}
+
+async function cancelPending() {
+  if (busy.value || !pendingRoot.value) return
+  busy.value = true
+  startError.value = ''
+  try {
+    await sessionApi.cancelRoot(pendingRoot.value.id)
+    pendingSession.value = null
+    lastInput = ''
+    confirmCancel.value = false
+  } catch (error) {
+    startError.value = error instanceof EmailAuthError ? error.message : '이전 면접을 취소하지 못했어요. 다시 시도해 주세요.'
+  } finally {
+    busy.value = false
+  }
 }
 </script>
 
 <template>
   <div class="page">
     <div class="page-heading">
-      <h1>어떤 면접을 연습할까요?</h1>
-      <p>질문을 정하고 카메라 화면을 확인해 주세요.</p>
+      <h1>{{ retry ? '같은 질문에 다시 답할까요?' : followup ? '꼬리질문을 연습할까요?' : '어떤 면접을 연습할까요?' }}</h1>
+      <p>{{ followup ? '다음 질문을 읽고 카메라 화면을 확인해 주세요.' : '질문을 정하고 카메라 화면을 확인해 주세요.' }}</p>
     </div>
 
     <div class="practice-setup-grid">
       <section class="panel question-panel">
         <h2>질문 준비</h2>
-        <div class="actions" role="group" aria-label="질문 입력 방식">
-          <AppButton :variant="questionSource === 'sample' ? 'primary' : 'secondary'"
-            :aria-pressed="questionSource === 'sample'" @click="questionSource = 'sample'">예시 질문</AppButton>
-          <AppButton :variant="questionSource === 'custom' ? 'primary' : 'secondary'"
-            :aria-pressed="questionSource === 'custom'" @click="questionSource = 'custom'">직접 입력</AppButton>
+        <p v-if="!followup && !retry && practice.practiceRole" class="muted">지원 직무 · {{ practice.practiceRole }}</p>
+        <div v-if="followup || retry" class="followup-question">
+          <p><strong>{{ question }}</strong></p>
         </div>
-        <label v-if="questionSource === 'sample'" class="field">
-          <span>질문 선택</span>
-          <select v-model="sample">
-            <option v-for="item in sampleQuestions" :key="item" :value="item">{{ item }}</option>
+        <template v-else>
+          <div class="actions" role="group" aria-label="질문 입력 방식">
+            <AppButton :variant="questionSource === 'sample' ? 'primary' : 'secondary'"
+              :aria-pressed="questionSource === 'sample'" @click="questionSource = 'sample'">예시 질문</AppButton>
+            <AppButton :variant="questionSource === 'custom' ? 'primary' : 'secondary'"
+              :aria-pressed="questionSource === 'custom'" @click="questionSource = 'custom'">직접 입력</AppButton>
+          </div>
+          <label v-if="questionSource === 'sample'" class="field">
+            <span>질문 선택</span>
+            <select v-model="sample">
+              <option v-for="item in sampleQuestions" :key="item" :value="item">{{ item }}</option>
+            </select>
+          </label>
+          <label v-else class="field">
+            <span>연습할 질문</span>
+            <textarea v-model="customQuestion" rows="4" :maxlength="QUESTION_LIMIT"
+              placeholder="연습하고 싶은 질문을 입력해 주세요."></textarea>
+            <span class="field-count">{{ customQuestion.length }} / {{ QUESTION_LIMIT }}</span>
+          </label>
+        </template>
+        <label v-if="!retry && !followup" class="field">
+          <span>답변 시간 (초)</span>
+          <input v-model.number="answerLimit" type="number" min="30" max="300" step="1" :disabled="busy">
+        </label>
+        <label class="field">
+          <span>분석 미리보기 시나리오</span>
+          <select v-model="practice.scenario">
+            <option v-for="(label, value) in previewScenarios" :key="value" :value="value">{{ label }}</option>
           </select>
         </label>
-        <label v-else class="field">
-          <span>연습할 질문</span>
-          <textarea v-model="customQuestion" rows="4" :maxlength="QUESTION_LIMIT"
-            placeholder="연습하고 싶은 질문을 입력해 주세요."></textarea>
-          <span class="field-count">{{ customQuestion.length }} / {{ QUESTION_LIMIT }}</span>
-        </label>
-        <div class="practice-explanation">
-          <h3>진행 방식</h3>
-          <p class="muted">질문 하나에 최대 5분 동안 답변을 연습할 수 있어요.</p>
-          <p class="muted">카메라 영상은 이 화면에만 표시돼요.</p>
+        <div class="setup-consent">
+          <h3>촬영·처리 동의</h3>
+          <p class="muted">미리보기 영상과 음성은 현재 탭에서만 재생됩니다.</p>
+          <label class="consent-choice"><input v-model="practice.recordingConsent" type="checkbox"
+            @change="!practice.recordingConsent && practice.stopDevices()"> 카메라와 마이크로 답변을 녹화하는 데 동의합니다.</label>
         </div>
       </section>
 
-      <section class="setup-camera" aria-label="카메라 확인">
+      <section class="panel setup-camera" aria-labelledby="device-check-heading">
+        <h2 id="device-check-heading">카메라·마이크 점검</h2>
         <CameraPreview :stream="practice.stream">
           <template #title>연습 전 미리보기</template>
         </CameraPreview>
-        <p class="camera-state" role="status">
-          {{ practice.stream ? '카메라 연결됨' : practice.requesting ? '카메라 권한 확인 중' : '카메라 꺼짐' }}
+        <p v-if="!recorderAvailable" class="form-error" role="alert">이 브라우저에서는 녹화를 지원하지 않아요.</p>
+        <div v-for="(label, device) in deviceLabels" :key="device" class="setup-device">
+          <div>
+            <p class="camera-state" role="status">
+              {{ label }} {{ practice.devices[device] ? '연결됨' : practice.requesting[device] ? '권한 확인 중' : practice.deviceErrors[device] ? '확인 필요' : '꺼짐' }}
+            </p>
+            <p v-if="practice.deviceErrors[device]" class="form-error" role="alert">{{ deviceMessages[practice.deviceErrors[device]!] }}</p>
+          </div>
+          <AppButton v-if="practice.devices[device]" variant="secondary" @click="practice.stopDevice(device)">{{ label }} 끄기</AppButton>
+          <AppButton v-else variant="secondary" :disabled="practice.requesting[device] || !practice.recordingConsent || !recorderAvailable"
+            @click="practice.startDevice(device)">{{ label }} {{ practice.deviceErrors[device] ? '다시 확인' : '켜기' }}</AppButton>
+        </div>
+        <p v-if="Object.values(practice.deviceErrors).includes('permission')" class="muted">
+          앱 안의 브라우저에서 계속 차단되면 이 페이지 주소를 Chrome 또는 Edge의 주소창에 직접 열어 확인해 보세요.
         </p>
-        <p v-if="practice.cameraError" class="form-error" role="alert">{{ cameraMessages[practice.cameraError] }}</p>
-        <div class="actions">
-          <AppButton v-if="practice.stream" variant="secondary" @click="practice.stopCamera()">카메라 끄기</AppButton>
-          <AppButton v-else variant="secondary" :disabled="practice.requesting" @click="openCamera">
-            {{ practice.requesting ? '권한 확인 중' : '카메라 켜기' }}
-          </AppButton>
-        </div>
-        <div class="actions">
-          <AppButton :disabled="!question || !practice.stream" @click="startPractice">면접 시작</AppButton>
-          <AppButton :to="{ name: 'home' }" variant="secondary">홈으로</AppButton>
-        </div>
       </section>
     </div>
-
-    <AppDialog v-model="permissionDialog" title="카메라를 허용해 주세요">
-      <p>{{ cameraMessages.permission }}</p>
+    <section v-if="pendingSession" class="panel completion-actions" aria-labelledby="pending-session-heading">
+      <h2 id="pending-session-heading">진행 중인 면접이 있어요</h2>
+      <p v-if="pendingRoot">{{ pendingRoot.question_text }}</p>
+      <p v-else class="muted">현재 이 화면에서 다시 열 수 없는 단계예요.</p>
+      <p v-if="pendingRoot?.status === 'RECORDING'" class="muted">이전 촬영을 정리하면 새 면접을 시작할 수 있어요.</p>
+      <p v-if="pendingRoot?.status === 'FINALIZING'" class="muted">답변 종료 시각이 저장됐어요. 새 면접을 시작하려면 이전 면접을 정리해 주세요.</p>
+      <div v-if="pendingRoot" class="actions completion-actions">
+        <AppButton v-if="pendingRoot.status === 'CREATED'" :disabled="busy || !practice.devicesReady || !practice.recordingConsent || !recorderAvailable"
+          @click="startSavedRound(pendingSession, pendingRoot)">이어서 시작</AppButton>
+        <AppButton :disabled="busy" variant="secondary" @click="confirmCancel = true">이전 면접 취소</AppButton>
+      </div>
+    </section>
+    <p v-if="startError && !confirmCancel" class="form-error" role="alert">{{ startError }}</p>
+    <div class="actions completion-actions">
+      <AppButton v-if="!pendingSession" :disabled="busy || !question || !practice.devicesReady || !practice.recordingConsent || !recorderAvailable || (!retry && !followup && !validLimit)" @click="startPractice">{{ busy ? '면접 저장 중' : retry ? '다시 답변 시작' : followup ? '꼬리질문 시작' : '면접 시작' }}</AppButton>
+      <AppButton v-if="followup || retry" :to="{ name: 'practice-result' }" variant="secondary">피드백으로 돌아가기</AppButton>
+      <AppButton v-else :to="{ name: 'practice-preparation' }" variant="secondary">사전정보로 돌아가기</AppButton>
+    </div>
+    <AppDialog v-model="confirmCancel" title="이전 면접을 취소할까요?">
+      <p>저장된 질문과 촬영 시각은 남고, 이전 면접은 취소 상태가 됩니다.</p>
+      <p v-if="startError" class="form-error" role="alert">{{ startError }}</p>
       <template #actions>
-        <AppButton variant="secondary" @click="permissionDialog = false">취소</AppButton>
-        <AppButton @click="openCamera">다시 확인</AppButton>
+        <AppButton variant="secondary" :disabled="busy" @click="confirmCancel = false">돌아가기</AppButton>
+        <AppButton variant="danger" :disabled="busy" @click="cancelPending">면접 취소 확인</AppButton>
       </template>
     </AppDialog>
   </div>

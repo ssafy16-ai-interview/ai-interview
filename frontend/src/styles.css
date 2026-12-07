@@ -49,6 +49,8 @@ button { cursor: pointer; }
 .button--primary:hover { background: var(--brand-hover); }
 .button--secondary { background: var(--soft); color: var(--ink); }
 .button--secondary:hover { background: var(--border); }
+.button--danger { color: #a62424; background: #fbe8e6; }
+.button--danger:hover { background: #f7d5d2; }
 .button--text { padding-inline: 0; background: none; color: var(--brand); text-align: left; }
 .button--text:hover { text-decoration: underline; text-underline-offset: 4px; }
 .button:disabled { cursor: default; opacity: .6; }
@@ -60,7 +62,7 @@ button { cursor: pointer; }
 .form-error { color: #a12e28; font-size: .9rem; }
 .preview-note { padding: 8px 12px; border-inline-start: 2px solid var(--brand); background: var(--mint); color: var(--ink); font-size: .8rem; }
 
-.login-grid, .signup-grid, .dashboard-grid, .account-grid { display: grid; align-items: start; gap: clamp(20px, 2.55vw, 36px); }
+.login-grid, .signup-grid, .account-grid { display: grid; align-items: start; gap: clamp(20px, 2.55vw, 36px); }
 .login-grid { grid-template-columns: minmax(0, 1.18fr) minmax(0, 1fr); gap: clamp(26px, 7.7vw, 112px); }
 .login-page { padding-top: clamp(28px, 3.3vw, 48px); }
 .intro { align-self: center; display: grid; gap: clamp(18px, 2.5vw, 30px); }
@@ -82,10 +84,12 @@ button { cursor: pointer; }
 .consents input { width: 18px; height: 18px; accent-color: var(--brand); flex: 0 0 auto; }
 .consents .button { justify-self: start; }
 
-.dashboard-grid, .account-grid { grid-template-columns: minmax(0, 1.48fr) minmax(0, 1fr); }
-.dashboard-grid { align-items: stretch; }
+.account-grid { grid-template-columns: minmax(0, 1.48fr) minmax(0, 1fr); }
+.account-details { display: grid; gap: 12px; margin-block: 16px 20px; }
+.account-details dt { color: var(--muted); font-size: .9rem; }
+.account-details dd { margin: 2px 0 0; overflow-wrap: anywhere; }
+.account-password-fields { display: grid; gap: 12px; min-width: 0; padding: 12px; border: 1px solid var(--border); border-radius: 12px; }
 .practice-panel p { font-size: clamp(1.3rem, 2.2vw, 1.85rem); letter-spacing: -.025em; font-weight: 700; line-height: 1.4; }
-.comparison-panel p { max-width: 37ch; }
 .stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(12px, 2.2vw, 30px); margin-block: 20px; }
 .stats dt { color: var(--muted); font-size: .9rem; }
 .stats dd { margin-top: 5px; font-size: clamp(1.2rem, 2.5vw, 2rem); font-weight: 700; }
@@ -98,13 +102,17 @@ button { cursor: pointer; }
   align-items: start;
   gap: clamp(18px, 1.7vw, 28px);
 }
-.practice-setup-grid { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); }
-.question-panel { display: grid; gap: 23px; }
+.practice-setup-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: stretch; }
+.question-panel { display: grid; gap: 23px; align-content: start; }
 .question-panel > h2 + * { margin-top: 0; }
 .question-panel textarea { resize: vertical; }
 .field-count { text-align: right; font-variant-numeric: tabular-nums; }
-.practice-explanation h3 { margin: 0 0 8px; font-size: 1rem; }
-.setup-camera { display: grid; gap: 12px; margin-top: clamp(0px, 4.5vw, 65px); }
+.setup-consent { border-top: 1px solid var(--border); padding-top: 16px; }
+.setup-consent h3 { margin: 0 0 6px; font-size: 1rem; }
+.setup-camera { display: grid; gap: 12px; align-content: start; }
+.setup-camera > h2 + * { margin-top: 0; }
+.setup-device { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 12px; align-items: start; }
+.setup-device p { margin-top: 0; }
 .camera-preview {
   position: relative;
   display: grid;
@@ -130,18 +138,67 @@ button { cursor: pointer; }
 .practice-tip { display: grid; gap: 16px; }
 .practice-tip > h2 + * { margin-top: 0; }
 
+.report-notice { margin-bottom: 20px; }
+.report-stack { display: grid; gap: 18px; min-width: 0; }
+.report-evidence { padding: clamp(20px, 2.3vw, 32px); border-radius: 20px; background: #102f29; color: white; }
+.report-question { margin-block: 12px 16px; font-size: 1.15rem; font-weight: 700; white-space: pre-wrap; overflow-wrap: anywhere; }
+.report-feedback p + p { margin-top: 12px; font-size: .9rem; }
+.answer-transcript { line-height: 1.75; white-space: pre-wrap; overflow-wrap: anywhere; }
+.history-session h2 { overflow-wrap: anywhere; }
+.history-list-item { display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: 12px 24px; }
+.history-list-item > div:first-child { flex: 1 1 18rem; min-width: 0; }
+.history-list-actions { margin-inline-start: auto; }
+.interview-analysis { margin-top: 20px; }
+.analysis-comparison { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 16px; }
+.analysis-answer { padding: 16px; background: var(--soft); border-radius: 12px; overflow-wrap: anywhere; }
+.analysis-answer h3 { margin: 0; }
+.preparation-grid { display: grid; gap: 20px; }
+.preparation-sources { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; align-items: start; }
+.preparation-introduction { display: grid; gap: 12px; min-width: 0; }
+.preparation-file input { max-width: 100%; }
+.preparation-summary { display: grid; gap: 16px; overflow-wrap: anywhere; }
+.preparation-summary h3 { margin: 0 0 6px; }
+.preparation-summary > h2 + p { margin-top: 0; }
+.preparation-summary li + li { margin-top: 8px; }
+.preparation-role { font-weight: 700; color: var(--brand); }
+.history-rounds { display: grid; gap: 12px; padding: 0; margin: 20px 0 0; list-style: none; }
+.history-session-heading, .history-rounds li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px 24px; }
+.history-session-heading { align-items: start; }
+.history-session-summary { overflow-wrap: anywhere; }
+.history-rounds li { align-items: center; padding-top: 12px; border-top: 1px solid var(--border); overflow-wrap: anywhere; }
+.history-round-text p { margin: 4px 0 0; }
+.history-memo { white-space: pre-wrap; overflow-wrap: anywhere; }
+.history-session-summary .interview-notes-form { margin-block: 0 16px; }
+.completion-notes { margin-bottom: 20px; }
+.consent-choice { display: flex; align-items: flex-start; gap: 8px; margin-top: 12px; }
+.consent-choice input { margin: .25em 0 0; }
+.report-video { display: block; width: 100%; max-height: 560px; margin-top: 14px; border-radius: 12px; background: #102f29; }
+.processing-progress { width: 100%; accent-color: var(--brand); }
+.history-filters { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)) auto; gap: 12px; align-items: end; }
+.history-filters .field { min-width: 0; }
+.narrow-panel { max-width: 620px; }
+.completion-highlight h3 { margin: 0 0 6px; font-size: 1rem; }
+.followup-question p + p { margin-top: 8px; }
+.completion-highlight { display: grid; gap: 18px; }
+.completion-highlight > h2 + * { margin-top: 0; }
+.completion-count { color: var(--brand); font-size: 1.3rem; font-weight: 700; }
+.completion-stats dd { font-variant-numeric: tabular-nums; }
+.completion-actions { margin-top: 20px; }
+
 .dialog { width: min(calc(100% - 36px), 560px); max-height: calc(100% - 36px); padding: clamp(20px, 4vw, 34px); margin: auto; border: 1px solid var(--border); border-radius: 20px; color: var(--ink); background: var(--paper); }
 .dialog::backdrop { background: rgb(23 47 42 / 42%); }
 .dialog p { margin-top: 12px; color: var(--muted); }
+.dialog p.form-error { color: #a62424; }
 .dialog .actions { justify-content: flex-end; margin-top: 24px; }
 
 @media (max-width: 760px) {
+  .history-filters { grid-template-columns: minmax(0, 1fr); }
+  .preparation-sources { grid-template-columns: minmax(0, 1fr); }
   .practice-setup-grid, .practice-room-grid, .practice-room-heading { grid-template-columns: minmax(0, 1fr); }
-  .setup-camera { margin-top: 0; }
   .header-inner { min-height: 62px; flex-wrap: wrap; gap: 0 12px; padding-block: 10px; }
   .main-nav { order: 1; width: 100%; gap: 14px; flex-wrap: wrap; }
   .header-caption { font-size: .76rem; max-width: 38%; text-align: end; }
-  .login-grid, .signup-grid, .dashboard-grid, .account-grid { grid-template-columns: minmax(0, 1fr); }
+  .login-grid, .signup-grid, .account-grid, .analysis-comparison { grid-template-columns: minmax(0, 1fr); }
   .signup-aside { padding-top: 0; }
   .stats .panel { padding: 12px; border-radius: 12px; }
 }

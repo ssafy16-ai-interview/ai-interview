@@ -1,52 +1,123 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { useRouter } from 'vue-router'
 import AppButton from '../components/AppButton.vue'
-import AppDialog from '../components/AppDialog.vue'
 import CameraPreview from '../components/CameraPreview.vue'
+import { EmailAuthError } from '../features/auth/emailApi'
+import { recordAnswer } from '../features/interview/capture'
 import {
-  ANSWER_LIMIT_SECONDS, formatTime, remainingSeconds, useInterviewPractice,
+  formatTime, remainingSeconds, useInterviewPractice,
 } from '../features/interview/practice'
+import { sessionApi, type CaptureMime } from '../features/interview/sessionApi'
 
 const practice = useInterviewPractice()
-const secondsLeft = ref(ANSWER_LIMIT_SECONDS)
+const router = useRouter()
+const answerLimit = practice.answerLimit
+const roundId = practice.kind === 'root' ? practice.serverRound?.roundId : undefined
+const captureTypes: CaptureMime[] = ['video/webm', 'video/mp4']
+const secondsLeft = ref(answerLimit)
 const hidePreview = ref(false)
-const confirmEnd = ref(false)
-const completed = ref(false)
-const showFinished = ref(false)
-const elapsed = computed(() => formatTime(ANSWER_LIMIT_SECONDS - secondsLeft.value))
+const phase = ref<'starting' | 'recording' | 'ending' | 'start-error' | 'end-error' | 'device-error'>('starting')
+const captureError = ref('')
+const recordingStopped = computed(() => phase.value === 'ending' || phase.value === 'end-error')
+const elapsed = computed(() => formatTime(answerLimit - secondsLeft.value))
 let interval: number | undefined
+let deadline = 0
+let stopRecording: ReturnType<typeof recordAnswer> | undefined
+let elapsedSeconds = 0
+let disposed = false
 
 function stopClock() {
   window.clearInterval(interval)
   interval = undefined
 }
 
-function complete() {
-  if (completed.value) return
-  completed.value = true
+async function complete() {
+  if (phase.value !== 'recording' && phase.value !== 'end-error') return
+  if (phase.value === 'recording') {
+    secondsLeft.value = remainingSeconds(deadline, performance.now())
+    elapsedSeconds = answerLimit - secondsLeft.value
+  }
+  phase.value = 'ending'
+  captureError.value = ''
   stopClock()
-  practice.stopCamera()
-  confirmEnd.value = false
-  showFinished.value = true
+  const recording = await stopRecording?.()
+  if (disposed) return
+  practice.stopDevices()
+  try {
+    if (roundId) await sessionApi.endCapture(roundId)
+  } catch (error) {
+    if (disposed) return
+    captureError.value = error instanceof EmailAuthError ? error.message : '답변 종료를 저장하지 못했어요. 다시 시도해 주세요.'
+    phase.value = 'end-error'
+    return
+  }
+  if (disposed || !practice.completeAnswer(elapsedSeconds)) return
+  practice.startAnalysis(recording ?? null)
+  void router.replace({ name: 'practice-processing' })
 }
 
-onMounted(() => {
-  const deadline = performance.now() + ANSWER_LIMIT_SECONDS * 1000
+async function beginCapture() {
+  phase.value = 'starting'
+  captureError.value = ''
+  let recorder: MediaRecorder
+  const mimeType = roundId ? captureTypes.find(type => MediaRecorder.isTypeSupported(type)) : undefined
+  try {
+    const stream = practice.recordingStream()
+    if (!stream || (roundId && !mimeType)) throw new Error('Capture unavailable')
+    recorder = new MediaRecorder(stream, mimeType ? { mimeType } : undefined)
+  } catch {
+    failDevice()
+    return
+  }
+  if (roundId && mimeType) {
+    try {
+      await sessionApi.startCapture(roundId, mimeType)
+    } catch (error) {
+      if (disposed) return
+      captureError.value = error instanceof EmailAuthError ? error.message : '촬영 시작을 저장하지 못했어요. 다시 시도해 주세요.'
+      phase.value = 'start-error'
+      return
+    }
+  }
+  if (disposed) return
+  try {
+    if (!practice.devicesReady) throw new Error('Capture interrupted')
+    stopRecording = recordAnswer(recorder)
+  } catch {
+    failDevice()
+    return
+  }
+  phase.value = 'recording'
+  deadline = performance.now() + answerLimit * 1000
   interval = window.setInterval(() => {
     secondsLeft.value = remainingSeconds(deadline, performance.now())
-    if (secondsLeft.value === 0) complete()
+    if (secondsLeft.value === 0) void complete()
   }, 250)
-})
+}
 
-onUnmounted(stopClock)
+function failDevice() {
+  phase.value = 'device-error'
+  captureError.value = '녹화를 시작하지 못했어요. 장치와 브라우저의 녹화 지원을 확인해 주세요.'
+  practice.stopDevices()
+}
+
+onMounted(() => { void beginCapture() })
+
+onUnmounted(() => {
+  disposed = true
+  stopClock()
+  void stopRecording?.()
+})
 </script>
 
 <template>
   <div class="page">
     <div class="practice-room-heading">
       <div class="page-heading">
-        <p class="practice-label">면접 질문</p>
+        <p class="practice-label">{{ practice.kind === 'retry' ? '다시 답변' : practice.kind === 'followup' ? `꼬리질문 ${practice.followupsUsed}` : '면접 질문' }}</p>
         <h1>{{ practice.question }}</h1>
+        <p v-if="practice.serverRound && practice.kind === 'root'" class="muted">면접 세션과 첫 질문을 저장했어요.</p>
       </div>
       <section class="panel timer-panel" aria-label="답변 시간">
         <h2>남은 시간</h2>
@@ -56,45 +127,31 @@ onUnmounted(stopClock)
     <div class="practice-room-grid">
       <section class="room-camera" aria-label="답변 화면">
         <CameraPreview :stream="practice.stream" :hidden="hidePreview">
-          <template #title>{{ completed ? '연습을 마쳤어요' : hidePreview ? '미리보기를 숨겼어요' : '카메라가 꺼졌어요' }}</template>
-          {{ completed ? '카메라가 꺼졌어요.' : hidePreview && practice.stream ? '카메라 연결은 유지되고 있어요.' : '카메라를 다시 켜려면 설정 화면으로 돌아가 주세요.' }}
+          <template #title>{{ recordingStopped ? '촬영을 마쳤어요' : hidePreview ? '미리보기를 숨겼어요' : '카메라가 꺼졌어요' }}</template>
+          {{ recordingStopped ? '카메라가 꺼졌어요.' : hidePreview && practice.stream ? '카메라 연결은 유지되고 있어요.' : '카메라를 다시 켜려면 설정 화면으로 돌아가 주세요.' }}
         </CameraPreview>
         <div class="actions">
-          <p class="camera-state">{{ completed ? '연습 종료' : '연습 중' }} · {{ elapsed }} / {{ formatTime(ANSWER_LIMIT_SECONDS) }}</p>
+          <p class="camera-state" role="status">{{ phase === 'starting' ? '촬영 준비 중' : phase === 'recording' ? '녹화 중'
+            : phase === 'ending' ? '답변 종료 저장 중' : phase === 'end-error' ? '종료 저장 필요' : '촬영 시작 대기' }} · {{ elapsed }} / {{ formatTime(answerLimit) }}</p>
           <AppButton v-if="practice.stream" variant="secondary" @click="hidePreview = !hidePreview">
             {{ hidePreview ? '미리보기 보이기' : '미리보기 숨기기' }}
           </AppButton>
         </div>
-        <p v-if="!practice.stream && !completed" class="form-error" role="alert">카메라 연결이 끊겼어요.</p>
-        <p class="muted">5분이 지나면 연습이 자동으로 끝나요.</p>
+        <p v-if="captureError" class="form-error" role="alert">{{ captureError }}</p>
+        <p v-else-if="!practice.devicesReady && phase === 'recording'" class="form-error" role="alert">카메라나 마이크 연결이 끊겼어요.</p>
+        <p class="muted">남은 시간이 다 되면 답변을 자동으로 종료해요.</p>
       </section>
       <aside class="panel practice-tip">
         <h2>지금은 답변에 집중하세요</h2>
         <p><strong>본인의 경험과 행동, 결과를 차례로 이야기해 주세요.</strong></p>
-        <p class="muted">이번 연습에서는 카메라 미리보기와 답변 시간을 확인할 수 있어요.</p>
-        <div v-if="!completed" class="actions">
-          <AppButton @click="complete">답변 완료</AppButton>
-          <AppButton variant="secondary" @click="confirmEnd = true">면접 종료</AppButton>
-        </div>
-        <div v-else class="actions">
-          <AppButton :to="{ name: 'practice-setup' }" variant="secondary">다시 연습하기</AppButton>
-          <AppButton :to="{ name: 'home' }">홈으로</AppButton>
+        <p class="muted">녹화는 이 탭에서만 재생할 수 있어요.</p>
+        <div class="actions">
+          <AppButton v-if="phase === 'device-error'" :to="{ name: practice.result ? 'practice-result' : 'practice-setup' }">다시 준비하기</AppButton>
+          <AppButton v-else-if="phase === 'start-error'" @click="beginCapture">촬영 시작 다시 시도</AppButton>
+          <AppButton v-else-if="phase === 'end-error'" @click="complete">종료 저장 다시 시도</AppButton>
+          <AppButton v-else-if="phase === 'recording'" @click="complete">답변 종료</AppButton>
         </div>
       </aside>
     </div>
-    <AppDialog v-model="confirmEnd" title="면접 연습을 마칠까요?">
-      <p>연습을 마치면 카메라가 꺼져요.</p>
-      <template #actions>
-        <AppButton variant="secondary" @click="confirmEnd = false">계속 답변</AppButton>
-        <AppButton @click="complete">연습 마치기</AppButton>
-      </template>
-    </AppDialog>
-    <AppDialog v-model="showFinished" title="연습을 마쳤어요">
-      <p>영상은 저장되지 않았어요.</p>
-      <template #actions>
-        <AppButton :to="{ name: 'practice-setup' }" variant="secondary">다시 연습하기</AppButton>
-        <AppButton :to="{ name: 'home' }">홈으로</AppButton>
-      </template>
-    </AppDialog>
   </div>
 </template>

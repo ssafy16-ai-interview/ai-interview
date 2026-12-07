@@ -1,8 +1,14 @@
 import { defineStore } from 'pinia'
-import { ref, shallowRef } from 'vue'
+import { computed, reactive, ref, shallowReactive } from 'vue'
+import { getLanguageExample, nonverbalExample, NONVERBAL_PREVIEW_DELAY_MS } from './exampleFeedback.ts'
+import type { InterviewPreparation } from './preparation.ts'
+import { previewPhase, type PreviewScenario } from './capture.ts'
 
 export const ANSWER_LIMIT_SECONDS = 300
 export const QUESTION_LIMIT = 2000
+export const FOLLOWUP_LIMIT = 2
+const RETRY_LIMIT = 3
+type RoundKind = 'root' | 'followup' | 'retry'
 
 export const sampleQuestions = [
   '팀원과 의견이 달랐던 경험을 이야기해 주세요.',
@@ -10,17 +16,30 @@ export const sampleQuestions = [
   '최근에 배운 것을 실제 과제에 적용했던 경험을 이야기해 주세요.',
 ] as const
 
-type CameraError = 'permission' | 'missing' | 'unavailable' | 'unsupported' | 'ended'
-
-export const cameraMessages: Record<CameraError, string> = {
-  permission: '브라우저의 사이트 설정에서 카메라를 허용한 뒤 다시 시도해 주세요.',
-  missing: '카메라를 찾을 수 없어요. 웹캠이 연결되어 있는지 확인해 주세요.',
-  unavailable: '카메라를 켤 수 없어요. 카메라를 사용하는 다른 앱이 있다면 닫은 뒤 다시 시도해 주세요.',
-  unsupported: '이 환경에서는 카메라를 열 수 없어요. 지원되는 브라우저에서 페이지를 열어 주세요.',
-  ended: '카메라 연결이 끊겼어요.',
+type DeviceError = 'permission' | 'missing' | 'unavailable' | 'unsupported' | 'ended'
+export const deviceLabels = { camera: '카메라', microphone: '마이크' } as const
+type Device = keyof typeof deviceLabels
+export interface PracticeResult {
+  question: string
+  durationSeconds: number
+  number: number
+  nonverbalReadyAt: number
+  language: ReturnType<typeof getLanguageExample>
+  nonverbal: typeof nonverbalExample
+  followupStarted: boolean
+  kind?: RoundKind
+  scenario?: PreviewScenario
 }
 
-function getCameraError(error: unknown): CameraError {
+export const deviceMessages: Record<DeviceError, string> = {
+  permission: '권한 요청이 차단됐어요. 사이트 설정과 Windows 개인정보 설정에서 접근을 확인해 주세요.',
+  missing: '연결된 장치를 찾지 못했어요. 연결을 확인한 뒤 다시 시도해 주세요.',
+  unavailable: '장치를 열지 못했어요. 이 장치를 사용 중인 다른 앱을 닫고 다시 시도해 주세요.',
+  unsupported: '이 환경에서 장치에 접근할 수 없어요. Chrome 또는 Edge에서 미리보기 주소를 직접 열어 보세요.',
+  ended: '연결이 끊겼어요. 장치를 다시 연결해 주세요.',
+}
+
+function getDeviceError(error: unknown): DeviceError {
   const name = error instanceof Error ? error.name : ''
   if (name === 'NotAllowedError' || name === 'SecurityError') return 'permission'
   if (name === 'NotFoundError' || name === 'OverconstrainedError') return 'missing'
@@ -36,72 +55,239 @@ export function formatTime(seconds: number) {
 }
 
 export const useInterviewPractice = defineStore('interview-practice', () => {
-  const stream = shallowRef<MediaStream | null>(null)
-  const requesting = ref(false)
-  const cameraError = ref<CameraError | null>(null)
+  const devices = shallowReactive<Record<Device, MediaStream | null>>({ camera: null, microphone: null })
+  const requesting = reactive({ camera: false, microphone: false })
+  const deviceErrors = reactive<Record<Device, DeviceError | null>>({ camera: null, microphone: null })
+  const stream = computed(() => devices.camera)
+  const devicesReady = computed(() => Boolean(devices.camera && devices.microphone))
   const question = ref('')
-  let requestVersion = 0
+  const answerLimit = ref(ANSWER_LIMIT_SECONDS)
+  const serverRound = ref<{ sessionId: string; roundId: string } | null>(null)
+  const preparation = ref<InterviewPreparation>({ role: '', posting: '', introduction: '' })
+  const preparationConfirmed = ref(false)
+  const practiceRole = ref('')
+  const rounds = ref<PracticeResult[]>([])
+  const result = computed(() => rounds.value.at(-1) ?? null)
+  const followupsUsed = ref(0)
+  const pendingFollowup = ref(false)
+  const pendingRetry = ref(false)
+  const retriesUsed = ref(0)
+  const kind = ref<RoundKind>('root')
+  const recordingConsent = ref(false)
+  const scenario = ref<PreviewScenario>('normal')
+  const analysisStartedAt = ref(0)
+  const analysisAttempt = ref(0)
+  const analysisReady = ref(true)
+  const recordingUrl = ref('')
+  const sessionFinished = ref(false)
+  const savedSessionId = ref('')
+  const nextFollowup = computed(() => {
+    if (sessionFinished.value || !analysisReady.value || result.value?.scenario === 'partial'
+      || question.value || followupsUsed.value >= FOLLOWUP_LIMIT || result.value?.followupStarted) return null
+    return result.value?.language.followup ?? null
+  })
+  const canRetry = computed(() => Boolean(result.value) && analysisReady.value && !sessionFinished.value
+    && !question.value && retriesUsed.value < RETRY_LIMIT)
+  const totalSeconds = computed(() => rounds.value.reduce((total, round) => total + round.durationSeconds, 0))
+  const requestVersion = { camera: 0, microphone: 0 }
 
-  function stopCamera() {
-    requestVersion++
-    requesting.value = false
-    const current = stream.value
-    stream.value = null
+  function stopDevice(device: Device) {
+    requestVersion[device]++
+    requesting[device] = false
+    const current = devices[device]
+    devices[device] = null
+    deviceErrors[device] = null
     current?.getTracks().forEach(track => track.stop())
   }
 
-  async function startCamera(
+  function stopDevices() {
+    stopDevice('camera')
+    stopDevice('microphone')
+  }
+
+  function recordingStream() {
+    if (!devices.camera || !devices.microphone) return null
+    return new MediaStream([...devices.camera.getVideoTracks(), ...devices.microphone.getAudioTracks()])
+  }
+
+  async function startDevice(
+    device: Device,
     mediaDevices: Pick<MediaDevices, 'getUserMedia'> | undefined = globalThis.navigator?.mediaDevices,
   ) {
-    if (requesting.value || stream.value) return
-    cameraError.value = null
+    if (requesting[device] || devices[device]) return
+    deviceErrors[device] = null
     if (!mediaDevices?.getUserMedia) {
-      cameraError.value = 'unsupported'
+      deviceErrors[device] = 'unsupported'
       return
     }
 
-    const version = ++requestVersion
-    requesting.value = true
+    const version = ++requestVersion[device]
+    requesting[device] = true
     try {
+      const video = device === 'camera'
       const next = await mediaDevices.getUserMedia({
-        audio: false,
-        video: { width: { ideal: 1280 }, height: { ideal: 720 } },
+        audio: !video,
+        video: video ? { width: { ideal: 1280 }, height: { ideal: 720 } } : false,
       })
-      if (version !== requestVersion) {
+      if (version !== requestVersion[device]) {
         next.getTracks().forEach(track => track.stop())
         return
       }
-      const videoTrack = next.getVideoTracks().find(track => track.readyState === 'live')
-      if (!videoTrack) {
+      const track = (video ? next.getVideoTracks() : next.getAudioTracks()).find(track => track.readyState === 'live')
+      if (!track) {
         next.getTracks().forEach(track => track.stop())
-        cameraError.value = 'missing'
+        deviceErrors[device] = 'missing'
         return
       }
-      stream.value = next
-      videoTrack.addEventListener('ended', () => {
-        if (stream.value !== next) return
-        stopCamera()
-        cameraError.value = 'ended'
+      devices[device] = next
+      track.addEventListener('ended', () => {
+        if (devices[device] !== next) return
+        stopDevice(device)
+        deviceErrors[device] = 'ended'
       }, { once: true })
     } catch (error) {
-      if (version === requestVersion) cameraError.value = getCameraError(error)
+      if (version === requestVersion[device]) deviceErrors[device] = getDeviceError(error)
     } finally {
-      if (version === requestVersion) requesting.value = false
+      if (version === requestVersion[device]) requesting[device] = false
     }
   }
 
-  function begin(text: string) {
+  function begin(text: string, limit = ANSWER_LIMIT_SECONDS, origin: typeof serverRound.value = null) {
     const value = text.trim()
-    if (!stream.value || !value || value.length > QUESTION_LIMIT) return false
+    if (!devicesReady.value || question.value || rounds.value.length || !value || value.length > QUESTION_LIMIT) return false
     question.value = value
+    answerLimit.value = limit
+    serverRound.value = origin
+    kind.value = 'root'
+    return true
+  }
+
+  function completeAnswer(durationSeconds: number, now = Date.now()) {
+    if (!question.value) return false
+    rounds.value.push({
+      question: question.value,
+      durationSeconds: Math.min(answerLimit.value, Math.max(0, Math.floor(durationSeconds))),
+      number: rounds.value.length + 1,
+      nonverbalReadyAt: now + NONVERBAL_PREVIEW_DELAY_MS,
+      language: getLanguageExample(followupsUsed.value, question.value === sampleQuestions[1]),
+      nonverbal: nonverbalExample,
+      followupStarted: false,
+      kind: kind.value,
+      scenario: scenario.value,
+    })
+    question.value = ''
+    stopDevices()
+    return true
+  }
+
+  function prepareFollowup() {
+    if (!nextFollowup.value || pendingFollowup.value) return false
+    pendingFollowup.value = true
+    return true
+  }
+
+  function cancelFollowupPreview() {
+    pendingFollowup.value = false
+    pendingRetry.value = false
+    stopDevices()
+  }
+
+  function startFollowup() {
+    const candidate = nextFollowup.value
+    const parent = result.value
+    if (!pendingFollowup.value || !devicesReady.value || !candidate || !parent) return false
+    parent.followupStarted = true
+    followupsUsed.value++
+    pendingFollowup.value = false
+    question.value = candidate.question
+    kind.value = 'followup'
+    return true
+  }
+
+  function prepareRetry() {
+    if (!canRetry.value || pendingRetry.value) return false
+    pendingRetry.value = true
+    return true
+  }
+
+  function startRetry() {
+    if (!pendingRetry.value || !canRetry.value || !devicesReady.value || !result.value) return false
+    question.value = result.value.question
+    pendingRetry.value = false
+    retriesUsed.value++
+    kind.value = 'retry'
+    return true
+  }
+
+  function resetRecording() {
+    if (recordingUrl.value) URL.revokeObjectURL(recordingUrl.value)
+    recordingUrl.value = ''
+  }
+
+  function startAnalysis(recording: Blob | null) {
+    resetRecording()
+    if (recording) recordingUrl.value = URL.createObjectURL(recording)
+    analysisAttempt.value = 1
+    analysisStartedAt.value = Date.now()
+    analysisReady.value = false
+  }
+
+  function analysisPhase(now: number) {
+    return previewPhase(result.value?.scenario ?? 'normal', analysisAttempt.value, now - analysisStartedAt.value)
+  }
+
+  function retryAnalysis() {
+    const phase = analysisPhase(Date.now())
+    if (phase !== 'upload-error' && phase !== 'analysis-error') return
+    analysisAttempt.value++
+    analysisStartedAt.value = Date.now()
+  }
+
+  function openAnalysis() {
+    if (!result.value || analysisPhase(Date.now()) !== 'ready') return false
+    analysisReady.value = true
+    return true
+  }
+
+  function cancelAnswer() {
+    question.value = ''
+    stopDevices()
+  }
+
+  function finishSession(savedId = '') {
+    if (!result.value || question.value) return false
+    if (pendingFollowup.value || pendingRetry.value) cancelFollowupPreview()
+    sessionFinished.value = true
+    savedSessionId.value = savedId
     return true
   }
 
   function reset() {
-    stopCamera()
-    cameraError.value = null
+    stopDevices()
     question.value = ''
+    answerLimit.value = ANSWER_LIMIT_SECONDS
+    serverRound.value = null
+    rounds.value = []
+    preparation.value = { role: '', posting: '', introduction: '' }
+    preparationConfirmed.value = false
+    practiceRole.value = ''
+    followupsUsed.value = 0
+    pendingFollowup.value = false
+    pendingRetry.value = false
+    retriesUsed.value = 0
+    recordingConsent.value = false
+    scenario.value = 'normal'
+    analysisReady.value = true
+    analysisAttempt.value = 0
+    analysisStartedAt.value = 0
+    resetRecording()
+    sessionFinished.value = false
+    savedSessionId.value = ''
   }
 
-  return { stream, requesting, cameraError, question, startCamera, stopCamera, begin, reset }
+  return { stream, devices, devicesReady, requesting, deviceErrors, recordingStream, question, answerLimit, serverRound, result, rounds, sessionFinished, savedSessionId,
+    preparation, preparationConfirmed, practiceRole, recordingConsent, scenario, kind, recordingUrl, analysisReady,
+    followupsUsed, totalSeconds, pendingFollowup, nextFollowup, startDevice, stopDevice, stopDevices, begin,
+    completeAnswer, prepareFollowup, cancelFollowupPreview, startFollowup, cancelAnswer, finishSession, reset,
+    pendingRetry, canRetry, prepareRetry, startRetry, startAnalysis, analysisPhase, retryAnalysis, openAnalysis, resetRecording }
 })

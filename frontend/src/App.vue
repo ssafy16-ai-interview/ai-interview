@@ -1,16 +1,7 @@
 <script setup lang="ts">
-import { ref } from 'vue'
-import AppDialog from './components/AppDialog.vue'
 import { usePreviewAuth } from './features/auth/preview'
 
 const auth = usePreviewAuth()
-const upcoming = ref('')
-const dialogOpen = ref(false)
-
-function showUpcoming(feature: string) {
-  upcoming.value = feature
-  dialogOpen.value = true
-}
 </script>
 
 <template>
@@ -20,8 +11,8 @@ function showUpcoming(feature: string) {
       <RouterLink :to="{ name: auth.user ? 'home' : 'login' }" class="wordmark">다음 <span>/</span> 면접 연습</RouterLink>
       <nav v-if="auth.user" class="main-nav" aria-label="주 메뉴">
         <RouterLink :to="{ name: 'home' }">홈</RouterLink>
-        <RouterLink :to="{ name: 'practice-setup' }">면접 연습</RouterLink>
-        <button type="button" @click="showUpcoming('내 면접 기록')">내 면접 기록</button>
+        <RouterLink :to="{ name: 'practice-preparation' }">면접 연습</RouterLink>
+        <RouterLink :to="{ name: 'history' }">내 면접 기록</RouterLink>
         <RouterLink :to="{ name: 'account' }">마이페이지</RouterLink>
       </nav>
       <span v-if="auth.user" class="header-caption">{{ auth.user.name }} 님</span>
@@ -31,7 +22,4 @@ function showUpcoming(feature: string) {
   <main id="content" class="shell" tabindex="-1">
     <RouterView />
   </main>
-  <AppDialog v-model="dialogOpen" title="이용 안내">
-    <p>{{ upcoming }} 기능을 준비 중이에요.</p>
-  </AppDialog>
 </template>

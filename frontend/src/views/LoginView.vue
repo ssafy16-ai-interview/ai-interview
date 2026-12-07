@@ -2,35 +2,35 @@
 import { ref } from 'vue'
 import { useRouter } from 'vue-router'
 import AppButton from '../components/AppButton.vue'
-import AppDialog from '../components/AppDialog.vue'
 import AppField from '../components/AppField.vue'
 import SocialButtons from '../components/SocialButtons.vue'
 import { usePreviewAuth } from '../features/auth/preview'
+import { authErrorMessage } from '../features/auth/emailApi'
 
 const auth = usePreviewAuth()
 const router = useRouter()
 const email = ref('')
 const passphrase = ref('')
 const error = ref('')
-const notice = ref('')
-const dialogOpen = ref(false)
+const pending = ref(false)
 
-function showNotice(message: string) {
-  notice.value = message
-  dialogOpen.value = true
+async function submit() {
+  if (pending.value) return
+  pending.value = true
+  error.value = ''
+  try {
+    await auth.login(email.value, passphrase.value)
+    passphrase.value = ''
+    await router.push({ name: 'home' })
+  } catch (cause) {
+    error.value = authErrorMessage(cause)
+  } finally {
+    pending.value = false
+  }
 }
 
-function submit() {
-  if (!auth.enabled) {
-    showNotice('이메일 로그인은 계정 서비스 연결 후 이용할 수 있어요.')
-    return
-  }
-  if (!auth.login(email.value, passphrase.value)) {
-    error.value = '가입한 테스트 이메일과 비밀번호를 확인해 주세요.'
-    return
-  }
-  passphrase.value = ''
-  void router.push({ name: 'home' })
+function enterDemo() {
+  if (auth.loginDemo()) void router.push({ name: 'home' })
 }
 </script>
 
@@ -53,23 +53,26 @@ function submit() {
       <section class="panel auth-panel" aria-labelledby="login-title">
         <h2 id="login-title">다시 만나서 반가워요</h2>
         <p class="muted">로그인하고 나의 연습을 이어가세요.</p>
-        <p v-if="auth.enabled" class="preview-note">화면 미리보기입니다. 테스트용 정보로 회원가입해 주세요.</p>
+        <p v-if="auth.expired" class="form-error" role="alert">로그인 시간이 만료됐어요. 다시 로그인해 주세요.</p>
+        <p v-if="auth.enabled" class="preview-note">실험용 계정으로 면접 연습을 미리 볼 수 있어요.</p>
         <form class="form" @submit.prevent="submit" @input="error = ''">
           <AppField v-model="email" type="email" label="이메일" autocomplete="username" placeholder="you@example.com" />
           <AppField v-model="passphrase" type="password" label="비밀번호" autocomplete="current-password" placeholder="비밀번호를 입력해 주세요" />
           <p v-if="error" class="form-error" role="alert">{{ error }}</p>
-          <div class="actions"><AppButton type="submit">로그인</AppButton></div>
+          <div class="actions">
+            <AppButton type="submit" :disabled="pending">{{ pending ? '로그인 중' : '로그인' }}</AppButton>
+            <AppButton v-if="auth.enabled" variant="secondary" :disabled="pending" @click="enterDemo">실험용 계정으로 시작</AppButton>
+          </div>
         </form>
         <div class="actions account-prompt">
           <span>아직 계정이 없나요?</span>
           <AppButton :to="{ name: 'signup' }" variant="secondary">회원가입</AppButton>
         </div>
-        <AppButton variant="text" @click="showNotice('비밀번호 재설정은 계정 서비스 연결 후 이용할 수 있어요.')">비밀번호를 잊으셨나요?</AppButton>
+        <AppButton variant="text" :to="{ name: 'password-reset' }">비밀번호를 잊으셨나요?</AppButton>
         <p class="social-label">또는 소셜 계정으로 로그인</p>
-        <SocialButtons @select="showNotice(`${$event} 로그인 연결을 준비 중이에요.`)" />
+        <SocialButtons />
       </section>
     </div>
     <p class="page-note">영상과 음성은 면접 분석에 사용됩니다. 처리 안내는 가입 및 촬영 전에 확인할 수 있어요.</p>
-    <AppDialog v-model="dialogOpen" title="이용 안내"><p>{{ notice }}</p></AppDialog>
   </div>
 </template>
