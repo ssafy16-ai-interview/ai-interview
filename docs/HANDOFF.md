@@ -54,7 +54,8 @@ bash scripts/check.sh
    - 6차: STT는 faster-whisper small이 CER 17%·실시간 0.17배, GMS whisper-1은 CER 21%. LLM은 gpt-4.1-mini 17.4초
    - 7차: 실시간 JPEG 경로로 녹화 후 남는 비전 처리 0.012초
    - 남은 것: 실제 5분 답변으로 LLM 시간 재기, MEDIA-02에서 실제 브라우저로 다시 확인
-5. AI-02: 기록은 `docs/research/ai-02-behavior.md` 1~5차. 규칙은 서비스 코드 `vision/app/`으로 옮겼다(`observe()` → ObservationBatch events·quality).
+5. vision-api(12-07): `vision/app/main.py` FastAPI + `vision/Dockerfile`. 녹화 중 프레임 WebSocket 수신 → 실시간 MediaPipe 추론 → 종료 시 ObservationBatch 를 api `POST /internal/v1/rounds/{id}/observations` 로 전송. 승규 확인 필요 [제안] 3건: 입장권 형식(HMAC, `app/service/ticket.py`), 내부 API Bearer 토큰, rotation_deg 방향. 음성(STT) 미연결
+5-1. AI-02: 기록은 `docs/research/ai-02-behavior.md` 1~5차. 규칙은 서비스 코드 `vision/app/`으로 옮겼다(`observe()` → ObservationBatch events·quality).
    - 남은 것:
      - 대본 촬영 2종(머리·안경 만지기, 몸 흔들림). 공개 데이터를 찾았지만 없다(5차). 촬영 안내와 평가 도구 `label_eval.py` 는 준비됨(7차)
      - `review.csv` 사람 검수

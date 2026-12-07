@@ -1,0 +1,3 @@
+# 테스트용(FastAPI TestClient 가 httpx 를 쓴다)
+-r requirements.txt
+httpx==0.29.0
