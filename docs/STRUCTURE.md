@@ -235,6 +235,8 @@ Mapper XML은 `api/src/main/resources/mapper/interview/`에 둔다.
 - Refresh Token 해시 저장·회전·재사용 탐지·family 폐기 정책을 구현한다.
 - 쿠키 기반 인증 엔드포인트는 CSRF·Origin 검증을 적용한다.
 
+`backend/api/...`의 `media/`는 S3 청크·원본 저장과 MySQL 메타데이터를 담당한다. `S3_BUCKET`과 `AWS_REGION`은 Spring 실행 환경에 설정한다. Vue는 `frontend/src/features/interview/videoUpload.ts`를 통해 Spring의 업로드 API를 호출한다. [개발용 S3 연결 절차](research/media-01-s3.md)
+
 ## 5. 영상 분석: vision
 
 ```text
