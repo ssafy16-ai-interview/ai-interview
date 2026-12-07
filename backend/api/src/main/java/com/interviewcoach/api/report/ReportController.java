@@ -1,0 +1,117 @@
+package com.interviewcoach.api.report;
+
+import com.interviewcoach.api.ApiResponses;
+import java.util.List;
+import java.util.UUID;
+import org.springframework.http.CacheControl;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+@RestController
+@RequestMapping("/api/v1/rounds")
+class ReportController {
+    private final ReportMapper store;
+    private final JsonMapper json;
+
+    ReportController(ReportMapper store, JsonMapper json) {
+        this.store = store;
+        this.json = json;
+    }
+
+    record RoundStatus(String round_id, String status, int input_revision, JsonNode stages,
+                       List<Integer> missing_sequences, long elapsed_since_finish_ms, String report_id,
+                       List<String> retryable_stages) {}
+    record Report(String report_id, String round_id, int version, int input_revision, String status,
+                  String summary, JsonNode strengths, List<Card> items, JsonNode limitations, Versions versions) {}
+    record Card(String id, String category, String observation, String explanation, String suggestion,
+                List<JsonNode> evidence) {}
+    record Versions(String model, String prompt, String rubric) {}
+    record Transcript(int revision, List<ReportMapper.Span> spans) {}
+
+    @GetMapping("/{id}/status")
+    ResponseEntity<ApiResponses.Success<RoundStatus>> status(@AuthenticationPrincipal Jwt jwt, @PathVariable String id) {
+        var row = ownedRound(jwt, id);
+        return ApiResponses.success(200, new RoundStatus(id, row.status(), row.revision(), json.readTree(row.stages()),
+            List.of(), row.elapsed(), row.reportId(), row.languageRetryable() ? List.of("language") : List.of()));
+    }
+
+    @GetMapping("/{id}/report")
+    @Transactional(readOnly = true)
+    public ResponseEntity<ApiResponses.Success<Report>> report(@AuthenticationPrincipal Jwt jwt,
+        @PathVariable String id, @RequestParam(required = false) Integer version) {
+        var row = ownedRound(jwt, id);
+        if (version != null && version < 1) throw invalidQuery();
+        var report = store.report(id, row.revision(), version);
+        if (report == null) throw new Problem(409, "REPORT_NOT_READY", "분석 결과가 아직 준비되지 않았어요.");
+        var cards = store.cards(report.id()).stream().map(card -> new Card(card.id(), card.category(),
+            card.observation(), card.explanation(), card.suggestion(), List.of())).toList();
+        return ApiResponses.success(200, new Report(report.id(), id, report.version(), report.revision(),
+            report.status(), report.summary(), json.readTree(report.strengths()), cards,
+            json.readTree(report.limitations()), new Versions(report.model(), report.prompt(), report.rubric())));
+    }
+
+    @GetMapping("/{id}/transcript")
+    @Transactional(readOnly = true)
+    public ResponseEntity<ApiResponses.Success<Transcript>> transcript(@AuthenticationPrincipal Jwt jwt,
+        @PathVariable String id, @RequestParam(required = false) Integer revision) {
+        var row = ownedRound(jwt, id);
+        if (revision != null && revision < 1) throw invalidQuery();
+        if (revision == null && row.reportId() == null) throw notFound();
+        var transcript = revision == null ? store.reportTranscript(id, row.reportId()) : store.transcript(id, revision);
+        if (transcript == null) throw notFound();
+        return ApiResponses.success(200, new Transcript(transcript.revision(), store.spans(transcript.id())));
+    }
+
+    private ReportMapper.Status ownedRound(Jwt jwt, String id) {
+        if (id.length() != 36) throw notFound();
+        try {
+            if (!UUID.fromString(id).toString().equals(id)) throw notFound();
+        } catch (IllegalArgumentException invalidId) {
+            throw notFound();
+        }
+        var round = store.status(id, jwt.getSubject());
+        if (round == null) throw notFound();
+        return round;
+    }
+
+    private static Problem notFound() {
+        return new Problem(404, "NOT_FOUND", "면접 결과를 찾을 수 없어요.");
+    }
+
+    private static Problem invalidQuery() {
+        return new Problem(400, "INVALID_QUERY", "조회 조건을 확인해 주세요.");
+    }
+
+    @ExceptionHandler(MethodArgumentTypeMismatchException.class)
+    ResponseEntity<ApiResponses.Failure> invalidParameter() {
+        return failure(invalidQuery());
+    }
+
+    @ExceptionHandler(Problem.class)
+    ResponseEntity<ApiResponses.Failure> failure(Problem ex) {
+        return ResponseEntity.status(ex.status).cacheControl(CacheControl.noStore())
+            .body(ApiResponses.failure(ex.status, ex.code, ex.getMessage()));
+    }
+
+    private static final class Problem extends RuntimeException {
+        private final int status;
+        private final String code;
+
+        private Problem(int status, String code, String message) {
+            super(message);
+            this.status = status;
+            this.code = code;
+        }
+    }
+}

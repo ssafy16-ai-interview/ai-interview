@@ -27,6 +27,10 @@ function update() {
 }
 
 onMounted(() => {
+  if (practice.serverRound) {
+    void router.replace({ name: 'history-round', params: { sessionId: practice.serverRound.sessionId, roundNumber: 1 } })
+    return
+  }
   timer = window.setInterval(update, 100)
   update()
 })

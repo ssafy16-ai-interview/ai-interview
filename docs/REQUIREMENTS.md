@@ -23,8 +23,8 @@
 | MEDIA-02 | FE/AI | 환경 점검·촬영·실시간 전송 | FE-04, MEDIA-01, AI-01 | 승규(FE)·진영(vision 수신) | 진행 중 (첫 질문 촬영 시작·종료 상태와 서버 시각 저장, 업로드·실시간 전송 후속) | `ApiApplicationTest#savesOwnedCaptureStateAndTimesOnceAcrossRetries`, C-13 |
 | PIPE-01 | BE/AI | RabbitMQ 비동기 분석 | ENV-01, CORE-01 | 승규(api)·진영(worker) | 진행 중 (언어 결과 수신·부분 보고서 저장, 중복·이전 lease 차단. 실제 Worker 수신·전사 조회·outbox·재시도 후속) | `AnalysisBrokerIntegrationTest`, `StoredAnalysisResultTest`, `docs/research/pipe-01-rabbitmq.md` |
 | AI-03 | BE/AI | Spring AI 언어 피드백 | AI-01, PIPE-01 | 진영 | 진행 중 (ai-worker 언어 피드백 첫 구현: 판정·근거 ID 검증·꼬리질문 선택·말하기 지표, 단위 테스트 10개, GMS 1회 확인. 메시지 수신·저장 연결 남음) | `backend/ai-worker/.../feedback/`, `LanguageFeedbackServiceTest`·`FeedbackValidatorTest`·`SpeechMetricsTest` |
-| REPORT-01 | BE | 보고서 조립·상태·SSE | AI-02, AI-03, MEDIA-01 | 승규 | 미착수 | |
-| FE-02 | FE | 분석·보고서·증빙 UI | REPORT-01, FE-01 | 승규 | 미착수 | |
+| REPORT-01 | BE | 보고서 조립·상태·SSE | AI-02, AI-03, MEDIA-01 | 승규 | 진행 중 (본인 라운드 상태·언어 부분 보고서·전사 조회. 행동·영상 증빙 조립, SSE와 서버 처리 제한은 후속) | `ReportController`, `StoredAnalysisResultTest` |
+| FE-02 | FE | 분석·보고서·증빙 UI | REPORT-01, FE-01 | 승규 | 진행 중 (실계정 언어 피드백은 상태·보고서·전사 API를 조회) | `ServerRoundReport.vue` |
 | FLOW-01 | BE/FE/AI | 꼬리질문 2회·재답변·마치기 | FE-02, AI-03 | 승규(흐름·화면)·진영(꼬리질문 생성, ai-worker) | 미착수 | |
 | HISTORY-01 | BE/FE | 홈·면접 기록·기간 필터 | CORE-01, REPORT-01 | 승규 | 미착수 | |
 | COMPARE-01 | BE/AI | 이전 피드백 자동 비교 | REPORT-01, AI-02 | 진영 | 진행 중 (비교 규칙 첫 구현: 정의 버전·측정 불가·관측 시간 부족은 비교 불가, 임계값 검증 전은 PENDING_CRITERIA, 방향별 개선·연습 필요. 단위 테스트 8개. 말하기·비언어 지표 → report_metrics 줄 → 보고서 단위 비교(compareReport)와 테스트 10개(12-05). 비언어 지표 연결과 저장은 REPORT-01 뒤) | `backend/ai-worker/.../compare/FeedbackComparator.java`, `FeedbackComparatorTest` |

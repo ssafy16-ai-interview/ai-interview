@@ -79,6 +79,9 @@ class AuthSecurity {
                 .requestMatchers("/api/v1/me").authenticated()
                 .requestMatchers(routes.matcher(HttpMethod.POST, "/api/v1/sessions"),
                     routes.matcher(HttpMethod.GET, "/api/v1/sessions/{sessionId}"),
+                    routes.matcher(HttpMethod.GET, "/api/v1/rounds/{roundId}/status"),
+                    routes.matcher(HttpMethod.GET, "/api/v1/rounds/{roundId}/report"),
+                    routes.matcher(HttpMethod.GET, "/api/v1/rounds/{roundId}/transcript"),
                     routes.matcher(HttpMethod.POST, "/api/v1/rounds/{roundId}/cancel"), startCapture, endCapture).authenticated()
                 .anyRequest().denyAll())
             .build();

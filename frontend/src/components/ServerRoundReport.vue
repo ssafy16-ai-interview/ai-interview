@@ -1,0 +1,126 @@
+<script setup lang="ts">
+import { computed, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
+import AppButton from './AppButton.vue'
+import { sessionApi, type RoundStatus, type ServerReport } from '../features/interview/sessionApi'
+
+const props = defineProps<{ nonverbal?: boolean }>()
+const route = useRoute()
+const question = ref('')
+const report = ref<ServerReport>()
+const status = ref<RoundStatus>()
+const transcript = ref('')
+const waiting = ref(true)
+const error = ref('')
+const refresh = ref(0)
+const failed = computed(() => status.value?.stages.language === 'FAILED' || status.value?.status === 'FAILED')
+const cancelled = computed(() => status.value?.status === 'CANCELLED')
+const waitingTooLong = computed(() => (status.value?.elapsed_since_finish_ms ?? 0) >= 120_000)
+const backLink = computed(() => ({ name: 'history-session', params: { sessionId: route.params.sessionId }, query: route.query }))
+
+function feedbackLink(nonverbal: boolean) {
+  return { name: 'history-round', params: route.params, query: { ...route.query, feedback: nonverbal ? 'nonverbal' : undefined } }
+}
+
+watch(() => [route.params.sessionId, route.params.roundNumber, refresh.value], async (_, __, onCleanup) => {
+  let active = true
+  let timer: number | undefined
+  onCleanup(() => {
+    active = false
+    window.clearTimeout(timer)
+  })
+  waiting.value = true
+  error.value = ''
+  report.value = undefined
+  status.value = undefined
+  question.value = ''
+  transcript.value = ''
+  try {
+    const session = await sessionApi.detail(String(route.params.sessionId))
+    if (!active) return
+    const round = session.rounds.find(item => String(item.sequence_no) === route.params.roundNumber)
+    if (!round) throw new Error('Missing round')
+    const roundId = round.id
+    question.value = round.question_text
+    async function update() {
+      try {
+        const snapshot = await sessionApi.roundStatus(roundId)
+        if (!active) return
+        status.value = snapshot
+        waiting.value = false
+        if (snapshot.report_id) {
+          if (report.value?.report_id !== snapshot.report_id) {
+            const result = await sessionApi.report(roundId)
+            if (!active) return
+            report.value = result
+            try {
+              const answer = await sessionApi.transcript(roundId)
+              if (active) transcript.value = answer.spans.map(span => span.text).join('\n')
+            } catch {
+              if (active) transcript.value = ''
+            }
+          }
+          if (snapshot.status === 'READY') return
+        }
+        if (active && !failed.value && !cancelled.value && !['CREATED', 'RECORDING'].includes(snapshot.status)
+          && snapshot.elapsed_since_finish_ms < 300_000) {
+          timer = window.setTimeout(() => { void update() }, 3000)
+        }
+      } catch {
+        if (!active) return
+        waiting.value = false
+        error.value = '분석 상태를 불러오지 못했어요.'
+      }
+    }
+    await update()
+  } catch {
+    if (!active) return
+    waiting.value = false
+    error.value = '면접 결과를 찾을 수 없어요.'
+  }
+}, { immediate: true })
+</script>
+
+<template>
+  <div class="page">
+    <div class="page-heading"><h1>{{ props.nonverbal ? '비언어 피드백' : '언어 피드백' }}</h1><p>{{ question }}</p></div>
+    <div class="report-stack">
+      <nav class="actions" aria-label="피드백 화면">
+        <AppButton :to="feedbackLink(false)" :variant="props.nonverbal ? 'secondary' : 'primary'">언어 피드백</AppButton>
+        <AppButton :to="feedbackLink(true)" :variant="props.nonverbal ? 'primary' : 'secondary'">비언어 피드백</AppButton>
+      </nav>
+      <section v-if="error" class="panel" role="alert">
+        <p>{{ error }}</p><AppButton variant="secondary" @click="refresh++">다시 불러오기</AppButton>
+      </section>
+      <section v-else-if="waiting || !report" class="panel" aria-live="polite">
+        <h2 v-if="failed">언어 분석을 완료하지 못했어요</h2>
+        <h2 v-else-if="cancelled">취소된 답변이에요</h2>
+        <h2 v-else-if="status?.status === 'CREATED' || status?.status === 'RECORDING'">답변이 아직 끝나지 않았어요</h2>
+        <template v-else>
+          <h2>{{ waiting ? '분석 상태를 불러오는 중' : '피드백 준비 중' }}</h2>
+          <p v-if="waitingTooLong">분석에 시간이 더 걸리고 있어요. 면접 기록에서 다시 확인할 수 있어요.</p>
+          <p v-else-if="status?.status === 'FINALIZING'">답변 종료가 저장됐어요. 분석 결과가 도착하면 여기에 표시돼요.</p>
+          <AppButton v-if="waitingTooLong" variant="secondary" @click="refresh++">상태 새로고침</AppButton>
+        </template>
+      </section>
+      <template v-else-if="!props.nonverbal">
+        <section v-if="transcript" class="panel"><h2>답변 전문</h2><p class="answer-transcript">{{ transcript }}</p></section>
+        <section class="panel"><h2>종합 피드백</h2><p>{{ report.summary }}</p></section>
+        <section v-if="report.strengths.length" class="panel">
+          <h2>잘한 점</h2><ul><li v-for="(strength, index) in report.strengths" :key="index">{{ strength }}</li></ul>
+        </section>
+        <section v-for="card in report.items.filter(item => item.category === 'VERBAL')" :key="card.id" class="panel">
+          <h2>{{ card.observation }}</h2><p>{{ card.explanation }}</p><p>{{ card.suggestion }}</p>
+        </section>
+      </template>
+      <section v-else class="panel">
+        <h2>비언어 피드백</h2>
+        <p v-if="report.status === 'PARTIAL'">이 보고서에는 언어 피드백이 준비되어 있어요.</p>
+        <template v-for="card in report.items.filter(item => item.category === 'NONVERBAL')" :key="card.id">
+          <p><strong>{{ card.observation }}</strong></p><p>{{ card.suggestion }}</p>
+        </template>
+      </section>
+      <AppButton :to="backLink" variant="secondary">면접 기록 상세로</AppButton>
+    </div>
+  </div>
+</template>
