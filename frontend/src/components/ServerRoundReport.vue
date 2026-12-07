@@ -27,6 +27,8 @@ const committing = ref(false)
 const activeSession = ref(false)
 let idempotentAction: { fingerprint: string; key: string } | undefined
 const mockReport = computed(() => report.value?.versions?.model === 'mock-local')
+const nonverbalItems = computed(() => report.value?.items.filter(item => item.category === 'NONVERBAL') ?? [])
+const nonverbalUnavailable = computed(() => ['FAILED', 'SKIPPED'].includes(status.value?.stages.nonverbal ?? ''))
 const failed = computed(() => status.value?.stages.language === 'FAILED' || status.value?.status === 'FAILED')
 const cancelled = computed(() => status.value?.status === 'CANCELLED')
 const waitingTooLong = computed(() => (status.value?.elapsed_since_finish_ms ?? 0) >= 120_000)
@@ -155,7 +157,7 @@ watch(() => [route.params.sessionId, route.params.roundNumber, refresh.value], a
               if (active) transcript.value = ''
             }
           }
-          if (snapshot.status === 'READY') return
+          if (snapshot.status === 'READY' || mockReport.value || nonverbalUnavailable.value) return
         }
         if (active && !failed.value && !cancelled.value && !['CREATED', 'RECORDING'].includes(snapshot.status)
           && snapshot.elapsed_since_finish_ms < 300_000) {
@@ -211,9 +213,16 @@ watch(() => [route.params.sessionId, route.params.roundNumber, refresh.value], a
       </template>
       <section v-else class="panel">
         <h2>비언어 피드백</h2>
-        <p v-if="report.status === 'PARTIAL'">이 보고서에는 언어 피드백이 준비되어 있어요.</p>
-        <template v-for="card in report.items.filter(item => item.category === 'NONVERBAL')" :key="card.id">
-          <p><strong>{{ card.observation }}</strong></p><p>{{ card.suggestion }}</p>
+        <p v-if="mockReport">모의 면접에서는 언어 피드백과 답변 영상을 확인할 수 있어요. 비언어 관측은 제공되지 않아요.</p>
+        <template v-else-if="nonverbalItems.length">
+          <div v-for="card in nonverbalItems" :key="card.id">
+            <p><strong>{{ card.observation }}</strong></p><p>{{ card.explanation }}</p><p>{{ card.suggestion }}</p>
+          </div>
+        </template>
+        <p v-else-if="nonverbalUnavailable || report.status === 'READY'">표시할 수 있는 비언어 피드백이 없어요.</p>
+        <template v-else>
+          <p role="status">{{ waitingTooLong ? '비언어 분석에 시간이 더 걸리고 있어요. 면접 기록에서 다시 확인할 수 있어요.' : '비언어 피드백을 준비하고 있어요.' }}</p>
+          <AppButton v-if="waitingTooLong" variant="secondary" @click="refresh++">상태 새로고침</AppButton>
         </template>
       </section>
       <MockReportChat v-if="report && mockReport && !props.nonverbal" :key="report.report_id" :report-id="report.report_id" />
