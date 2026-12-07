@@ -81,8 +81,8 @@
 | GitHub Organization·저장소 | 완료 | 진영 | `ssafy16-ai-interview/ai-interview` (비공개) |
 | 승규 형 Organization 초대 | 미착수 | 진영 | 웹에서 Owner로 초대 (토큰 권한 부족) |
 | S3 버킷 | 미착수 | 진영 | 서울 리전, 퍼블릭 차단, 원본 30일 자동 삭제, CORS. 버킷 이름만 `.env.example`에 |
-| ~~AWS 계정·IAM~~ → GCP 계정 | 결정(12-07) | 진영 | SSAFY 제공 서버 없음, AWS 신규 크레딧 대상 아님 → GCP 무료 체험 $300. 90일이 가입일부터 돌아서 서버가 필요해질 때 가입 |
-| ~~EC2 3대~~ → GCP VM | 결정(12-07) | 진영 | 평소 VM 1대에 전부, 부하 측정·시연 때만 큰 VISION VM. `docs/research/perf-01-load.md` |
+| ~~AWS 계정·IAM~~ → GCP 계정 | 결정(12-07) | 승규 | SSAFY 제공 서버 없음, AWS 신규 크레딧 대상 아님 → GCP 무료 체험 $300. 90일이 가입일부터 돌아서 서버가 필요해질 때 가입 |
+| ~~EC2 3대~~ → GCP VM | 결정(12-07) | 승규 | 평소 VM 1대에 전부, 부하 측정·시연 때만 큰 VISION VM. `docs/research/perf-01-load.md` |
 | OpenAI API 키 | 미착수 | | `.env`에만 |
 | 소셜 로그인 앱 등록 (Google·네이버·카카오) | 미착수 | 승규 | AUTH-01. 제공사마다 개발자 콘솔에 앱 등록·리다이렉트 주소 설정. 키 이름은 `.env.example`에 추가(값은 `.env`) |
 | 도메인·HTTPS | 미착수 | | 카메라 사용에 HTTPS 필요(localhost 제외) |
