@@ -10,6 +10,12 @@ export interface ServerSession {
   rounds: ServerRound[]
   title?: string
   memo?: string
+  answer_duration_comparison?: {
+    previous_session_id: string
+    previous_ended_at: string
+    previous_duration_ms: number
+    current_duration_ms: number
+  } | null
 }
 export interface SessionSummary {
   id: string

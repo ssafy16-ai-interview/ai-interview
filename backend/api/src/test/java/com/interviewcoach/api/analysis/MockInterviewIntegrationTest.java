@@ -169,6 +169,47 @@ class MockInterviewIntegrationTest {
         }
     }
 
+    @Test
+    void comparesOnlySavedRootDurationsForTheSameOwnerAndQuestion() throws Exception {
+        String bearer = account(user);
+        account(outsider);
+        String previous = id();
+        String different = id();
+        String foreign = id();
+        try (var browser = HttpClient.newHttpClient()) {
+            completedFixture(session, user, "같은 질문", 1_300, 0);
+            completedFixture(different, user, "다른 질문", 1_100, 1);
+            completedFixture(foreign, outsider, "같은 질문", 1_000, 1);
+            String detail = "/sessions/" + session;
+            assertThat(data(send(browser, detail, bearer, "GET", null, null))
+                .path("answer_duration_comparison").isNull()).isTrue();
+            completedFixture(previous, user, "같은 질문", 2_100, 2);
+            var comparison = data(send(browser, detail, bearer, "GET", null, null)).path("answer_duration_comparison");
+            assertThat(comparison.path("previous_session_id").asString()).isEqualTo(previous);
+            assertThat(comparison.path("previous_duration_ms").asInt()).isEqualTo(2_100);
+            assertThat(comparison.path("current_duration_ms").asInt()).isEqualTo(1_300);
+            sql.update("UPDATE sessions SET expires_at=UTC_TIMESTAMP(6)-INTERVAL 1 SECOND WHERE id=?", previous);
+            assertThat(data(send(browser, detail, bearer, "GET", null, null))
+                .path("answer_duration_comparison").isNull()).isTrue();
+        } finally {
+            sql.update("DELETE FROM rounds WHERE session_id IN (?,?,?,?)", session, previous, different, foreign);
+            sql.update("DELETE FROM sessions WHERE id IN (?,?,?,?)", session, previous, different, foreign);
+        }
+    }
+
+    private void completedFixture(String id, String owner, String question, int duration, int hoursAgo) {
+        sql.update("""
+            INSERT INTO sessions(id,user_id,status,created_at,ended_at,settings_snapshot,policy_version)
+            VALUES (?,?,'COMPLETED',UTC_TIMESTAMP(6)-INTERVAL ? HOUR,UTC_TIMESTAMP(6)-INTERVAL ? HOUR,JSON_OBJECT(),'test')
+            """, id, owner, hoursAgo, hoursAgo);
+        sql.update("""
+            INSERT INTO rounds(id,session_id,user_id,sequence_no,kind,status,question_snapshot,question_category,
+                rubric_snapshot,capture_config,stage_status,started_at,ended_at,duration_ms)
+            VALUES (?,?,?,1,'ROOT','PARTIAL_READY',?,'GENERAL',JSON_OBJECT(),JSON_OBJECT(),JSON_OBJECT(),
+                UTC_TIMESTAMP(6),UTC_TIMESTAMP(6),?)
+            """, id(), id, owner, question, duration);
+    }
+
     @AfterEach
     void removeFixtures() {
         sql.update("""

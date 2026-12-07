@@ -109,6 +109,24 @@ interface SessionMapper {
         """)
     List<RoundRow> rounds(@Param("session") String session, @Param("user") String user);
 
+    record DurationComparison(String previousSessionId, LocalDateTime previousEndedAt, int previousMs, int currentMs) {}
+
+    @Select("""
+        SELECT previous.id, previous.ended_at, old_answer.duration_ms AS previous_ms, answer.duration_ms AS current_ms
+        FROM sessions current_session
+        JOIN rounds answer ON answer.session_id=current_session.id AND answer.kind='ROOT' AND answer.user_id=#{user}
+        JOIN sessions previous ON previous.user_id=#{user} AND previous.id<>current_session.id
+          AND previous.status='COMPLETED' AND previous.ended_at<=current_session.created_at
+          AND previous.deleted_at IS NULL AND previous.expires_at>UTC_TIMESTAMP(6)
+        JOIN rounds old_answer ON old_answer.session_id=previous.id AND old_answer.kind='ROOT' AND old_answer.user_id=#{user}
+          AND BINARY old_answer.question_snapshot=BINARY answer.question_snapshot
+          AND old_answer.question_category=answer.question_category
+        WHERE current_session.id=#{session} AND current_session.user_id=#{user}
+          AND old_answer.duration_ms IS NOT NULL AND answer.duration_ms IS NOT NULL
+        ORDER BY previous.ended_at DESC, previous.id DESC LIMIT 1
+        """)
+    DurationComparison durationComparison(@Param("session") String session, @Param("user") String user);
+
     record HistoryRow(String id, String status, LocalDateTime createdAt, LocalDateTime endedAt,
                       int roundCount, int readyRoundCount, String title) {}
 

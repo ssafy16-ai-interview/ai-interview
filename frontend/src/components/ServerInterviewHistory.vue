@@ -31,6 +31,11 @@ const labels: Record<string, string> = {
   READY: '완료', PARTIAL_READY: '언어 피드백 완료', FAILED: '분석 실패',
 }
 let generation = 0
+const clipSeconds = new Intl.NumberFormat('ko-KR', { maximumFractionDigits: 1 })
+
+function duration(ms: number) {
+  return `${clipSeconds.format(ms / 1_000)}초`
+}
 
 async function load(append = false) {
   const request = ++generation
@@ -186,6 +191,15 @@ function change(key: 'from' | 'to' | 'status', event: Event) {
             variant="secondary">확인</AppButton>
         </li>
       </ol>
+    </section>
+    <section v-if="detail?.answer_duration_comparison" class="panel history-session history-session-heading">
+      <div>
+        <h2>같은 질문에 답한 시간</h2>
+        <p class="muted">이전 {{ duration(detail.answer_duration_comparison.previous_duration_ms) }} · 이번 {{ duration(detail.answer_duration_comparison.current_duration_ms) }}</p>
+        <p class="muted">이전 연습 {{ interviewDate.format(new Date(detail.answer_duration_comparison.previous_ended_at)) }}</p>
+      </div>
+      <AppButton :to="{ name: 'history-session', params: { sessionId: detail.answer_duration_comparison.previous_session_id }, query: route.query }"
+        variant="secondary">이전 연습 확인</AppButton>
     </section>
     <AppButton v-if="sessionId" :to="{ name: 'history', query: route.query }" variant="secondary">내 면접 기록으로</AppButton>
     <div v-else class="report-stack">

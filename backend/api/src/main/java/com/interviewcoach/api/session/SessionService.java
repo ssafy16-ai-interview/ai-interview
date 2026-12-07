@@ -38,7 +38,9 @@ class SessionService {
     record SessionDetail(String id, String status, String job_role, int answer_limit_sec,
                          int followup_limit, long followup_used, int retry_limit, long retry_used,
                          String policy_version, String comparison_baseline_session_id, List<RoundSummary> rounds,
-                         String title, String memo) {}
+                         String title, String memo, AnswerDurationComparison answer_duration_comparison) {}
+    record AnswerDurationComparison(String previous_session_id, Instant previous_ended_at, int previous_duration_ms,
+                                    int current_duration_ms) {}
     record Notes(String title, String memo) {}
     record Created(SessionDetail session, RoundSummary root_round) {}
     record Cancelled(String round_id, String status) {}
@@ -102,8 +104,11 @@ class SessionService {
             .map(r -> new RoundSummary(r.id(), r.sequence(), r.kind(), r.question(), r.status(), r.parentId(), r.retryId())).toList();
         long followups = rounds.stream().filter(r -> r.kind().equals("FOLLOWUP")).count();
         long retries = rounds.stream().filter(r -> r.kind().equals("RETRY")).count();
+        var previous = "COMPLETED".equals(session.status()) ? mapper.durationComparison(id, user) : null;
+        var comparison = previous == null ? null : new AnswerDurationComparison(previous.previousSessionId(),
+            previous.previousEndedAt().toInstant(ZoneOffset.UTC), previous.previousMs(), previous.currentMs());
         return new SessionDetail(id, session.status(), session.role(), session.seconds(), session.followupLimit(), followups,
-            session.retryLimit(), retries, session.policy(), session.baselineSession(), rounds, session.title(), session.memo());
+            session.retryLimit(), retries, session.policy(), session.baselineSession(), rounds, session.title(), session.memo(), comparison);
     }
 
     @Transactional
