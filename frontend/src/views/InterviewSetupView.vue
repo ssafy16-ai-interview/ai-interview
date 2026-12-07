@@ -31,6 +31,15 @@ let requestKey = ''
 let lastInput = ''
 let disposed = false
 const recorderAvailable = typeof MediaRecorder !== 'undefined'
+const storesVideo = computed(() => !auth.isPreview && !props.retry && !props.followup)
+const storageConsent = ref(false)
+const consentAccepted = computed(() => storesVideo.value ? storageConsent.value : practice.recordingConsent)
+function changeConsent(event: Event) {
+  const checked = (event.target as HTMLInputElement).checked
+  if (storesVideo.value) storageConsent.value = checked
+  practice.recordingConsent = checked
+  if (!checked) practice.stopDevices()
+}
 const question = computed(() => props.retry ? practice.result?.question ?? '' : props.followup
   ? practice.nextFollowup?.question ?? ''
   : (questionSource.value === 'sample' ? sample.value : customQuestion.value).trim())
@@ -52,7 +61,7 @@ async function startSavedRound(session: ServerSession, root: NonNullable<typeof 
 }
 
 async function startPractice() {
-  if (busy.value || !practice.recordingConsent || !recorderAvailable || !practice.devicesReady) return
+  if (busy.value || !consentAccepted.value || !recorderAvailable || !practice.devicesReady) return
   if (props.retry || props.followup) {
     await openRoom(props.retry ? practice.startRetry() : practice.startFollowup())
     return
@@ -150,7 +159,7 @@ async function cancelPending() {
           <span>답변 시간 (초)</span>
           <input v-model.number="answerLimit" type="number" min="30" max="300" step="1" :disabled="busy">
         </label>
-        <label class="field">
+        <label v-if="!storesVideo" class="field">
           <span>분석 미리보기 시나리오</span>
           <select v-model="practice.scenario">
             <option v-for="(label, value) in previewScenarios" :key="value" :value="value">{{ label }}</option>
@@ -158,9 +167,13 @@ async function cancelPending() {
         </label>
         <div class="setup-consent">
           <h3>촬영·처리 동의</h3>
-          <p class="muted">미리보기 영상과 음성은 현재 탭에서만 재생됩니다.</p>
-          <label class="consent-choice"><input v-model="practice.recordingConsent" type="checkbox"
-            @change="!practice.recordingConsent && practice.stopDevices()"> 카메라와 마이크로 답변을 녹화하는 데 동의합니다.</label>
+          <p v-if="storesVideo" class="muted">답변 영상과 음성은 비공개 Google Cloud Storage에 전송됩니다.
+            저장한 영상은 30일 동안 재생할 수 있어요.</p>
+          <p v-else class="muted">미리보기 영상과 음성은 현재 탭에서만 재생됩니다.</p>
+          <label class="consent-choice"><input :checked="consentAccepted" type="checkbox"
+            @change="changeConsent"> {{ storesVideo
+              ? '답변을 녹화하고 위 저장소로 전송하는 데 동의합니다.'
+              : '카메라와 마이크로 답변을 녹화하는 데 동의합니다.' }}</label>
         </div>
       </section>
 
@@ -178,7 +191,7 @@ async function cancelPending() {
             <p v-if="practice.deviceErrors[device]" class="form-error" role="alert">{{ deviceMessages[practice.deviceErrors[device]!] }}</p>
           </div>
           <AppButton v-if="practice.devices[device]" variant="secondary" @click="practice.stopDevice(device)">{{ label }} 끄기</AppButton>
-          <AppButton v-else variant="secondary" :disabled="practice.requesting[device] || !practice.recordingConsent || !recorderAvailable"
+          <AppButton v-else variant="secondary" :disabled="practice.requesting[device] || !consentAccepted || !recorderAvailable"
             @click="practice.startDevice(device)">{{ label }} {{ practice.deviceErrors[device] ? '다시 확인' : '켜기' }}</AppButton>
         </div>
         <p v-if="Object.values(practice.deviceErrors).includes('permission')" class="muted">
@@ -193,14 +206,14 @@ async function cancelPending() {
       <p v-if="pendingRoot?.status === 'RECORDING'" class="muted">이전 촬영을 정리하면 새 면접을 시작할 수 있어요.</p>
       <p v-if="pendingRoot?.status === 'FINALIZING'" class="muted">답변 종료 시각이 저장됐어요. 새 면접을 시작하려면 이전 면접을 정리해 주세요.</p>
       <div v-if="pendingRoot" class="actions completion-actions">
-        <AppButton v-if="pendingRoot.status === 'CREATED'" :disabled="busy || !practice.devicesReady || !practice.recordingConsent || !recorderAvailable"
+        <AppButton v-if="pendingRoot.status === 'CREATED'" :disabled="busy || !practice.devicesReady || !consentAccepted || !recorderAvailable"
           @click="startSavedRound(pendingSession, pendingRoot)">이어서 시작</AppButton>
         <AppButton :disabled="busy" variant="secondary" @click="confirmCancel = true">이전 면접 취소</AppButton>
       </div>
     </section>
     <p v-if="startError && !confirmCancel" class="form-error" role="alert">{{ startError }}</p>
     <div class="actions completion-actions">
-      <AppButton v-if="!pendingSession" :disabled="busy || !question || !practice.devicesReady || !practice.recordingConsent || !recorderAvailable || (!retry && !followup && !validLimit)" @click="startPractice">{{ busy ? '면접 저장 중' : retry ? '다시 답변 시작' : followup ? '꼬리질문 시작' : '면접 시작' }}</AppButton>
+      <AppButton v-if="!pendingSession" :disabled="busy || !question || !practice.devicesReady || !consentAccepted || !recorderAvailable || (!retry && !followup && !validLimit)" @click="startPractice">{{ busy ? '면접 저장 중' : retry ? '다시 답변 시작' : followup ? '꼬리질문 시작' : '면접 시작' }}</AppButton>
       <AppButton v-if="followup || retry" :to="{ name: 'practice-result' }" variant="secondary">피드백으로 돌아가기</AppButton>
       <AppButton v-else :to="{ name: 'practice-preparation' }" variant="secondary">사전정보로 돌아가기</AppButton>
     </div>

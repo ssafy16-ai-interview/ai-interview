@@ -13,6 +13,10 @@ const transcript = ref('')
 const waiting = ref(true)
 const error = ref('')
 const refresh = ref(0)
+const replay = ref<{ url: string; expires_at: string }>()
+const replayError = ref('')
+const openingReplay = ref(false)
+const mediaId = computed(() => typeof route.query.media === 'string' ? route.query.media : '')
 const failed = computed(() => status.value?.stages.language === 'FAILED' || status.value?.status === 'FAILED')
 const cancelled = computed(() => status.value?.status === 'CANCELLED')
 const waitingTooLong = computed(() => (status.value?.elapsed_since_finish_ms ?? 0) >= 120_000)
@@ -20,6 +24,26 @@ const backLink = computed(() => ({ name: 'history-session', params: { sessionId:
 
 function feedbackLink(nonverbal: boolean) {
   return { name: 'history-round', params: route.params, query: { ...route.query, feedback: nonverbal ? 'nonverbal' : undefined } }
+}
+
+watch(mediaId, () => {
+  replay.value = undefined
+  replayError.value = ''
+})
+
+async function openReplay() {
+  const id = mediaId.value
+  if (!id || openingReplay.value) return
+  openingReplay.value = true
+  replayError.value = ''
+  try {
+    const source = await sessionApi.playback(id)
+    if (mediaId.value === id) replay.value = source
+  } catch (failure) {
+    if (mediaId.value === id) replayError.value = failure instanceof Error ? failure.message : '영상 재생을 준비하지 못했어요.'
+  } finally {
+    openingReplay.value = false
+  }
 }
 
 watch(() => [route.params.sessionId, route.params.roundNumber, refresh.value], async (_, __, onCleanup) => {
@@ -119,6 +143,15 @@ watch(() => [route.params.sessionId, route.params.roundNumber, refresh.value], a
         <template v-for="card in report.items.filter(item => item.category === 'NONVERBAL')" :key="card.id">
           <p><strong>{{ card.observation }}</strong></p><p>{{ card.suggestion }}</p>
         </template>
+      </section>
+      <section v-if="mediaId" class="panel report-feedback">
+        <h2>저장된 답변 영상</h2>
+        <video v-if="replay" :key="replay.url" :src="replay.url" class="report-video" controls playsinline
+          preload="metadata" referrerpolicy="no-referrer" @error="replayError = '영상을 재생하지 못했어요. 재생 주소를 다시 받을 수 있어요.'" />
+        <AppButton variant="secondary" :disabled="openingReplay" @click="openReplay">
+          {{ replay ? '재생 주소 갱신' : '영상 재생 열기' }}
+        </AppButton>
+        <p v-if="replayError" class="form-error" role="alert">{{ replayError }}</p>
       </section>
       <AppButton :to="backLink" variant="secondary">면접 기록 상세로</AppButton>
     </div>
