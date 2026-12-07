@@ -128,6 +128,20 @@ class MockInterviewIntegrationTest {
                 .isEqualTo("백엔드 연습");
             assertThat(data(send(browser, "/sessions", bearer, "GET", null, null)).path("items").get(0).path("title").asString())
                 .isEqualTo("백엔드 연습");
+            byte[] consent = "{\"purpose\":\"CHAT_AI\",\"policy_version\":\"v2.0\",\"accepted\":true}".getBytes(StandardCharsets.UTF_8);
+            assertThat(send(browser, "/consents", bearer, "POST", consent, null).statusCode()).isEqualTo(201);
+            byte[] chat = json.writeValueAsBytes(json.createObjectNode().put("context_report_id", result.path("report_id").asString()));
+            String chatId = data(send(browser, "/chat/conversations", bearer, "POST", chat, null)).path("id").asString();
+            String thread = "/chat/conversations/" + chatId + "/messages";
+            byte[] question = "{\"content\":\"어떻게 보완할까요?\"}".getBytes(StandardCharsets.UTF_8);
+            assertThat(send(browser, thread, otherToken, "GET", null, null).statusCode()).isEqualTo(404);
+            var reply = data(send(browser, thread, bearer, "POST", question, null));
+            String messagePath = "/chat/messages/" + reply.path("assistant_message_id").asString();
+            assertThat(data(send(browser, messagePath, bearer, "GET", null, null)).path("response_mode").asString()).isEqualTo("REPORT_ONLY");
+            assertThat(data(send(browser, messagePath + "/citations", bearer, "GET", null, null)).get(0)
+                .path("report_id")).isEqualTo(result.path("report_id"));
+            assertThat(data(send(browser, thread, bearer, "POST", question, null)).path("assistant_message_id"))
+                .isEqualTo(reply.path("assistant_message_id"));
             assertThat(send(browser, details, otherToken, "DELETE", null, null).statusCode()).isEqualTo(404);
             var deletion = data(send(browser, details, bearer, "DELETE", null, null));
             String job = "/deletion-jobs/" + deletion.path("job_id").asString();
@@ -189,6 +203,7 @@ class MockInterviewIntegrationTest {
         if (bytes != null) builder.header("Content-Type", hash == null ? "application/json" : "application/octet-stream");
         if (hash != null) builder.header("X-Content-SHA256", hash);
         if (path.endsWith("/rounds") && "POST".equals(method)) builder.header("Idempotency-Key", "mock-followup-test");
+        if (path.startsWith("/chat/") && "POST".equals(method)) builder.header("Idempotency-Key", "mock-chat-test");
         if ("DELETE".equals(method)) builder.header("Idempotency-Key", "mock-deletion-test");
         return browser.send(builder.method(method, bytes == null ? HttpRequest.BodyPublishers.noBody()
             : HttpRequest.BodyPublishers.ofByteArray(bytes)).build(), HttpResponse.BodyHandlers.ofByteArray());

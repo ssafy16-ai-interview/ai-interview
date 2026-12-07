@@ -3,6 +3,7 @@ import { computed, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import AppButton from './AppButton.vue'
 import AppDialog from './AppDialog.vue'
+import MockReportChat from './MockReportChat.vue'
 import { openPlayback, sessionApi, type FollowupStatus, type NewRoundInput, type RoundStatus, type ServerReport } from '../features/interview/sessionApi'
 
 const props = defineProps<{ nonverbal?: boolean }>()
@@ -215,6 +216,7 @@ watch(() => [route.params.sessionId, route.params.roundNumber, refresh.value], a
           <p><strong>{{ card.observation }}</strong></p><p>{{ card.suggestion }}</p>
         </template>
       </section>
+      <MockReportChat v-if="report && mockReport && !props.nonverbal" :key="report.report_id" :report-id="report.report_id" />
       <section v-if="mediaId" class="panel report-feedback">
         <h2>저장된 답변 영상</h2>
         <video v-if="replay" :key="replay.url" :src="replay.url" class="report-video" controls playsinline
