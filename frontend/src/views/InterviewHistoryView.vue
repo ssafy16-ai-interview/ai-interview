@@ -5,12 +5,15 @@ import AppButton from '../components/AppButton.vue'
 import AppDialog from '../components/AppDialog.vue'
 import InterviewAnalysis from '../components/InterviewAnalysis.vue'
 import InterviewNotesForm from '../components/InterviewNotesForm.vue'
+import ServerInterviewHistory from '../components/ServerInterviewHistory.vue'
+import { usePreviewAuth } from '../features/auth/preview'
 import { interviewDate, interviewTitle, useInterviewHistory, type SavedInterview } from '../features/interview/history'
 import { formatTime } from '../features/interview/practice'
 
 const history = useInterviewHistory()
 const route = useRoute()
 const router = useRouter()
+const { isPreview } = usePreviewAuth()
 const showDetail = computed(() => route.name === 'history-session')
 const selected = computed(() => history.records.find(record => record.id === route.params.sessionId))
 const editing = ref(false)
@@ -72,7 +75,8 @@ async function closeEditor(saved: boolean) {
 </script>
 
 <template>
-  <div class="page">
+  <ServerInterviewHistory v-if="!isPreview && route.query.source !== 'preview'" />
+  <div v-else class="page">
     <template v-if="showDetail">
       <div class="page-heading"><h1>면접 기록 상세</h1></div>
       <p v-if="history.unavailable" class="form-error" role="alert">이 브라우저에서 면접 기록을 불러올 수 없어요.</p>
@@ -118,6 +122,7 @@ async function closeEditor(saved: boolean) {
       <div class="page-heading">
         <h1>내 면접 기록</h1>
         <p>이 브라우저에 저장한 연습의 질문과 피드백을 다시 볼 수 있어요.</p>
+        <AppButton v-if="!isPreview" :to="{ name: 'history' }" variant="secondary">서버 면접 기록</AppButton>
       </div>
       <p v-if="history.unavailable" class="form-error" role="alert">이 브라우저에서 면접 기록을 불러올 수 없어요.</p>
       <div v-else-if="history.records.length || fromDate || toDate || state" class="report-stack">

@@ -15,6 +15,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import tools.jackson.databind.JsonNode;
 
@@ -22,8 +23,12 @@ import tools.jackson.databind.JsonNode;
 @RequestMapping("/api/v1")
 class SessionController {
     private final SessionService sessions;
+    private final SessionHistory history;
 
-    SessionController(SessionService sessions) { this.sessions = sessions; }
+    SessionController(SessionService sessions, SessionHistory history) {
+        this.sessions = sessions;
+        this.history = history;
+    }
 
     @PostMapping("/sessions")
     ResponseEntity<ApiResponses.Success<SessionService.Created>> create(@AuthenticationPrincipal Jwt jwt,
@@ -37,6 +42,14 @@ class SessionController {
     @GetMapping("/sessions/{id}")
     ResponseEntity<ApiResponses.Success<SessionService.SessionDetail>> detail(@AuthenticationPrincipal Jwt jwt, @PathVariable String id) {
         return ApiResponses.success(200, sessions.detail(jwt.getSubject(), id));
+    }
+
+    @GetMapping("/sessions")
+    ResponseEntity<ApiResponses.Success<SessionHistory.Page>> history(@AuthenticationPrincipal Jwt jwt,
+        @RequestParam(required = false) String cursor, @RequestParam(defaultValue = "20") String limit,
+        @RequestParam(required = false) String status, @RequestParam(name = "created_from", required = false) String from,
+        @RequestParam(name = "created_to", required = false) String to) {
+        return ApiResponses.success(200, history.list(jwt.getSubject(), cursor, limit, status, from, to));
     }
 
     @PostMapping("/rounds/{id}/cancel")

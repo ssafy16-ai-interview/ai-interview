@@ -6,7 +6,7 @@ import tools.jackson.databind.JsonNode;
 @FunctionalInterface
 public interface AnalysisResultHandler {
     // Return only when result handling has succeeded. The listener ACKs after this method returns.
-    void handle(EvaluationResult result);
+    void handle(EvaluationResult result, String payloadHash);
 
     record EvaluationResult(UUID eventId, UUID jobId, UUID roundId, int inputRevision, int attempt,
                             long leaseToken, Outcome outcome) {
