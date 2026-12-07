@@ -32,19 +32,19 @@ class AnalysisMessagesTest {
     private static final String S1 = "00000000-0000-4000-8000-000000000001";
     private static final String S2 = "00000000-0000-4000-8000-000000000002";
 
-    private static Schema schema(String file) throws Exception {
+    static Schema schema(String file) throws Exception {
         // 계약의 $id 가 상대 경로라 파일 위치를 기준 주소로 준다
         Path p = EVENTS.resolve(file).toAbsolutePath().normalize();
         return SchemaRegistry.withDefaultDialect(SpecificationVersion.DRAFT_2020_12)
             .getSchema(SchemaLocation.of(p.toUri().toString()), Files.readString(p), InputFormat.JSON);
     }
 
-    private static List<String> errors(Schema schema, Object message) {
+    static List<String> errors(Schema schema, Object message) {
         JsonNode node = JSON.valueToTree(message);
         return schema.validate(node).stream().map(Object::toString).toList();
     }
 
-    private static AnalysisJob job() {
+    static AnalysisJob job() {
         return JSON.readValue("""
             {"schema_version":1,"event_id":"00000000-0000-4000-8000-0000000000e1",
              "job_id":"00000000-0000-4000-8000-0000000000a1","round_id":"00000000-0000-4000-8000-0000000000b1",
@@ -54,7 +54,7 @@ class AnalysisMessagesTest {
             """, AnalysisJob.class);
     }
 
-    private static LanguageFeedback feedback() {
+    static LanguageFeedback feedback() {
         var spans = List.of(new TranscriptSpan(S1, 0, 4_000, "저는 일정 충돌을 직접 조율했습니다"),
             new TranscriptSpan(S2, 8_000, 12_000, "음 결과는 잘 기억나지 않습니다"));
         return new LanguageFeedback("experience-v1", "feedback-v2", "gpt-4.1-mini",

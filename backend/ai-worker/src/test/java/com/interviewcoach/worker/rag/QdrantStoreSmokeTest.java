@@ -57,4 +57,20 @@ class QdrantStoreSmokeTest {
         assertThat(hit.documentId()).isEqualTo("experience-star");
         System.out.println("QDRANT_SMOKE collection=" + collection + " points=" + count + " top=" + hit.chunkId());
     }
+
+    @Test
+    void publishedFilterWorksOnQdrantPayload() {
+        KnowledgeIndexer indexer = new KnowledgeIndexer(store, new MarkdownChunker(600));
+        String head = "---\ntitle: 답변 구조\nrights_note: 자체 작성\n---\n";
+        indexer.index(KnowledgeSource.parse("a", 1, head + "# 결과\n결과는 숫자로 말한다 옛 판\n"));
+        indexer.index(KnowledgeSource.parse("a", 2, head + "# 결과\n결과는 숫자로 말한다 새 판\n"));
+        indexer.index(KnowledgeSource.parse("b", 1, head + "# 결과\n결과는 숫자로 말한다 미게시\n"));
+        var retriever = new KnowledgeRetriever(store, 10, 0.0);
+
+        assertThat(retriever.search("결과는 숫자로 말한다").hits()).hasSize(3);
+        assertThat(retriever.search("결과는 숫자로 말한다", java.util.Map.of("a", 2)).hits()).singleElement()
+            .satisfies(h -> assertThat(h.text()).contains("새 판"));
+        assertThat(retriever.search("결과는 숫자로 말한다", java.util.Map.of("a", 1, "b", 1)).hits())
+            .hasSize(2).noneMatch(h -> h.text().contains("새 판"));
+    }
 }

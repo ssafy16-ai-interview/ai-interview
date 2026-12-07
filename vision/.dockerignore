@@ -1,0 +1,7 @@
+.venv/
+models/
+experiments/results/
+experiments/tests/
+tests/
+**/__pycache__/
+*.pyc

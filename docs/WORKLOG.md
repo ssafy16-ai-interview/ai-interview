@@ -64,6 +64,8 @@
 | 12-06 19:20 | 진영 | vision 수정 영향 측정: 팀 영상 2개(ai02_v4)에서 이벤트 4→4, 11→12(BODY_SWAY 1개 분할). GMS 없음 | 이 커밋 |
 | 12-06 20:23 | 승규 | FE-01 S06·S07 예시 질문별 결과 및 세션 종료 화면 연결 | 이 커밋 |
 | 12-06 20:24 | 진영 | PR #4·#5 병합 확인(승규 20:20). ai-worker `messaging/AnalysisMessages`: AnalysisJob 읽기, LanguageFeedback → AnalysisResult(성공·실패) 변환, contracts/events JSON 스키마로 직렬화 결과 검증 테스트 5개(기존 의존성 networknt 3.0.1 사용, 새 의존성 없음). api 테스트는 로컬 MYSQL_URL 없음으로 실패(환경 문제) | 이 커밋 |
+| 12-06 21:21 | 진영 | ai-worker `messaging/EvaluateJobHandler`: LLM_EVALUATE 작업 1건 → 결과 1건. 오류 코드 INVALID_PAYLOAD·TRANSCRIPT_NOT_FOUND(재시도 안 함), TRANSCRIPT_LOAD_FAILED·LLM_CALL_FAILED(재시도). 전사 읽기는 함수로 받아 팀 결정 전에도 테스트 가능. 테스트 6개, 모든 결과를 계약 스키마로 검증. GMS 호출 0 | 이 커밋 |
+| 12-06 22:20 | 진영 | RAG 게시 판 거르기: `KnowledgeRetriever.search(query, published)`(문서→게시 판 필터, 빈 목록은 NO_EVIDENCE). RagTest 2개 + 실제 Qdrant 스모크 1개 통과. GMS 호출 0 | 이 커밋 |
 | 12-06 20:23 | 승규 | FE-01 브랜치에 최신 main 병합 | 이 커밋 |
 | 12-06 20:37 | 승규 | FE-01 언어·비언어 화면 분리, 언어 코칭 통합, 꼬리질문 예시 흐름과 세션 요약 검증 | 이 커밋 |
 | 12-06 20:52 | 승규 | FE-01 예시 답변 전문, 답변 종료 단일화, 개발 로그인 및 세션 단위 브라우저 면접 기록 구현 | 이 커밋 |
@@ -74,6 +76,8 @@
 | 12-06 22:11 | 승규 | AUTH-01 V6 이메일 자격 증명, 가입·로그인·JWT 갱신·로그아웃 API와 Vue 폼 연동 | 이 커밋 |
 | 12-06 22:45 | 승규 | CORE-01 면접 세션·ROOT 질문 저장과 Vue 면접 시작 연결, 중복 요청 및 진행 중 세션 이어가기 | 이 커밋 |
 | 12-06 23:12 | 승규 | MEDIA-02 첫 질문의 촬영 시작·답변 종료 상태 및 서버 시각 저장, Vue 수동·자동 종료와 재시도 연결 | 이 커밋 |
+| 12-07 15:37 | 진영 | 승규 #6~#11 병합 반영. PERF-01 20명 부하 1차 추정(계산): 로컬 통째 STT 는 20명 동시 120초 불가. 행동 평가 기준 1~5점과 구글폼 생성 스크립트(가짜 FormApp 으로 항목 수 확인). PREDEV 에 전사 읽기=내부 API, 게시 판=요청에 포함 결정 기록(승규 확인 필요). GMS 0 | 이 커밋 |
+| 12-07 17:25 | 진영 | vision-api 뼈대: FastAPI `/health`·`/ws/video`(입장권 HMAC [제안] → 프레임 헤더·JPEG 검사 → 실시간 MediaPipe 추론 → 종료 시 ObservationBatch 10초·100개로 나눠 api 내부 API 전송, 재시도·REVISION_CONFLICT 중단). Dockerfile(모델 빌드 때 받고 sha256 확인, 비루트 실행). vision 테스트 34개·experiments 65개 통과. 실제 영상 30·60초를 로컬·컨테이너에서 스트리밍해 배치 수신 확인. 패키지 추가: fastapi 0.165.2, uvicorn 0.55.0, httpx 0.29.0(테스트). GMS 0 | 이 커밋 |
 | 12-07 14:38 | 승규 | MEDIA-01 녹화 영상 S3 청크 업로드·원본 확정·MySQL 저장 정보 및 Vue 진행률 연결, AWS 설정 문서 작성 | 이 커밋 |
 | 12-07 16:17 | 승규 | DEPLOY-01 Compute Engine 단일 VM 배포 구성, MEDIA-01 원본 저장 보류와 PR #11 촬영 흐름 복원 | 이 커밋 |
 | 12-07 16:42 | 승규 | PIPE-01 API 언어 평가 작업 발행·결과 수신 구현 및 RabbitMQ 격리 vhost 통합 테스트 | 이 커밋 |
@@ -82,3 +86,4 @@
 | 12-07 17:01 | 승규 | HISTORY-01 서버 면접 기록 목록·상세·필터와 보고서 재조회 | 이 커밋 |
 | 12-07 17:01 | 승규 | MEDIA-01 원본 영상 저장소로 Google Cloud Storage 선정 기록 | 이 커밋 |
 | 12-07 17:28 | 승규 | MEDIA-01 GCS 청크 업로드·원본 확정·소유권 기반 재생 주소 연결 | 이 커밋 |
+| 12-07 17:36 | 진영 | 승규 #12~#15 병합(PREDEV·DECISIONS 충돌은 양쪽 내용 유지). STT 결정: 녹화 중 20초 조각 전사(20명 동시에서도 녹화 뒤 3~4초, CER +4.6%p 감수). 9차 결과로 조각 전사 계산량이 통째보다 35% 많음을 부하 계산에 반영. ai-worker 91개 통과. GMS 0 | 이 커밋 |

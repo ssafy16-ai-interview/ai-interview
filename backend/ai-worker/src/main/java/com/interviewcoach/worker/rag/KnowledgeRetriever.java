@@ -3,6 +3,8 @@ package com.interviewcoach.worker.rag;
 import org.springframework.ai.document.Document;
 import org.springframework.ai.vectorstore.SearchRequest;
 import org.springframework.ai.vectorstore.VectorStore;
+import org.springframework.ai.vectorstore.filter.Filter;
+import org.springframework.ai.vectorstore.filter.FilterExpressionBuilder;
 
 import java.util.List;
 import java.util.Map;
@@ -49,8 +51,34 @@ public class KnowledgeRetriever {
         if (query == null || query.isBlank()) {
             return new Retrieval(Mode.NO_EVIDENCE, List.of(), topK, threshold);
         }
-        List<Document> docs = store.similaritySearch(
-            SearchRequest.builder().query(query).topK(topK).similarityThreshold(threshold).build());
+        return run(SearchRequest.builder().query(query).topK(topK).similarityThreshold(threshold).build());
+    }
+
+    /**
+     * 게시된 판만 검색한다. {@code published} = 문서 id → 게시 판(노션 08 「게시 버전 whitelist」, api 가 넘긴다).
+     * 색인은 게시와 따로라 새 판을 색인해도 옛 판 point 가 남는다. 거르지 않으면 두 판이 섞여 나온다(rag-01 7절).
+     * 게시된 문서가 하나도 없으면 아무것도 찾지 않는다(전체 검색으로 넘어가지 않는다).
+     */
+    public Retrieval search(String query, Map<String, Integer> published) {
+        if (query == null || query.isBlank() || published == null || published.isEmpty()) {
+            return new Retrieval(Mode.NO_EVIDENCE, List.of(), topK, threshold);
+        }
+        return run(SearchRequest.builder().query(query).topK(topK).similarityThreshold(threshold)
+            .filterExpression(publishedFilter(published)).build());
+    }
+
+    static Filter.Expression publishedFilter(Map<String, Integer> published) {
+        var b = new FilterExpressionBuilder();
+        FilterExpressionBuilder.Op any = null;
+        for (var e : new java.util.TreeMap<>(published).entrySet()) { // 순서를 고정해 같은 입력이면 같은 식
+            var one = b.and(b.eq("document_id", e.getKey()), b.eq("version", e.getValue()));
+            any = any == null ? one : b.or(any, one);
+        }
+        return any.build();
+    }
+
+    private Retrieval run(SearchRequest request) {
+        List<Document> docs = store.similaritySearch(request);
         List<Hit> hits = docs == null ? List.of() : docs.stream().map(KnowledgeRetriever::toHit).toList();
         return new Retrieval(hits.isEmpty() ? Mode.NO_EVIDENCE : Mode.GROUNDED, hits, topK, threshold);
     }

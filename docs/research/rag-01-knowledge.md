@@ -161,3 +161,5 @@ RUN_QDRANT_SMOKE=true ./gradlew :ai-worker:test --tests '*QdrantStoreSmokeTest'
 - **긴 문단을 글자 수로 자를 때 이모지를 반으로 자름** → 서로게이트 쌍 앞에서 자른다.
 - **UTF-8 BOM 파일의 앞머리를 못 읽음** → BOM 을 떼고 읽는다.
 - **남은 것(고치지 않음)**: 새 판(v2)을 색인해도 옛 판(v1) point 가 남고, 검색이 판을 거르지 않아 두 판이 섞여 나온다. 색인 = 게시가 아니라서(노션 08 「게시 버전 whitelist」) 색인할 때 옛 판을 지우면 게시 전환 전에 답이 비는 시간이 생긴다. 게시 판 목록을 api 가 넘겨주고 검색에 `filterExpression` 을 거는 방식이 맞다. `knowledge_index_jobs`·계약(PR #5 다음 단계)과 같이 정한다. 지금 씨앗 자료는 모두 v1 이라 실제 영향은 아직 없다.
+
+**12-06 후속(게시 판 거르기)**: `KnowledgeRetriever.search(query, published)` 를 추가했다. `published` 는 문서 id → 게시 판이고, 검색에 `(document_id = a AND version = 2) OR …` 필터를 건다. 게시된 문서가 없으면 전체 검색으로 넘어가지 않고 NO_EVIDENCE 다. 메모리 저장소(`RagTest`)와 실제 Qdrant v1.15.5(`QdrantStoreSmokeTest`, GMS 없이 해시 임베딩)에서 옛 판·미게시 판이 빠지는 것을 확인했다. 기존 `search(query)` 는 그대로 두었다. 남은 것: 게시 판 목록을 api 가 어떻게 넘길지(작업 메시지 또는 DB 조회), 문서 수가 많아지면 OR 식이 길어지므로 그때 `published` 표시 payload 와 비교.

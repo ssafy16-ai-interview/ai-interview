@@ -1,0 +1,187 @@
+import json
+import sys
+import tempfile
+import threading
+import time
+import unittest
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # vision/
+
+from fastapi.testclient import TestClient  # noqa: E402
+from starlette.websockets import WebSocketDisconnect  # noqa: E402
+
+from app.main import Settings, create_app  # noqa: E402
+from app.service import ticket  # noqa: E402
+from app.service.api_client import ObservationSendError, post_batches  # noqa: E402
+from tests.test_nonverbal_observe import row  # noqa: E402
+from tests.test_stream_session import ROUND, SECRET, STREAM, header  # noqa: E402
+
+
+def good_ticket():
+    return ticket.sign({"round_id": ROUND, "stream_id": STREAM, "input_revision": 1, "exp": 4_000_000_000}, SECRET)
+
+
+class FakeAnalyzer:
+    def __init__(self):
+        self.closed = False
+
+    def __call__(self, data, rot, ms):
+        return row(ms / 1000)
+
+    def close(self):
+        self.closed = True
+
+
+class VisionApiTest(unittest.TestCase):
+    def setUp(self):
+        self.sent = []
+        self.analyzers = []
+        self.models = tempfile.TemporaryDirectory()
+        self.settings = Settings(SECRET, None, None, Path(self.models.name), auth_timeout_s=1.0)
+
+    def tearDown(self):
+        self.models.cleanup()
+
+    def client(self, sender=None):
+        def make():
+            a = FakeAnalyzer()
+            self.analyzers.append(a)
+            return a
+        return TestClient(create_app(self.settings, make, sender or (lambda r, b: self.sent.append((r, b)))))
+
+    def stream(self, ws, frames):
+        ws.send_json({"type": "auth", "ticket": good_ticket()})
+        self.assertEqual(ws.receive_json(), {"type": "ready"})
+        for i in range(frames):
+            ws.send_text(header(i, i * 100))
+            ws.send_bytes(b"jpeg")
+
+    def test_health_needs_secret_and_models(self):
+        c = self.client()
+        self.assertEqual(c.get("/health").status_code, 503)
+        for name in ("face_landmarker.task", "hand_landmarker.task"):
+            (Path(self.models.name) / name).write_bytes(b"x")
+        self.assertEqual(c.get("/health").json()["status"], "ok")
+
+    def test_broken_analyzer_shows_in_health_and_stream(self):
+        for name in ("face_landmarker.task", "hand_landmarker.task"):
+            (Path(self.models.name) / name).write_bytes(b"x")
+
+        def broken():
+            raise OSError("libEGL.so.1: cannot open shared object file")
+        c = TestClient(create_app(self.settings, broken, lambda r, b: None))
+        h = c.get("/health")
+        self.assertEqual((h.status_code, h.json()["analyzer"]), (503, False))
+        with c.websocket_connect("/ws/video") as ws:
+            ws.send_json({"type": "auth", "ticket": good_ticket()})
+            self.assertEqual(ws.receive_json(), {"type": "error", "code": "ANALYZER_UNAVAILABLE"})
+            with self.assertRaises(WebSocketDisconnect) as cm:
+                ws.receive_json()
+            self.assertEqual(cm.exception.code, 1011)
+
+    def test_full_stream_sends_batches_and_reports_done(self):
+        with self.client().websocket_connect("/ws/video") as ws:
+            self.stream(ws, 40)
+            ws.send_json({"type": "end"})
+            self.assertEqual(ws.receive_json(), {"type": "done", "batches": 1})
+        (round_id, batches), = self.sent
+        self.assertEqual(round_id, ROUND)
+        self.assertEqual(batches[0]["stream_id"], STREAM)
+        self.assertTrue(self.analyzers[0].closed)
+
+    def test_bad_frame_is_reported_and_stream_continues(self):
+        with self.client().websocket_connect("/ws/video") as ws:
+            self.stream(ws, 5)
+            ws.send_bytes(b"no header")
+            self.assertEqual(ws.receive_json(), {"type": "error", "code": "NO_HEADER"})
+            ws.send_json({"type": "end"})
+            self.assertEqual(ws.receive_json()["type"], "done")
+
+    def test_wrong_or_missing_ticket_is_rejected_without_analysis(self):
+        for first in ({"type": "auth", "ticket": "forged.sig"}, {"type": "frame"}):
+            with self.subTest(first=first):
+                with self.client().websocket_connect("/ws/video") as ws:
+                    ws.send_json(first)
+                    with self.assertRaises(WebSocketDisconnect) as cm:
+                        ws.receive_json()
+                    self.assertEqual(cm.exception.code, 1008)
+        self.assertEqual(self.analyzers, [])
+        self.assertEqual(self.sent, [])
+
+    def test_disconnect_mid_stream_still_sends_what_was_seen(self):
+        # TestClient 는 with 블록을 나가면 서버 작업을 취소한다(uvicorn 은 끊겨도 이어 간다).
+        # 그래서 끊은 뒤 블록 안에서 전송을 기다린다.
+        with self.client().websocket_connect("/ws/video") as ws:
+            self.stream(ws, 10)
+            ws.close(1001)
+            for _ in range(200):
+                if self.sent:
+                    break
+                time.sleep(0.01)
+        self.assertEqual(len(self.sent), 1)
+
+    def test_send_failure_is_reported(self):
+        def fail(r, b):
+            raise ObservationSendError("api down")
+        with self.client(fail).websocket_connect("/ws/video") as ws:
+            self.stream(ws, 3)
+            ws.send_json({"type": "end"})
+            self.assertEqual(ws.receive_json(), {"type": "error", "code": "SEND_FAILED"})
+
+
+class FakeApi(BaseHTTPRequestHandler):
+    replies: list = []
+    seen: list = []
+
+    def do_POST(self):  # noqa: N802
+        body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        FakeApi.seen.append((self.path, self.headers.get("Authorization"), body["batch_sequence"]))
+        status, payload = FakeApi.replies.pop(0)
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json")
+        self.end_headers()
+        self.wfile.write(json.dumps(payload).encode())
+
+    def log_message(self, format, *args):  # noqa: A002
+        pass
+
+
+class PostBatchesTest(unittest.TestCase):
+    def setUp(self):
+        FakeApi.seen = []
+        self.server = HTTPServer(("127.0.0.1", 0), FakeApi)
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        self.url = f"http://127.0.0.1:{self.server.server_port}"
+
+    def tearDown(self):
+        self.server.shutdown()
+        self.server.server_close()
+
+    def batches(self, n):
+        return [{"batch_sequence": i} for i in range(n)]
+
+    def test_posts_each_batch_with_token(self):
+        FakeApi.replies = [(202, {"accepted_sequence": 0, "duplicate": False})] * 2
+        self.assertEqual(post_batches(self.url, "t0k", ROUND, self.batches(2)), [202, 202])
+        self.assertEqual(FakeApi.seen[0], (f"/internal/v1/rounds/{ROUND}/observations", "Bearer t0k", 0))
+
+    def test_retries_server_error_then_succeeds(self):
+        FakeApi.replies = [(503, {}), (202, {"accepted_sequence": 0, "duplicate": False})]
+        self.assertEqual(post_batches(self.url, None, ROUND, self.batches(1), sleep=lambda s: None), [202])
+        self.assertEqual(len(FakeApi.seen), 2)
+
+    def test_gives_up_after_retries(self):
+        FakeApi.replies = [(500, {})] * 3
+        with self.assertRaises(ObservationSendError):
+            post_batches(self.url, None, ROUND, self.batches(1), retries=2, sleep=lambda s: None)
+
+    def test_stale_revision_stops_remaining_batches(self):
+        FakeApi.replies = [(409, {"code": "REVISION_CONFLICT", "message": "old"})]
+        self.assertEqual(post_batches(self.url, None, ROUND, self.batches(3)), [409])
+        self.assertEqual(len(FakeApi.seen), 1)
+
+
+if __name__ == "__main__":
+    unittest.main()

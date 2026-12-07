@@ -1,0 +1,6 @@
+# vision-api 실행용(Dockerfile). STT(faster-whisper)는 방식이 정해진 뒤 넣는다(docs/research/perf-01-load.md)
+fastapi==0.165.2
+uvicorn[standard]==0.55.0
+mediapipe==1.2.3
+opencv-contrib-python==5.1.0.95
+numpy==2.5.5

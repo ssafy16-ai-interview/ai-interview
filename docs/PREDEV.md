@@ -37,7 +37,11 @@
 | 첫 데모 범위 | 합의 필요 | 노션 12: 로그인 → 질문 1개 → 촬영 → 보고서·근거 재생 → 기록 재조회 | `docs/REQUIREMENTS.md` |
 | 정기 회의 | 완료 | 화·목 (진행 상황, 문제와 해결, 다음 회의까지 할 분량) | 노션 feature & Workflow |
 | 팀명·서비스명 | 미착수 | | 노션 메인 "-" |
-| AI: 평가용 STT 방식 | 합의 필요 | 진영 제안: 조각 결과를 그대로 쓴다(녹화 뒤 3~4초). 대안은 녹화 뒤 통째 재전사(약 60초, CER 평균 16.0% → 11.4%). 120초 예산 안에는 둘 다 들어간다 | `docs/research/ai-01-timing.md` 8·9차 |
+| AI: 평가용 STT 방식 | 결정(12-07, 진영) | 녹화 중 20초 조각 전사를 평가에 쓴다. 20명 동시에서도 녹화 뒤 3~4초. 통째 재전사 안 함 | `DECISIONS.md` 12-07 |
+| AI: ai-worker 의 전사 읽기 | 진영 결정(12-07), 승규 확인 필요 | (B) api 내부 API 로 받는다. worker 는 DB 에 직접 붙지 않는다(EvaluateJobHandler 의 transcripts 함수 자리에 연결) | `messaging/EvaluateJobHandler` |
+| AI: RAG 게시 판 목록 전달 | 진영 결정(12-07), 승규 확인 필요 | (A) api 가 질문과 함께 문서→게시 판 목록을 넘긴다(위 결정을 따름) | `KnowledgeRetriever.search(query, published)` |
+| AI: 20명 동시 사용과 STT 방식 | 결정(12-07) | 위 STT 결정으로 해소 | `docs/research/perf-01-load.md` |
+| AI: 행동 평가 전문가 설문(1~5점) | 진영 진행 | 컨설턴트님·프로님께 보낼 구글폼. 팀 촬영·동의 영상만 사용 | `docs/research/ai-02-rating-form.md` |
 | AI: 말하기 지표 이름(SPEECH_RATE·FILLER_RATE·LONG_SILENCE) | 합의 필요 | 계약 MetricKey·metric_definitions 에 넣을지 승규와 결정. 계약은 같이 쓰는 곳이라 PR 필요 | HANDOFF 8번, COMPARE-01 |
 | AI: 모든 항목 충족 시 꼬리질문 | 합의 필요 | 지금은 꼬리질문 없음. 대안: 결과·배운 점처럼 깊이를 더 볼 항목으로 "더 깊게" 질문 1개 | HANDOFF 6번 |
 | AI: 언어 평가 기준 검증 데이터 | 합의 필요 | 답변 20~30개를 두 사람이 따로 채점(평가 기준 E). 계산 도구는 준비됨 | `ai-03-feedback.md` 4차 |
@@ -78,7 +82,7 @@
 | 승규 형 Organization 초대 | 미착수 | 진영 | 웹에서 Owner로 초대 (토큰 권한 부족) |
 | 영상 객체 저장소 | 보류 | 승규·진영 | 공급자 정한 뒤 비공개 접근, 원본 30일·임시 조각 1일 보관으로 검증(C-15) |
 | GCP 프로젝트·IAM | 미확인 | 승규·진영 | 팀 프로젝트와 운영자 접근 권한 준비 |
-| Compute Engine VM | 배포 구성 작성 | 승규·진영 | 서울 리전 단일 VM부터 검증하고 부하에 따라 APP·VISION·DATA 분리 |
+| Compute Engine VM | 배포 구성 작성 | 승규·진영 | 서울 리전 단일 VM부터 검증하고 부하에 따라 APP·VISION·DATA 분리. 20명 부하·비용 추정 `docs/research/perf-01-load.md` |
 | OpenAI API 키 | 미착수 | | `.env`에만 |
 | 소셜 로그인 앱 등록 (Google·네이버·카카오) | 미착수 | 승규 | AUTH-01. 제공사마다 개발자 콘솔에 앱 등록·리다이렉트 주소 설정. 키 이름은 `.env.example`에 추가(값은 `.env`) |
 | 도메인·HTTPS | 미착수 | | 카메라 사용에 HTTPS 필요(localhost 제외) |
