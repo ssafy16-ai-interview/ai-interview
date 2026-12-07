@@ -67,6 +67,7 @@ class MediaService {
             id = UUID.randomUUID().toString();
             mapper.create(id, round, request.mime_type());
             mapper.recordConsent(UUID.randomUUID().toString(), user, CONSENT_VERSION);
+            if (storage instanceof LocalVideoStorage) mapper.markLocalStorage(round);
         }
         var asset = mapper.findOwned(id, user);
         if (!"READY".equals(asset.status())) requireLiveUpload(asset);

@@ -62,6 +62,10 @@ class LocalVideoStorage implements VideoStorage {
         return resource;
     }
 
+    void remove(String key) throws IOException {
+        Files.deleteIfExists(object(key));
+    }
+
     private void save(String key, Write write) throws IOException {
         Path target = object(key);
         Files.createDirectories(target.getParent());

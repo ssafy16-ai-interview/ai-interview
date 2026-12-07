@@ -30,7 +30,7 @@
 | COMPARE-01 | BE/AI | 이전 피드백 자동 비교 | REPORT-01, AI-02 | 진영 | 진행 중 (비교 규칙 첫 구현: 정의 버전·측정 불가·관측 시간 부족은 비교 불가, 임계값 검증 전은 PENDING_CRITERIA, 방향별 개선·연습 필요. 단위 테스트 8개. 말하기·비언어 지표 → report_metrics 줄 → 보고서 단위 비교(compareReport)와 테스트 10개(12-05). 비언어 지표 연결과 저장은 REPORT-01 뒤) | `backend/ai-worker/.../compare/FeedbackComparator.java`, `FeedbackComparatorTest` |
 | RAG-01 | BE | 지식 수집·색인·검색 | ENV-01 | 진영 | 진행 중 (청크·색인·검색·인용 검증, 씨앗 지식 6개(자체 작성), 실제 임베딩 1위 8/10·3위 9/10. 색인 작업 흐름 `KnowledgeIndexJob`, Qdrant 실제 연결 확인, NO_EVIDENCE 임계값 0.29(Qdrant 에서도 같은 점수), 자료 적합성 2차 판단 `KnowledgeAnswerService`(12-06). DB 저장 연결은 api 쪽, 외부 자료 권리 확인 남음) | `backend/ai-worker/.../rag/`, `RagTest`·`KnowledgeIndexJobTest`·`QdrantStoreSmokeTest`·`QdrantThresholdSmokeTest`·`KnowledgeAnswerServiceTest`·`KnowledgeAnswerSmokeTest`, `docs/research/rag-01-knowledge.md` 1~6차 |
 | CHAT-01 | BE/FE | RAG 면접 코치 | RAG-01, FE-04, REPORT-01 | 진영(AI)·승규(FE) | 미착수 | |
-| DATA-01 | BE | 삭제·철회·보관 만료 | AUTH-01, MEDIA-01, RAG-01 | 승규 | 미착수 | |
+| DATA-01 | BE | 삭제·철회·보관 만료 | AUTH-01, MEDIA-01, RAG-01 | 승규 | 진행 중 (소유자 세션 삭제 접수·즉시 접근 차단, 로컬 Mock 영상 및 연결 DB 행 정리. 계정 삭제·동의 철회·보관 자동 만료와 GCS 물리 삭제 후속) | `SessionDeletion`, `LocalSessionPurge`, `MockInterviewIntegrationTest` |
 | QA-01 | 공통 | 핵심 흐름 통합 검증 | FE-02, FLOW-01, HISTORY-01, COMPARE-01, CHAT-01, DATA-01 | 둘 다 | 미착수 | |
 | PERF-01 | 공통 | 동시성·2분 목표 검증 | AI-01, QA-01 | 둘 다 | 미착수 | |
 | DEPLOY-01 | 공통 | Compute Engine 배포·운영 인수 | ENV-01, QA-01, PERF-01 | 둘 다 | 진행 중 (단일 VM 실행 구성, 실제 VM 검증과 영상 파이프라인 후속) | `infra/compose/compose.gce.yml`, C-15 |

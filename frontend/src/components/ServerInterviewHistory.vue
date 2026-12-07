@@ -2,6 +2,7 @@
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import AppButton from './AppButton.vue'
+import AppDialog from './AppDialog.vue'
 import { interviewDate, INTERVIEW_MEMO_LIMIT, INTERVIEW_TITLE_LIMIT } from '../features/interview/history'
 import { sessionApi, type ServerSession, type SessionSummary } from '../features/interview/sessionApi'
 
@@ -17,6 +18,10 @@ const saving = ref(false)
 const notesError = ref('')
 const title = ref('')
 const memo = ref('')
+const deleteOpen = ref(false)
+const deleteBusy = ref(false)
+const deleteError = ref('')
+const deleteTarget = ref<{ id: string; key: string }>()
 const sessionId = computed(() => String(route.params.sessionId ?? ''))
 const from = computed(() => typeof route.query.from === 'string' ? route.query.from : '')
 const to = computed(() => typeof route.query.to === 'string' ? route.query.to : '')
@@ -97,6 +102,32 @@ async function saveNotes() {
   }
 }
 
+function askToDelete(id: string) {
+  deleteTarget.value = { id, key: crypto.randomUUID() }
+  deleteError.value = ''
+  deleteOpen.value = true
+}
+
+async function deleteRecord() {
+  const target = deleteTarget.value
+  if (!target || deleteBusy.value) return
+  deleteBusy.value = true
+  deleteError.value = ''
+  try {
+    await sessionApi.delete(target.id, target.key)
+    deleteOpen.value = false
+    if (sessionId.value === target.id) {
+      await router.replace({ name: 'history' })
+    } else {
+      await load()
+    }
+  } catch (failure) {
+    deleteError.value = failure instanceof Error ? failure.message : '삭제 요청을 접수하지 못했어요.'
+  } finally {
+    deleteBusy.value = false
+  }
+}
+
 function change(key: 'from' | 'to' | 'status', event: Event) {
   const value = (event.target as HTMLInputElement | HTMLSelectElement).value
   void router.replace({ name: 'history', query: { ...route.query, [key]: value || undefined } })
@@ -125,7 +156,10 @@ function change(key: 'from' | 'to' | 'status', event: Event) {
           <h2>{{ detail.title || detail.rounds[0]?.question_text || '면접 연습' }}</h2>
           <p v-if="detail.memo" class="history-memo">{{ detail.memo }}</p>
         </div>
-        <AppButton variant="secondary" @click="beginNotes">제목·메모 수정</AppButton>
+        <div class="actions">
+          <AppButton variant="secondary" @click="beginNotes">제목·메모 수정</AppButton>
+          <AppButton variant="danger" @click="askToDelete(detail.id)">삭제</AppButton>
+        </div>
       </div>
       <form v-else class="form interview-notes-form" @submit.prevent="saveNotes">
         <label class="field"><span>면접 연습 제목 (선택)</span>
@@ -160,8 +194,11 @@ function change(key: 'from' | 'to' | 'status', event: Event) {
           <h2>{{ item.title || `${interviewDate.format(new Date(item.created_at))} 면접` }}</h2>
           <p class="muted">{{ labels[item.status] }} · 답변 {{ item.round_count }}개</p>
         </div>
-        <AppButton :to="{ name: 'history-session', params: { sessionId: item.id }, query: route.query }"
-          variant="secondary">상세 보기</AppButton>
+        <div class="actions">
+          <AppButton :to="{ name: 'history-session', params: { sessionId: item.id }, query: route.query }"
+            variant="secondary">상세 보기</AppButton>
+          <AppButton variant="danger" @click="askToDelete(item.id)">삭제</AppButton>
+        </div>
       </section>
       <p v-if="!entries.length && !busy && !error" class="muted">조회할 면접 기록이 없어요.</p>
       <div class="actions">
@@ -169,5 +206,13 @@ function change(key: 'from' | 'to' | 'status', event: Event) {
         <AppButton :to="{ name: 'history', query: { source: 'preview' } }" variant="secondary">이 브라우저의 미리보기 기록</AppButton>
       </div>
     </div>
+    <AppDialog v-model="deleteOpen" title="이 면접 기록을 삭제할까요?">
+      <p>접수 즉시 기록을 볼 수 없게 되고, 저장된 영상과 피드백은 삭제 대상으로 등록돼요.</p>
+      <p v-if="deleteError" class="form-error" role="alert">{{ deleteError }}</p>
+      <template #actions>
+        <AppButton variant="secondary" :disabled="deleteBusy" @click="deleteOpen = false">취소</AppButton>
+        <AppButton variant="danger" :disabled="deleteBusy" @click="deleteRecord">삭제 요청</AppButton>
+      </template>
+    </AppDialog>
   </div>
 </template>

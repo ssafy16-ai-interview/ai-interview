@@ -128,11 +128,26 @@ class MockInterviewIntegrationTest {
                 .isEqualTo("백엔드 연습");
             assertThat(data(send(browser, "/sessions", bearer, "GET", null, null)).path("items").get(0).path("title").asString())
                 .isEqualTo("백엔드 연습");
+            assertThat(send(browser, details, otherToken, "DELETE", null, null).statusCode()).isEqualTo(404);
+            var deletion = data(send(browser, details, bearer, "DELETE", null, null));
+            String job = "/deletion-jobs/" + deletion.path("job_id").asString();
+            assertThat(send(browser, details, bearer, "GET", null, null).statusCode()).isEqualTo(404);
+            assertThat(send(browser, reportPath, bearer, "GET", null, null).statusCode()).isEqualTo(404);
+            assertThat(send(browser, job, otherToken, "GET", null, null).statusCode()).isEqualTo(404);
+            await().atMost(Duration.ofSeconds(12)).until(() -> "SUCCEEDED".equals(
+                data(send(browser, job, bearer, "GET", null, null)).path("status").asString()));
+            assertThat(storageDirectory.resolve("originals").resolve(media + ".webm")).doesNotExist();
+            assertThat(sql.queryForObject("SELECT COUNT(*) FROM sessions WHERE id=?", Integer.class, session)).isZero();
         }
     }
 
     @AfterEach
     void removeFixtures() {
+        sql.update("""
+            DELETE t FROM deletion_tombstones t JOIN deletion_jobs j ON j.id=t.deletion_job_id
+            WHERE j.target_id=?
+            """, session);
+        sql.update("DELETE FROM deletion_jobs WHERE target_id=?", session);
         sql.update("DELETE FROM idempotency_keys WHERE user_id=?", user);
         sql.queryForList("SELECT id FROM rounds WHERE session_id=? AND id<>? ORDER BY sequence_no DESC", String.class, session, round)
             .forEach(id -> sql.update("DELETE FROM rounds WHERE id=?", id));
@@ -174,6 +189,7 @@ class MockInterviewIntegrationTest {
         if (bytes != null) builder.header("Content-Type", hash == null ? "application/json" : "application/octet-stream");
         if (hash != null) builder.header("X-Content-SHA256", hash);
         if (path.endsWith("/rounds") && "POST".equals(method)) builder.header("Idempotency-Key", "mock-followup-test");
+        if ("DELETE".equals(method)) builder.header("Idempotency-Key", "mock-deletion-test");
         return browser.send(builder.method(method, bytes == null ? HttpRequest.BodyPublishers.noBody()
             : HttpRequest.BodyPublishers.ofByteArray(bytes)).build(), HttpResponse.BodyHandlers.ofByteArray());
     }

@@ -47,6 +47,9 @@ interface MediaMapper {
         """)
     void recordConsent(@Param("id") String id, @Param("user") String user, @Param("version") String version);
 
+    @Update("UPDATE rounds SET capture_config=JSON_SET(capture_config,'$.object_storage','mock-local') WHERE id=#{round}")
+    void markLocalStorage(String round);
+
     @Select("""
         SELECT a.id, a.round_id, a.status AS media_status, a.mime_type, a.object_key, a.size_bytes,
             a.duration_ms, a.manifest_hash, a.expected_chunks, a.expires_at,

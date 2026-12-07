@@ -85,6 +85,9 @@ export const sessionApi = {
       method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ title, memo }),
     },
   ),
+  delete: (id: string, key: string) => request<{ job_id: string; status_url: string }>(`/sessions/${encodeURIComponent(id)}`, {
+    method: 'DELETE', headers: { 'Idempotency-Key': key },
+  }),
   list: (filters: URLSearchParams) => request<{ items: SessionSummary[]; next_cursor: string | null }>(`/sessions?${filters}`),
   roundStatus: (id: string) => request<RoundStatus>(`/rounds/${encodeURIComponent(id)}/status`),
   report: (id: string) => request<ServerReport>(`/rounds/${encodeURIComponent(id)}/report`),
