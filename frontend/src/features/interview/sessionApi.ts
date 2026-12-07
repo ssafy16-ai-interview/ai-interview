@@ -46,6 +46,8 @@ async function request<T>(path: string, options: RequestInit = {}) {
   }
 }
 
+export { request as sessionRequest }
+
 export const sessionApi = {
   create: (input: SessionInput, key: string) => request<CreatedSession>('/sessions', {
     method: 'POST', headers: { 'Content-Type': 'application/json', 'Idempotency-Key': key }, body: JSON.stringify(input),
@@ -55,6 +57,7 @@ export const sessionApi = {
   roundStatus: (id: string) => request<RoundStatus>(`/rounds/${encodeURIComponent(id)}/status`),
   report: (id: string) => request<ServerReport>(`/rounds/${encodeURIComponent(id)}/report`),
   transcript: (id: string) => request<{ spans: { span_id: string; text: string }[] }>(`/rounds/${encodeURIComponent(id)}/transcript`),
+  playback: (id: string) => request<{ url: string; expires_at: string; duration_ms: number }>(`/media/${encodeURIComponent(id)}/playback`),
   startCapture: (id: string, mimeType: CaptureMime) => request<{ round_id: string; status: 'RECORDING'; started_at: string; input_revision: number }>(
     `/rounds/${encodeURIComponent(id)}/start`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
