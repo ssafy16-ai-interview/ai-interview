@@ -31,6 +31,7 @@ let requestKey = ''
 let lastInput = ''
 let disposed = false
 const recorderAvailable = typeof MediaRecorder !== 'undefined'
+const storesVideo = computed(() => !auth.isPreview && !props.retry && !props.followup)
 const question = computed(() => props.retry ? practice.result?.question ?? '' : props.followup
   ? practice.nextFollowup?.question ?? ''
   : (questionSource.value === 'sample' ? sample.value : customQuestion.value).trim())
@@ -150,7 +151,7 @@ async function cancelPending() {
           <span>답변 시간 (초)</span>
           <input v-model.number="answerLimit" type="number" min="30" max="300" step="1" :disabled="busy">
         </label>
-        <label class="field">
+        <label v-if="!storesVideo" class="field">
           <span>분석 미리보기 시나리오</span>
           <select v-model="practice.scenario">
             <option v-for="(label, value) in previewScenarios" :key="value" :value="value">{{ label }}</option>
@@ -158,9 +159,13 @@ async function cancelPending() {
         </label>
         <div class="setup-consent">
           <h3>촬영·처리 동의</h3>
-          <p class="muted">미리보기 영상과 음성은 현재 탭에서만 재생됩니다.</p>
+          <p v-if="storesVideo" class="muted">답변 영상과 음성은 면접 기록에 사용하기 위해 비공개 AWS S3에 전송해 30일 동안 보관해요.
+            업로드 중 임시 영상 조각은 1일 후 만료돼요.</p>
+          <p v-else class="muted">미리보기 영상과 음성은 현재 탭에서만 재생됩니다.</p>
           <label class="consent-choice"><input v-model="practice.recordingConsent" type="checkbox"
-            @change="!practice.recordingConsent && practice.stopDevices()"> 카메라와 마이크로 답변을 녹화하는 데 동의합니다.</label>
+            @change="!practice.recordingConsent && practice.stopDevices()"> {{ storesVideo
+              ? '카메라와 마이크로 답변을 녹화하고 위 저장소에 전송하는 데 동의합니다.'
+              : '카메라와 마이크로 답변을 녹화하는 데 동의합니다.' }}</label>
         </div>
       </section>
 
@@ -191,7 +196,7 @@ async function cancelPending() {
       <p v-if="pendingRoot">{{ pendingRoot.question_text }}</p>
       <p v-else class="muted">현재 이 화면에서 다시 열 수 없는 단계예요.</p>
       <p v-if="pendingRoot?.status === 'RECORDING'" class="muted">이전 촬영을 정리하면 새 면접을 시작할 수 있어요.</p>
-      <p v-if="pendingRoot?.status === 'FINALIZING'" class="muted">답변 종료 시각이 저장됐어요. 새 면접을 시작하려면 이전 면접을 정리해 주세요.</p>
+      <p v-if="pendingRoot?.status === 'FINALIZING'" class="muted">새 면접을 시작하려면 이전 면접을 정리해 주세요.</p>
       <div v-if="pendingRoot" class="actions completion-actions">
         <AppButton v-if="pendingRoot.status === 'CREATED'" :disabled="busy || !practice.devicesReady || !practice.recordingConsent || !recorderAvailable"
           @click="startSavedRound(pendingSession, pendingRoot)">이어서 시작</AppButton>
@@ -206,6 +211,7 @@ async function cancelPending() {
     </div>
     <AppDialog v-model="confirmCancel" title="이전 면접을 취소할까요?">
       <p>저장된 질문과 촬영 시각은 남고, 이전 면접은 취소 상태가 됩니다.</p>
+      <p v-if="pendingRoot?.status === 'FINALIZING'">이미 저장된 영상은 보관 기간 동안 유지돼요.</p>
       <p v-if="startError" class="form-error" role="alert">{{ startError }}</p>
       <template #actions>
         <AppButton variant="secondary" :disabled="busy" @click="confirmCancel = false">돌아가기</AppButton>

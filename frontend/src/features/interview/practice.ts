@@ -79,6 +79,7 @@ export const useInterviewPractice = defineStore('interview-practice', () => {
   const analysisAttempt = ref(0)
   const analysisReady = ref(true)
   const recordingUrl = ref('')
+  const savedMediaId = ref('')
   const sessionFinished = ref(false)
   const savedSessionId = ref('')
   const nextFollowup = computed(() => {
@@ -222,17 +223,20 @@ export const useInterviewPractice = defineStore('interview-practice', () => {
   function resetRecording() {
     if (recordingUrl.value) URL.revokeObjectURL(recordingUrl.value)
     recordingUrl.value = ''
+    savedMediaId.value = ''
   }
 
-  function startAnalysis(recording: Blob | null) {
+  function startAnalysis(recording: Blob | null, mediaId = '') {
     resetRecording()
     if (recording) recordingUrl.value = URL.createObjectURL(recording)
+    savedMediaId.value = mediaId
     analysisAttempt.value = 1
     analysisStartedAt.value = Date.now()
     analysisReady.value = false
   }
 
   function analysisPhase(now: number) {
+    if (savedMediaId.value) return now - analysisStartedAt.value < 800 ? 'analyzing' : 'ready'
     return previewPhase(result.value?.scenario ?? 'normal', analysisAttempt.value, now - analysisStartedAt.value)
   }
 
@@ -286,7 +290,7 @@ export const useInterviewPractice = defineStore('interview-practice', () => {
   }
 
   return { stream, devices, devicesReady, requesting, deviceErrors, recordingStream, question, answerLimit, serverRound, result, rounds, sessionFinished, savedSessionId,
-    preparation, preparationConfirmed, practiceRole, recordingConsent, scenario, kind, recordingUrl, analysisReady,
+    preparation, preparationConfirmed, practiceRole, recordingConsent, scenario, kind, recordingUrl, savedMediaId, analysisReady,
     followupsUsed, totalSeconds, pendingFollowup, nextFollowup, startDevice, stopDevice, stopDevices, begin,
     completeAnswer, prepareFollowup, cancelFollowupPreview, startFollowup, cancelAnswer, finishSession, reset,
     pendingRetry, canRetry, prepareRetry, startRetry, startAnalysis, analysisPhase, retryAnalysis, openAnalysis, resetRecording }
