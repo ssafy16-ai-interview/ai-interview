@@ -1,0 +1,78 @@
+name: ai-interview-gce
+
+services:
+  mysql:
+    ports: !reset []
+    restart: unless-stopped
+
+  rabbitmq:
+    ports: !reset []
+    restart: unless-stopped
+
+  qdrant:
+    ports: !reset []
+    restart: unless-stopped
+
+  api:
+    build:
+      context: ../..
+      dockerfile: infra/gce/spring.Dockerfile
+    environment:
+      MYSQL_URL: jdbc:mysql://mysql:3306/${MYSQL_DATABASE:-interview}?connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true
+      MYSQL_USER: ${MYSQL_USER:-interview}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?Set MYSQL_PASSWORD in .env}
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_USER: ${RABBITMQ_USER:-interview}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?Set RABBITMQ_PASSWORD in .env}
+      JWT_SIGNING_KEY: ${JWT_SIGNING_KEY:?Set JWT_SIGNING_KEY in .env}
+      AUTH_COOKIE_SECURE: ${AUTH_COOKIE_SECURE:-true}
+      SERVER_FORWARD_HEADERS_STRATEGY: framework
+    depends_on:
+      mysql:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    healthcheck:
+      test: [CMD, curl, -fsS, 'http://127.0.0.1:8080/actuator/health']
+      interval: 5s
+      timeout: 3s
+      start_period: 40s
+      retries: 12
+    restart: unless-stopped
+
+  ai-worker:
+    profiles: [ai]
+    build:
+      context: ../..
+      dockerfile: infra/gce/spring.Dockerfile
+      args:
+        APP_MODULE: ai-worker
+    environment:
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_USER: ${RABBITMQ_USER:-interview}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?Set RABBITMQ_PASSWORD in .env}
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+    restart: unless-stopped
+
+  gateway:
+    build:
+      context: ../..
+      dockerfile: infra/gce/gateway.Dockerfile
+    environment:
+      GCE_SITE_ADDRESS: ${GCE_SITE_ADDRESS:?Set GCE_SITE_ADDRESS in .env}
+    depends_on:
+      api:
+        condition: service_healthy
+    ports:
+      - "${GCE_BIND_ADDRESS:-0.0.0.0}:${GCE_HTTP_PORT:-80}:80"
+      - "${GCE_BIND_ADDRESS:-0.0.0.0}:${GCE_HTTPS_PORT:-443}:443"
+    volumes:
+      - caddy-data:/data
+      - caddy-config:/config
+    restart: unless-stopped
+
+volumes:
+  caddy-data:
+  caddy-config:

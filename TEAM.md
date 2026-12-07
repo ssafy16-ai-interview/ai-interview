@@ -33,11 +33,11 @@
 
 | 사람 | 맡는 것 | 폴더 |
 | --- | --- | --- |
-| 진영 | AI와 서버 2개: ① 영상 분석 서버(vision-api·vision-worker, MediaPipe, 실시간 STT 연결) ② LLM 호출 서버(ai-worker, Spring AI 평가·꼬리질문·RAG 챗봇), 평가 기준·프롬프트, S3 | `vision/`, `backend/ai-worker/` |
+| 진영 | AI와 서버 2개: ① 영상 분석 서버(vision-api·vision-worker, MediaPipe, 실시간 STT 연결) ② LLM 호출 서버(ai-worker, Spring AI 평가·꼬리질문·RAG 챗봇), 평가 기준·프롬프트, 객체 저장소 협의 | `vision/`, `backend/ai-worker/` |
 | 승규 | 프론트(Vue 화면 14개, 촬영·업로드, 보고서·근거 재생 UI), API 서버(인증·세션·업로드·보고서 게시·SSE), DB | `frontend/`, `backend/api/` |
 | 같이 | 서버 내부 계약(노션 10), DB 마이그레이션, `backend/common/`, `infra/` | |
 
-- 작업 수가 승규 쪽에 많다. 혼자 맡은 작업은 승규 11개, 진영 5개다. 나눠 맡은 작업은 MEDIA-02, PIPE-01, CHAT-01, FLOW-01 4개이고, 공통 작업은 4개다(12-04 FLOW-01 분담 반영). 일정이 밀리면 MEDIA-01(S3 원본 저장), REPORT-01(보고서 조립), DATA-01(보관 만료)부터 진영 쪽으로 옮긴다.
+- 작업 수가 승규 쪽에 많다. 혼자 맡은 작업은 승규 11개, 진영 5개다. 나눠 맡은 작업은 MEDIA-02, PIPE-01, CHAT-01, FLOW-01 4개이고, 공통 작업은 4개다(12-04 FLOW-01 분담 반영). 일정이 밀리면 MEDIA-01(원본 저장), REPORT-01(보고서 조립), DATA-01(보관 만료)부터 진영 쪽으로 옮긴다.
 
 ## 일하는 방식
 
@@ -106,4 +106,4 @@ bash scripts/check.sh
 - [x] **브랜치 규칙:** 작업별 브랜치 + PR, Squash and merge. 본인이 합쳐도 되지만 「같이 쓰는 곳」(infra, DB 마이그레이션, API 모양, 규칙·스크립트)을 바꾼 PR은 상대 확인 후 합친다 (`AGENTS.md` 3절)
 - [x] **역할 분담:** 진영 AI(vision·ai-worker), 승규 프론트·API·DB (위 표, 12-04 확정)
 - [x] **팀 GitHub 저장소:** `github.com/ssafy16-ai-interview/ai-interview` (Organization, 공개 예정). 커밋 이메일은 각자 GitHub noreply 주소로 설정한다: `git config user.email "<숫자>+<아이디>@users.noreply.github.com"` (GitHub Settings → Emails에서 확인). 저장소에 실명이 들어가는 것에 동의하는지도 확인해 주세요
-- [ ] **범위 조정 여부.** 비전 처리를 Python 서버 대신 브라우저 MediaPipe로 옮기면 VISION EC2·프레임 WSS가 빠진다 (논의 후 `docs/spec/CHANGES.md`에 기록)
+- [ ] **범위 조정 여부.** 비전 처리를 Python 서버에서 브라우저 MediaPipe로 옮기면 전용 VISION VM과 프레임 WSS가 빠진다 (논의 후 `docs/spec/CHANGES.md`에 기록)

@@ -11,7 +11,7 @@ export interface SessionInput {
   answer_limit_sec: number
 }
 
-export async function sessionRequest<T>(path: string, options: RequestInit = {}) {
+async function request<T>(path: string, options: RequestInit = {}) {
   const auth = usePreviewAuth()
   const send = (token: string) => apiRequest<T>(path, {
     ...options, headers: { ...options.headers, Authorization: `Bearer ${token}` },
@@ -25,18 +25,18 @@ export async function sessionRequest<T>(path: string, options: RequestInit = {})
 }
 
 export const sessionApi = {
-  create: (input: SessionInput, key: string) => sessionRequest<CreatedSession>('/sessions', {
+  create: (input: SessionInput, key: string) => request<CreatedSession>('/sessions', {
     method: 'POST', headers: { 'Content-Type': 'application/json', 'Idempotency-Key': key }, body: JSON.stringify(input),
   }),
-  detail: (id: string) => sessionRequest<ServerSession>(`/sessions/${encodeURIComponent(id)}`),
-  startCapture: (id: string, mimeType: CaptureMime) => sessionRequest<{ round_id: string; status: 'RECORDING'; started_at: string; input_revision: number }>(
+  detail: (id: string) => request<ServerSession>(`/sessions/${encodeURIComponent(id)}`),
+  startCapture: (id: string, mimeType: CaptureMime) => request<{ round_id: string; status: 'RECORDING'; started_at: string; input_revision: number }>(
     `/rounds/${encodeURIComponent(id)}/start`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ video: { mime_type: mimeType } }),
     },
   ),
-  endCapture: (id: string) => sessionRequest<{ round_id: string; status: 'FINALIZING'; started_at: string; ended_at: string; input_revision: number }>(
+  endCapture: (id: string) => request<{ round_id: string; status: 'FINALIZING'; started_at: string; ended_at: string; input_revision: number }>(
     `/rounds/${encodeURIComponent(id)}/end-capture`, { method: 'POST' },
   ),
-  cancelRoot: (id: string) => sessionRequest<{ round_id: string; status: string }>(`/rounds/${encodeURIComponent(id)}/cancel`, { method: 'POST' }),
+  cancelRoot: (id: string) => request<{ round_id: string; status: string }>(`/rounds/${encodeURIComponent(id)}/cancel`, { method: 'POST' }),
 }
