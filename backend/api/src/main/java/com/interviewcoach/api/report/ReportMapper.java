@@ -8,7 +8,7 @@ import org.apache.ibatis.annotations.Select;
 @Mapper
 interface ReportMapper {
     record Status(String id, String status, int revision, String stages, long elapsed,
-                  String reportId, boolean languageRetryable) {}
+                  String reportId, boolean languageRetryable, String originalMediaId) {}
     record Report(String id, int version, int revision, String status, String summary, String strengths,
                   String limitations, String model, String prompt, String rubric) {}
     record Card(String id, String category, String observation, String explanation, String suggestion) {}
@@ -20,7 +20,9 @@ interface ReportMapper {
             GREATEST(0, COALESCE(TIMESTAMPDIFF(MICROSECOND, r.ended_at, UTC_TIMESTAMP(6)) DIV 1000, 0)),
             (SELECT p.id FROM reports p WHERE p.round_id = r.id AND p.input_revision = r.input_revision
                 ORDER BY p.version DESC LIMIT 1),
-            COALESCE(j.status = 'FAILED' AND j.retryable, FALSE)
+            COALESCE(j.status = 'FAILED' AND j.retryable, FALSE),
+            (SELECT m.id FROM media_assets m WHERE m.round_id=r.id AND m.kind='ORIGINAL_VIDEO'
+              AND m.status='READY' AND m.deleted_at IS NULL AND m.expires_at > UTC_TIMESTAMP(6) LIMIT 1)
         FROM rounds r JOIN sessions s ON s.id = r.session_id JOIN users u ON u.id = r.user_id
         LEFT JOIN analysis_jobs j ON j.round_id = r.id AND j.input_revision = r.input_revision AND j.stage = 'LLM_EVALUATE'
         WHERE r.id = #{id} AND r.user_id = #{owner} AND u.status = 'ACTIVE' AND s.deleted_at IS NULL

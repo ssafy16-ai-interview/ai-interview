@@ -99,11 +99,34 @@ class MockInterviewIntegrationTest {
             assertThat(playback.path("url").asString()).endsWith("/media/" + media + "/content");
             assertThat(send(browser, "/media/" + media + "/content", otherToken, "GET", null, null).statusCode()).isEqualTo(404);
             assertThat(send(browser, "/media/" + media + "/content", bearer, "GET", null, null).body()).isEqualTo(video);
+            var status = data(send(browser, "/rounds/" + round + "/status", bearer, "GET", null, null));
+            assertThat(status.path("original_media_id").asString()).isEqualTo(media);
+            var followup = data(send(browser, "/rounds/" + round + "/followup-status", bearer, "GET", null, null));
+            assertThat(followup.path("eligible").asBoolean()).isTrue();
+            assertThat(send(browser, "/rounds/" + round + "/followup-status", otherToken, "GET", null, null).statusCode())
+                .isEqualTo(404);
+            byte[] next = json.writeValueAsBytes(json.createObjectNode().put("kind", "FOLLOWUP")
+                .put("parent_round_id", round).put("expected_report_id", followup.path("source_report_id").asString()));
+            String addRound = "/sessions/" + session + "/rounds";
+            var child = data(send(browser, addRound, bearer, "POST", next, null));
+            assertThat(child.path("kind").asString()).isEqualTo("FOLLOWUP");
+            assertThat(data(send(browser, addRound, bearer, "POST", next, null)).path("id"))
+                .isEqualTo(child.path("id"));
+            String finish = "/sessions/" + session + "/complete";
+            assertThat(send(browser, finish, bearer, "POST", null, null).statusCode()).isEqualTo(409);
+            assertThat(send(browser, "/rounds/" + child.path("id").asString() + "/cancel", bearer, "POST", null, null)
+                .statusCode()).isEqualTo(200);
+            assertThat(data(send(browser, "/rounds/" + round + "/followup-status", bearer, "GET", null, null))
+                .path("used").asInt()).isEqualTo(1);
+            assertThat(data(send(browser, finish, bearer, "POST", null, null)).path("status").asString()).isEqualTo("COMPLETED");
         }
     }
 
     @AfterEach
     void removeFixtures() {
+        sql.update("DELETE FROM idempotency_keys WHERE user_id=?", user);
+        sql.queryForList("SELECT id FROM rounds WHERE session_id=? AND id<>? ORDER BY sequence_no DESC", String.class, session, round)
+            .forEach(id -> sql.update("DELETE FROM rounds WHERE id=?", id));
         sql.update("DELETE FROM processed_events WHERE round_id=?", round);
         sql.update("DELETE FROM outbox_events WHERE aggregate_id=?", round);
         sql.update("""
@@ -141,6 +164,7 @@ class MockInterviewIntegrationTest {
             .timeout(Duration.ofSeconds(10)).header("Authorization", "Bearer " + token);
         if (bytes != null) builder.header("Content-Type", hash == null ? "application/json" : "application/octet-stream");
         if (hash != null) builder.header("X-Content-SHA256", hash);
+        if (path.endsWith("/rounds") && "POST".equals(method)) builder.header("Idempotency-Key", "mock-followup-test");
         return browser.send(builder.method(method, bytes == null ? HttpRequest.BodyPublishers.noBody()
             : HttpRequest.BodyPublishers.ofByteArray(bytes)).build(), HttpResponse.BodyHandlers.ofByteArray());
     }

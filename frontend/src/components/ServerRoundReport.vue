@@ -1,11 +1,13 @@
 <script setup lang="ts">
 import { computed, onUnmounted, ref, watch } from 'vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import AppButton from './AppButton.vue'
-import { openPlayback, sessionApi, type RoundStatus, type ServerReport } from '../features/interview/sessionApi'
+import AppDialog from './AppDialog.vue'
+import { openPlayback, sessionApi, type FollowupStatus, type NewRoundInput, type RoundStatus, type ServerReport } from '../features/interview/sessionApi'
 
 const props = defineProps<{ nonverbal?: boolean }>()
 const route = useRoute()
+const router = useRouter()
 const question = ref('')
 const report = ref<ServerReport>()
 const status = ref<RoundStatus>()
@@ -16,7 +18,13 @@ const refresh = ref(0)
 const replay = ref<{ url: string; expires_at: string }>()
 const replayError = ref('')
 const openingReplay = ref(false)
-const mediaId = computed(() => typeof route.query.media === 'string' ? route.query.media : '')
+const mediaId = computed(() => status.value?.original_media_id ?? (typeof route.query.media === 'string' ? route.query.media : ''))
+const followupStatus = ref<FollowupStatus>()
+const followupOpen = ref(false)
+const actionError = ref('')
+const committing = ref(false)
+const activeSession = ref(false)
+let idempotentAction: { fingerprint: string; key: string } | undefined
 const mockReport = computed(() => report.value?.versions?.model === 'mock-local')
 const failed = computed(() => status.value?.stages.language === 'FAILED' || status.value?.status === 'FAILED')
 const cancelled = computed(() => status.value?.status === 'CANCELLED')
@@ -62,6 +70,44 @@ async function openReplay() {
   }
 }
 
+async function nextAnswer(kind: 'FOLLOWUP' | 'RETRY') {
+  const id = status.value?.round_id
+  const source = followupStatus.value?.source_report_id
+  const session = String(route.params.sessionId)
+  if (!id || committing.value || (kind === 'FOLLOWUP' && !source)) return
+  const input: NewRoundInput = kind === 'FOLLOWUP'
+    ? { kind, parent_round_id: id, expected_report_id: source! } : { kind, retry_of_round_id: id }
+  const fingerprint = JSON.stringify(input)
+  if (idempotentAction?.fingerprint !== fingerprint) idempotentAction = { fingerprint, key: crypto.randomUUID() }
+  committing.value = true
+  actionError.value = ''
+  try {
+    const saved = await sessionApi.addRound(session, input, idempotentAction.key)
+    followupOpen.value = false
+    await router.push({ name: 'practice-setup', query: { session, round: saved.id } })
+  } catch (error) {
+    followupOpen.value = false
+    actionError.value = error instanceof Error ? error.message : '다음 답변을 준비하지 못했어요.'
+  } finally {
+    committing.value = false
+  }
+}
+
+async function finishSession() {
+  const session = String(route.params.sessionId)
+  if (committing.value) return
+  committing.value = true
+  actionError.value = ''
+  try {
+    await sessionApi.complete(session)
+    await router.push({ name: 'history-session', params: { sessionId: session }, query: { completed: '1' } })
+  } catch (error) {
+    actionError.value = error instanceof Error ? error.message : '면접을 마치지 못했어요.'
+  } finally {
+    committing.value = false
+  }
+}
+
 watch(() => [route.params.sessionId, route.params.roundNumber, refresh.value], async (_, __, onCleanup) => {
   let active = true
   let timer: number | undefined
@@ -75,9 +121,13 @@ watch(() => [route.params.sessionId, route.params.roundNumber, refresh.value], a
   status.value = undefined
   question.value = ''
   transcript.value = ''
+  followupStatus.value = undefined
+  activeSession.value = false
+  actionError.value = ''
   try {
     const session = await sessionApi.detail(String(route.params.sessionId))
     if (!active) return
+    activeSession.value = session.status === 'ACTIVE'
     const round = session.rounds.find(item => String(item.sequence_no) === route.params.roundNumber)
     if (!round) throw new Error('Missing round')
     const roundId = round.id
@@ -93,6 +143,10 @@ watch(() => [route.params.sessionId, route.params.roundNumber, refresh.value], a
             const result = await sessionApi.report(roundId)
             if (!active) return
             report.value = result
+            if (activeSession.value) {
+              const followup = await sessionApi.followup(roundId).catch(() => undefined)
+              if (active) followupStatus.value = followup
+            }
             try {
               const answer = await sessionApi.transcript(roundId)
               if (active) transcript.value = answer.spans.map(span => span.text).join('\n')
@@ -170,7 +224,22 @@ watch(() => [route.params.sessionId, route.params.roundNumber, refresh.value], a
         </AppButton>
         <p v-if="replayError" class="form-error" role="alert">{{ replayError }}</p>
       </section>
-      <AppButton :to="backLink" variant="secondary">면접 기록 상세로</AppButton>
+      <div class="actions">
+        <AppButton v-if="activeSession && followupStatus?.eligible && report && !props.nonverbal" :disabled="committing"
+          @click="followupOpen = true">꼬리질문 확인</AppButton>
+        <AppButton v-if="activeSession && (report || failed)" :disabled="committing" variant="secondary"
+          @click="nextAnswer('RETRY')">다시 답변</AppButton>
+        <AppButton v-if="activeSession && (report || failed)" :disabled="committing" @click="finishSession">면접 마치기</AppButton>
+        <AppButton :to="backLink" variant="secondary">면접 기록 상세로</AppButton>
+      </div>
+      <p v-if="actionError" class="form-error" role="alert">{{ actionError }}</p>
+      <AppDialog v-model="followupOpen" title="꼬리질문">
+        <p>{{ followupStatus?.question_preview }}</p>
+        <template #actions>
+          <AppButton variant="secondary" @click="followupOpen = false">취소</AppButton>
+          <AppButton :disabled="committing" @click="nextAnswer('FOLLOWUP')">답변 준비</AppButton>
+        </template>
+      </AppDialog>
     </div>
   </div>
 </template>

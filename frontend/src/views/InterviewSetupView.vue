@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import AppButton from '../components/AppButton.vue'
 import AppDialog from '../components/AppDialog.vue'
 import CameraPreview from '../components/CameraPreview.vue'
@@ -13,6 +13,7 @@ import {
 } from '../features/interview/practice'
 
 const router = useRouter()
+const route = useRoute()
 const props = defineProps<{ followup?: boolean; retry?: boolean }>()
 const practice = useInterviewPractice()
 const auth = usePreviewAuth()
@@ -26,7 +27,8 @@ const startError = ref('')
 const pendingSession = ref<ServerSession | null>(null)
 const confirmCancel = ref(false)
 const pendingRoot = computed(() => pendingSession.value?.rounds.find(round =>
-  round.kind === 'ROOT' && ['CREATED', 'RECORDING', 'FINALIZING'].includes(round.status)))
+  (typeof route.query.round === 'string' ? round.id === route.query.round : round.kind === 'ROOT')
+  && ['CREATED', 'RECORDING', 'FINALIZING'].includes(round.status)))
 let requestKey = ''
 let lastInput = ''
 let disposed = false
@@ -46,6 +48,19 @@ const question = computed(() => props.retry ? practice.result?.question ?? '' : 
   : (questionSource.value === 'sample' ? sample.value : customQuestion.value).trim())
 
 onBeforeUnmount(() => { disposed = true })
+onMounted(async () => {
+  const id = route.query.session
+  if (typeof id !== 'string' || typeof route.query.round !== 'string') return
+  busy.value = true
+  try {
+    const session = await sessionApi.detail(id)
+    if (!disposed) pendingSession.value = session
+  } catch {
+    startError.value = '이어갈 면접을 찾을 수 없어요.'
+  } finally {
+    busy.value = false
+  }
+})
 
 async function openRoom(started: boolean) {
   if (started && !disposed) await router.push({ name: 'practice-room' })
@@ -53,7 +68,9 @@ async function openRoom(started: boolean) {
 
 async function startSavedRound(session: ServerSession, root: NonNullable<typeof pendingRoot.value>) {
   if (disposed) return
-  if (!practice.begin(root.question_text, session.answer_limit_sec, { sessionId: session.id, roundId: root.id })) {
+  if (!practice.begin(root.question_text, session.answer_limit_sec, {
+    sessionId: session.id, roundId: root.id, sequenceNumber: root.sequence_no, kind: root.kind,
+  })) {
     pendingSession.value = session
     startError.value = '면접은 저장됐어요. 장치를 확인한 뒤 이어서 시작해 주세요.'
     return

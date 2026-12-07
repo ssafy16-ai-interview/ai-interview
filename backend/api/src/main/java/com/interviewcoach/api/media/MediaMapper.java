@@ -24,7 +24,7 @@ interface MediaMapper {
         FROM rounds r JOIN sessions s ON s.id = r.session_id AND s.user_id = r.user_id
         WHERE r.id = #{round} AND r.user_id = #{user} AND s.deleted_at IS NULL AND s.status = 'ACTIVE'
             AND s.expires_at > UTC_TIMESTAMP(6)
-            AND r.kind = 'ROOT' AND r.capture_config->>'$.mode' = 'LOCAL_PREVIEW'
+            AND r.capture_config->>'$.mode' = 'LOCAL_PREVIEW'
         FOR UPDATE
         """)
     Capture lockCapture(@Param("round") String round, @Param("user") String user);

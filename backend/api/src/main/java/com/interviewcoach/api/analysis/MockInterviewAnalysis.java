@@ -106,8 +106,11 @@ class MockInterviewAnalysis {
                 .put("suggestion", "어떤 기준으로 개선 여부를 확인했는지 덧붙여 보세요.");
             card.putArray("source_span_ids").add(span);
             card.putArray("source_event_ids");
+            String originalQuestion = job.path("payload_ref").path("question_text").asString();
+            String followup = "개선안은 어떤 기준으로 검증했나요?";
+            if (followup.equals(originalQuestion)) followup = "문제 원인을 확인할 때 팀원과 무엇을 비교했나요?";
             feedback.putArray("followup_candidates").addObject()
-                .put("text", "개선안은 어떤 기준으로 검증했나요?")
+                .put("text", followup)
                 .put("rationale", "모의 답변에 나온 검증 방법을 구체화합니다.")
                 .putArray("source_span_ids").add(span);
         }

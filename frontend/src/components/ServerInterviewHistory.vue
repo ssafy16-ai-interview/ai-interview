@@ -72,6 +72,7 @@ function change(key: 'from' | 'to' | 'status', event: Event) {
 <template>
   <div class="page">
     <div class="page-heading"><h1>{{ sessionId ? '면접 기록 상세' : '내 면접 기록' }}</h1></div>
+    <p v-if="detail?.status === 'COMPLETED' && route.query.completed === '1'" class="preview-note">면접을 마쳤어요. 저장한 답변과 피드백을 다시 확인할 수 있어요.</p>
     <section v-if="!sessionId" class="panel history-filters" aria-label="면접 기록 필터">
       <label class="field">시작 날짜 <input type="date" :value="from" @change="change('from', $event)" /></label>
       <label class="field">종료 날짜 <input type="date" :value="to" @change="change('to', $event)" /></label>
@@ -92,7 +93,9 @@ function change(key: 'from' | 'to' | 'status', event: Event) {
           <div class="history-round-text">
             <strong>{{ labels[round.status] ?? '준비 중' }}</strong><p>{{ round.question_text }}</p>
           </div>
-          <AppButton :to="{ name: 'history-round', params: { sessionId, roundNumber: round.sequence_no }, query: route.query }"
+          <AppButton v-if="round.status === 'CREATED'" :to="{ name: 'practice-setup', query: { session: sessionId, round: round.id } }"
+            variant="secondary">이어서 준비</AppButton>
+          <AppButton v-else :to="{ name: 'history-round', params: { sessionId, roundNumber: round.sequence_no }, query: route.query }"
             variant="secondary">확인</AppButton>
         </li>
       </ol>

@@ -107,7 +107,7 @@ class SessionService {
     @Transactional
     CaptureStarted startCapture(String user, String roundId, JsonNode input) {
         var round = ownedRoundForUpdate(user, roundId);
-        requireActiveRoot(round);
+        requireActive(round);
         onlyFields(input, Set.of("video"));
         var video = input.path("video");
         onlyFields(video, Set.of("mime_type"));
@@ -127,7 +127,7 @@ class SessionService {
     @Transactional
     CaptureEnded endCapture(String user, String roundId) {
         var round = ownedRoundForUpdate(user, roundId);
-        requireActiveRoot(round);
+        requireActive(round);
         if (!round.localCapture()) throw fail(409, "INVALID_STATE", "시작된 로컬 촬영이 없어요.");
         if ("RECORDING".equals(round.status())) {
             mapper.endRootCapture(roundId);
@@ -142,15 +142,16 @@ class SessionService {
     @Transactional
     Cancelled cancel(String user, String roundId) {
         var round = ownedRoundForUpdate(user, roundId);
-        if ("CANCELLED".equals(round.status()) && "CANCELLED".equals(round.sessionStatus())) {
+        if ("CANCELLED".equals(round.status())) {
             return new Cancelled(roundId, "CANCELLED");
         }
-        requireActiveRoot(round);
+        requireActive(round);
         boolean localInProgress = round.localCapture() && Set.of("RECORDING", "FINALIZING").contains(round.status());
         if (!"CREATED".equals(round.status()) && !localInProgress) {
             throw fail(409, "INVALID_STATE", "현재 단계의 면접은 취소할 수 없어요.");
         }
-        if (mapper.cancelRoot(roundId) != 1 || mapper.cancelSession(round.sessionId()) != 1) {
+        if (mapper.cancelRoot(roundId) != 1
+            || ("ROOT".equals(round.kind()) && mapper.cancelSession(round.sessionId()) != 1)) {
             throw fail(409, "INVALID_STATE", "면접 상태가 바뀌었어요. 다시 확인해 주세요.");
         }
         return new Cancelled(roundId, "CANCELLED");
@@ -164,9 +165,9 @@ class SessionService {
         return round;
     }
 
-    private static void requireActiveRoot(SessionMapper.OwnedRound round) {
-        if (!"ROOT".equals(round.kind()) || !"ACTIVE".equals(round.sessionStatus())) {
-            throw fail(409, "INVALID_STATE", "진행 중인 첫 질문에서만 할 수 있어요.");
+    private static void requireActive(SessionMapper.OwnedRound round) {
+        if (!"ACTIVE".equals(round.sessionStatus())) {
+            throw fail(409, "INVALID_STATE", "진행 중인 면접에서만 할 수 있어요.");
         }
     }
 

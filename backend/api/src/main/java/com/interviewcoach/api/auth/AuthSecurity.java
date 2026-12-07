@@ -56,6 +56,8 @@ class AuthSecurity {
         var beginUpload = routes.matcher(HttpMethod.POST, "/api/v1/rounds/{roundId}/uploads");
         var uploadChunk = routes.matcher(HttpMethod.PUT, "/api/v1/uploads/{mediaId}/chunks/{sequence}");
         var completeUpload = routes.matcher(HttpMethod.POST, "/api/v1/uploads/{mediaId}/complete");
+        var addRound = routes.matcher(HttpMethod.POST, "/api/v1/sessions/{sessionId}/rounds");
+        var finishSession = routes.matcher(HttpMethod.POST, "/api/v1/sessions/{sessionId}/complete");
         AuthenticationEntryPoint authenticationRequired = (request, response, ex) -> {
             bearerEntryPoint.commence(request, response, ex);
             ApiResponses.writeError(response, 401, "AUTH_REQUIRED", "다시 로그인해 주세요.");
@@ -67,7 +69,7 @@ class AuthSecurity {
             .csrf(config -> config.csrfTokenRepository(csrf).ignoringRequestMatchers(
                 routes.matcher(HttpMethod.POST, "/api/v1/sessions"),
                 routes.matcher(HttpMethod.POST, "/api/v1/rounds/{roundId}/cancel"), startCapture, endCapture,
-                beginUpload, uploadChunk, completeUpload))
+                beginUpload, uploadChunk, completeUpload, addRound, finishSession))
             .exceptionHandling(config -> config
                 .authenticationEntryPoint(authenticationRequired)
                 .accessDeniedHandler((request, response, ex) -> {
@@ -87,6 +89,8 @@ class AuthSecurity {
                     routes.matcher(HttpMethod.GET, "/api/v1/rounds/{roundId}/status"),
                     routes.matcher(HttpMethod.GET, "/api/v1/rounds/{roundId}/report"),
                     routes.matcher(HttpMethod.GET, "/api/v1/rounds/{roundId}/transcript"),
+                    routes.matcher(HttpMethod.GET, "/api/v1/rounds/{roundId}/followup-status"),
+                    addRound, finishSession,
                     routes.matcher(HttpMethod.GET, "/api/v1/uploads/{mediaId}"),
                     routes.matcher(HttpMethod.GET, "/api/v1/media/{mediaId}/playback"),
                     routes.matcher(HttpMethod.GET, "/api/v1/media/{mediaId}/content"),

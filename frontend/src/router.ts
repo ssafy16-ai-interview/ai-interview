@@ -35,7 +35,10 @@ export function createAppRouter(
     if (to.meta.account && !signedIn) return { name: 'login' }
     if (to.meta.guest && signedIn) return { name: 'home' }
     const access = practiceAccess()
-    if (to.name === 'practice-setup' && !access.prepared) return { name: 'practice-preparation', replace: true }
+    if (to.name === 'practice-setup' && !access.prepared
+      && !(typeof to.query.session === 'string' && typeof to.query.round === 'string')) {
+      return { name: 'practice-preparation', replace: true }
+    }
     if (to.name === 'practice-room' && !access.room) return { name: 'practice-setup', replace: true }
     if (to.meta.report && !access.result) return { name: access.processing ? 'practice-processing' : 'practice-setup', replace: true }
     if (to.name === 'practice-processing' && !access.processing) {

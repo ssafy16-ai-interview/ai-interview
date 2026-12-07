@@ -24,10 +24,31 @@ import tools.jackson.databind.JsonNode;
 class SessionController {
     private final SessionService sessions;
     private final SessionHistory history;
+    private final SessionFlow flow;
 
-    SessionController(SessionService sessions, SessionHistory history) {
+    SessionController(SessionService sessions, SessionHistory history, SessionFlow flow) {
         this.sessions = sessions;
         this.history = history;
+        this.flow = flow;
+    }
+
+    @GetMapping("/rounds/{id}/followup-status")
+    ResponseEntity<ApiResponses.Success<SessionFlow.Followup>> followup(@AuthenticationPrincipal Jwt jwt, @PathVariable String id) {
+        return ApiResponses.success(200, flow.preview(jwt.getSubject(), id));
+    }
+
+    @PostMapping("/sessions/{id}/rounds")
+    ResponseEntity<ApiResponses.Success<SessionService.RoundSummary>> addRound(@AuthenticationPrincipal Jwt jwt,
+        @PathVariable String id, @RequestHeader(name = "Idempotency-Key", required = false) String key,
+        @RequestBody JsonNode input) {
+        var round = flow.add(jwt.getSubject(), id, key, input);
+        return ResponseEntity.created(URI.create("/api/v1/rounds/" + round.id()))
+            .cacheControl(CacheControl.noStore()).body(new ApiResponses.Success<>(round, UUID.randomUUID().toString()));
+    }
+
+    @PostMapping("/sessions/{id}/complete")
+    ResponseEntity<ApiResponses.Success<SessionFlow.Completed>> complete(@AuthenticationPrincipal Jwt jwt, @PathVariable String id) {
+        return ApiResponses.success(200, flow.complete(jwt.getSubject(), id));
     }
 
     @PostMapping("/sessions")

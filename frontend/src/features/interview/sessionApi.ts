@@ -16,8 +16,13 @@ export interface RoundStatus {
   status: string
   stages: Record<string, string>
   report_id: string | null
+  original_media_id?: string | null
   elapsed_since_finish_ms: number
 }
+export interface FollowupStatus { eligible: boolean; source_report_id: string | null; question_preview: string | null }
+export type NewRoundInput =
+  | { kind: 'FOLLOWUP'; parent_round_id: string; expected_report_id: string }
+  | { kind: 'RETRY'; retry_of_round_id: string }
 export interface ServerReport {
   report_id: string
   status: 'PARTIAL' | 'READY'
@@ -70,6 +75,11 @@ export const sessionApi = {
   roundStatus: (id: string) => request<RoundStatus>(`/rounds/${encodeURIComponent(id)}/status`),
   report: (id: string) => request<ServerReport>(`/rounds/${encodeURIComponent(id)}/report`),
   transcript: (id: string) => request<{ spans: { span_id: string; text: string }[] }>(`/rounds/${encodeURIComponent(id)}/transcript`),
+  followup: (id: string) => request<FollowupStatus>(`/rounds/${encodeURIComponent(id)}/followup-status`),
+  addRound: (session: string, input: NewRoundInput, key: string) => request<ServerRound>(`/sessions/${encodeURIComponent(session)}/rounds`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json', 'Idempotency-Key': key }, body: JSON.stringify(input),
+  }),
+  complete: (session: string) => request<{ id: string; status: string }>(`/sessions/${encodeURIComponent(session)}/complete`, { method: 'POST' }),
   playback: (id: string) => request<{ url: string; expires_at: string; duration_ms: number }>(`/media/${encodeURIComponent(id)}/playback`),
   startCapture: (id: string, mimeType: CaptureMime) => request<{ round_id: string; status: 'RECORDING'; started_at: string; input_revision: number }>(
     `/rounds/${encodeURIComponent(id)}/start`, {
