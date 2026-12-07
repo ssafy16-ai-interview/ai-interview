@@ -135,7 +135,7 @@ backend/
 │       │   │   ├── question/
 │       │   │   ├── interview/
 │       │   │   ├── media/
-│       │   │   ├── analysis/
+│       │   │   ├── analysis/         # RabbitMQ 언어 평가 작업 발행·결과 수신
 │       │   │   ├── report/
 │       │   │   ├── comparison/
 │       │   │   ├── chat/
