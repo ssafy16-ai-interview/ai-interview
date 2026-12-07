@@ -9,7 +9,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 @Service
-class SessionDeletion {
+public class SessionDeletion {
     private static final Pattern KEY = Pattern.compile("[A-Za-z0-9._:-]{1,128}");
     private final SessionMapper users;
     private final SessionDeletionMapper store;
@@ -21,14 +21,12 @@ class SessionDeletion {
         this.json = json;
     }
 
-    record Accepted(String job_id, String status_url) {}
+    public record Accepted(String job_id, String status_url) {}
     record Status(String id, String status, JsonNode stages) {}
 
     @Transactional
     Accepted request(String user, String session, String key) {
-        if (key == null || !KEY.matcher(key).matches()) {
-            throw new SessionService.Failure(422, "INVALID_INPUT", "삭제 요청 키를 확인해 주세요.", Map.of());
-        }
+        validKey(key);
         checkId(session);
         if (users.lockUser(user) == null) throw missing();
         var previous = store.forSession(session, user);
@@ -42,6 +40,21 @@ class SessionDeletion {
         return accepted(job);
     }
 
+    @Transactional
+    public Accepted requestAccount(String user, String key) {
+        validKey(key);
+        if (users.lockUser(user) == null) throw missing();
+        String job = UUID.randomUUID().toString();
+        for (String session : store.accountSessions(user)) {
+            request(user, session, "account-" + job);
+        }
+        store.markAccountDeleting(user);
+        store.revoke(user);
+        store.enqueueAccount(job, user);
+        store.accountTombstone(UUID.randomUUID().toString(), job, user);
+        return new Accepted(job, null);
+    }
+
     @Transactional(readOnly = true)
     Status status(String user, String id) {
         checkId(id);
@@ -52,6 +65,12 @@ class SessionDeletion {
 
     private static Accepted accepted(String id) {
         return new Accepted(id, "/api/v1/deletion-jobs/" + id);
+    }
+
+    private static void validKey(String key) {
+        if (key == null || !KEY.matcher(key).matches()) {
+            throw new SessionService.Failure(422, "INVALID_INPUT", "삭제 요청 키를 확인해 주세요.", Map.of());
+        }
     }
 
     private static void checkId(String id) {

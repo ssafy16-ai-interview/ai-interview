@@ -1,5 +1,6 @@
 package com.interviewcoach.api.session;
 
+import java.util.List;
 import org.apache.ibatis.annotations.Insert;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
@@ -48,4 +49,26 @@ interface SessionDeletionMapper {
         VALUES (#{id},#{job},'SESSION',#{session})
         """)
     void tombstone(@Param("id") String id, @Param("job") String job, @Param("session") String session);
+
+    @Select("""
+        SELECT id FROM sessions WHERE user_id=#{user} AND status NOT IN ('DELETING','DELETED') ORDER BY id
+        """)
+    List<String> accountSessions(String user);
+
+    @Update("UPDATE users SET status='DELETING',deleted_at=UTC_TIMESTAMP(6) WHERE id=#{id} AND status='ACTIVE'")
+    void markAccountDeleting(String id);
+
+    @Update("UPDATE auth_token_families SET revoked_at=UTC_TIMESTAMP(6) WHERE user_id=#{id} AND revoked_at IS NULL")
+    void revoke(String id);
+
+    @Insert("""
+        INSERT INTO deletion_jobs(id,user_id,target_type,target_id,progress,next_attempt_at)
+        VALUES(#{job},#{user},'USER',#{user},JSON_OBJECT('access','SUCCEEDED','sessions','QUEUED','account','QUEUED'),UTC_TIMESTAMP(6))
+        """)
+    void enqueueAccount(@Param("job") String job, @Param("user") String user);
+
+    @Insert("""
+        INSERT INTO deletion_tombstones(id,deletion_job_id,target_type,target_id) VALUES(#{id},#{job},'USER',#{user})
+        """)
+    void accountTombstone(@Param("id") String id, @Param("job") String job, @Param("user") String user);
 }

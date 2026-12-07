@@ -1,5 +1,6 @@
 package com.interviewcoach.api.auth;
 
+import com.interviewcoach.api.session.SessionDeletion;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -25,11 +26,13 @@ class EmailAuthService {
     private static final SecureRandom RANDOM = new SecureRandom();
     private final AuthMapper mapper;
     private final PasswordEncoder passwords;
+    private final SessionDeletion deletions;
     private final String dummyHash;
 
-    EmailAuthService(AuthMapper mapper, PasswordEncoder passwords) {
+    EmailAuthService(AuthMapper mapper, PasswordEncoder passwords, SessionDeletion deletions) {
         this.mapper = mapper;
         this.passwords = passwords;
+        this.deletions = deletions;
         this.dummyHash = passwords.encode(randomToken());
     }
 
@@ -38,6 +41,7 @@ class EmailAuthService {
     record Signup(String display_name, String email, String password, boolean terms_accepted, boolean privacy_accepted) {}
     record Login(String email, String password) {}
     record ProfileUpdate(String display_name, String current_password, String new_password) {}
+    record AccountRemoval(String current_password) {}
 
     @Transactional
     AuthMapper.Profile signup(Signup input) {
@@ -99,6 +103,20 @@ class EmailAuthService {
         }
         mapper.rename(id, name);
         return mapper.profile(id);
+    }
+
+    @Transactional
+    SessionDeletion.Accepted removeAccount(String user, String key, AccountRemoval input) {
+        if (key == null || !key.matches("[A-Za-z0-9._:-]{1,128}")) {
+            throw new AuthFailure(422, "INVALID_INPUT", "삭제 요청 키를 확인해 주세요.");
+        }
+        if (mapper.lockAccount(user) == null) throw new AuthFailure(401, "AUTH_REQUIRED", "다시 로그인해 주세요.");
+        String hash = mapper.lockedPassword(user);
+        String current = input.current_password();
+        if (hash == null || current == null || current.length() > 128 || !passwords.matches(current, hash)) {
+            throw new AuthFailure(422, "CURRENT_PASSWORD_INVALID", "현재 비밀번호를 확인해 주세요.");
+        }
+        return deletions.requestAccount(user, key);
     }
 
     @Transactional

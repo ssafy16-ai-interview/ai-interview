@@ -27,6 +27,7 @@ import org.springframework.security.oauth2.jwt.JwsHeader;
 import org.springframework.security.oauth2.jwt.JwtClaimsSet;
 import org.springframework.security.oauth2.jwt.JwtEncoderParameters;
 import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
@@ -47,6 +48,7 @@ class MockInterviewIntegrationTest {
     @LocalServerPort int port;
     @Autowired JdbcTemplate sql;
     @Autowired JsonMapper json;
+    @Autowired PasswordEncoder passwords;
     private final String user = id();
     private final String outsider = id();
     private final String session = id();
@@ -152,6 +154,16 @@ class MockInterviewIntegrationTest {
                 data(send(browser, job, bearer, "GET", null, null)).path("status").asString()));
             assertThat(storageDirectory.resolve("originals").resolve(media + ".webm")).doesNotExist();
             assertThat(sql.queryForObject("SELECT COUNT(*) FROM sessions WHERE id=?", Integer.class, session)).isZero();
+            sql.update("""
+                INSERT INTO auth_email_credentials(user_id,email,password_hash) VALUES(?,?,?)
+                """, user, user + "@example.test", passwords.encode("DeleteAccount9"));
+            byte[] bad = "{\"current_password\":\"wrong\"}".getBytes(StandardCharsets.UTF_8);
+            assertThat(send(browser, "/me", bearer, "DELETE", bad, null).statusCode()).isEqualTo(422);
+            byte[] account = "{\"current_password\":\"DeleteAccount9\"}".getBytes(StandardCharsets.UTF_8);
+            assertThat(send(browser, "/me", bearer, "DELETE", account, null).statusCode()).isEqualTo(202);
+            assertThat(send(browser, "/me", bearer, "GET", null, null).statusCode()).isEqualTo(401);
+            await().atMost(Duration.ofSeconds(12)).until(() ->
+                sql.queryForObject("SELECT COUNT(*) FROM users WHERE id=?", Integer.class, user) == 0);
         }
     }
 
@@ -159,9 +171,9 @@ class MockInterviewIntegrationTest {
     void removeFixtures() {
         sql.update("""
             DELETE t FROM deletion_tombstones t JOIN deletion_jobs j ON j.id=t.deletion_job_id
-            WHERE j.target_id=?
-            """, session);
-        sql.update("DELETE FROM deletion_jobs WHERE target_id=?", session);
+            WHERE j.target_id IN (?,?)
+            """, session, user);
+        sql.update("DELETE FROM deletion_jobs WHERE target_id IN (?,?)", session, user);
         sql.update("DELETE FROM idempotency_keys WHERE user_id=?", user);
         sql.queryForList("SELECT id FROM rounds WHERE session_id=? AND id<>? ORDER BY sequence_no DESC", String.class, session, round)
             .forEach(id -> sql.update("DELETE FROM rounds WHERE id=?", id));
@@ -183,6 +195,7 @@ class MockInterviewIntegrationTest {
         sql.update("DELETE FROM sessions WHERE id=?", session);
         sql.update("DELETE FROM consent_records WHERE user_id=?", user);
         sql.update("DELETE FROM auth_token_families WHERE user_id IN (?,?)", user, outsider);
+        sql.update("DELETE FROM auth_email_credentials WHERE user_id IN (?,?)", user, outsider);
         sql.update("DELETE FROM users WHERE id IN (?,?)", user, outsider);
     }
 

@@ -126,6 +126,11 @@ export const usePreviewAuth = defineStore('preview-auth', () => {
     }
   }
 
+  async function removeServerAccount(key: string, current: string) {
+    await emailApi.remove(await getAccessToken(), key, current)
+    clearSession()
+  }
+
   function socialLogin(provider: PreviewProvider) {
     if (!enabled) return false
     const email = socialOwners.value[provider] ?? `${['google', 'naver', 'kakao'][previewProviders.indexOf(provider)]}.preview@example.test`
@@ -215,7 +220,7 @@ export const usePreviewAuth = defineStore('preview-auth', () => {
     if (isPreview.value) clearSession(true)
   }
 
-  return { user, enabled, isPreview, register, login, loginDemo, canChangePassphrase, updateAccount, updateServerAccount, logout, socialOwners, socialLogin, toggleProvider,
+  return { user, enabled, isPreview, register, login, loginDemo, canChangePassphrase, updateAccount, updateServerAccount, removeServerAccount, logout, socialOwners, socialLogin, toggleProvider,
     restoreSession, signedIn, getAccessToken,
     resetPassphrase, deleteAccount, expire, expired }
 })

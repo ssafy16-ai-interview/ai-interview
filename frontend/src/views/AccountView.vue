@@ -26,7 +26,10 @@ const confirmLogout = ref(false)
 const logoutPending = ref(false)
 const logoutError = ref('')
 const confirmDelete = ref(false)
-const deleteError = ref(false)
+const deleteError = ref('')
+const deletePassword = ref('')
+const deleteKey = ref('')
+const deletePending = ref(false)
 interface Consent { purpose: string; policy_version: string; accepted: boolean }
 const consents = ref<Consent[]>([])
 const consentError = ref('')
@@ -137,12 +140,31 @@ function toggleProvider(provider: typeof previewProviders[number]) {
   }
 }
 
-function removeAccount() {
-  deleteError.value = !history.clear()
-  if (deleteError.value) return
-  confirmDelete.value = false
-  auth.deleteAccount()
-  void router.replace({ name: 'login' })
+function confirmAccountRemoval() {
+  deletePassword.value = ''
+  deleteError.value = ''
+  deleteKey.value = crypto.randomUUID()
+  confirmDelete.value = true
+}
+
+async function removeAccount() {
+  if (deletePending.value) return
+  deletePending.value = true
+  deleteError.value = ''
+  try {
+    if (auth.isPreview) {
+      if (!history.clear()) throw new Error('기록을 삭제하지 못했어요.')
+      auth.deleteAccount()
+    } else {
+      await auth.removeServerAccount(deleteKey.value, deletePassword.value)
+    }
+    confirmDelete.value = false
+    await router.replace({ name: 'login' })
+  } catch (failure) {
+    deleteError.value = authErrorMessage(failure)
+  } finally {
+    deletePending.value = false
+  }
 }
 </script>
 
@@ -198,7 +220,7 @@ function removeAccount() {
           <h2>내 데이터</h2>
           <div class="actions">
             <AppButton variant="secondary" :to="{ name: 'privacy' }">개인정보·처리 안내</AppButton>
-            <AppButton v-if="auth.isPreview" variant="text" @click="deleteError = false; confirmDelete = true">계정 삭제</AppButton>
+            <AppButton variant="danger" @click="confirmAccountRemoval">계정 삭제</AppButton>
           </div>
         </section>
       </div>
@@ -220,10 +242,17 @@ function removeAccount() {
       </template>
     </AppDialog>
     <AppDialog v-model="dialogOpen" title="이용 안내"><p>{{ notice }}</p></AppDialog>
-    <AppDialog v-model="confirmDelete" title="실험용 계정과 기록을 삭제할까요?">
-      <p>이 계정의 브라우저 면접 기록이 모두 삭제되고 로그인 화면으로 돌아갑니다.</p>
-      <p v-if="deleteError" class="form-error" role="alert">기록을 삭제하지 못했어요. 다시 시도해 주세요.</p>
-      <template #actions><AppButton variant="secondary" @click="confirmDelete = false">취소</AppButton><AppButton @click="removeAccount">계정과 기록 삭제</AppButton></template>
+    <AppDialog v-model="confirmDelete" title="계정과 기록을 삭제할까요?">
+      <p>{{ auth.isPreview ? '이 브라우저의 실험용 계정과 기록을 삭제해요.' : '삭제 접수 즉시 로그인과 기록 접근이 차단돼요.' }}</p>
+      <label v-if="!auth.isPreview" class="field"><span>현재 비밀번호</span>
+        <input v-model="deletePassword" type="password" autocomplete="current-password" maxlength="128">
+      </label>
+      <p v-if="deleteError" class="form-error" role="alert">{{ deleteError }}</p>
+      <template #actions>
+        <AppButton variant="secondary" :disabled="deletePending" @click="confirmDelete = false">취소</AppButton>
+        <AppButton variant="danger" :disabled="deletePending || (!auth.isPreview && !deletePassword)"
+          @click="removeAccount">계정과 기록 삭제</AppButton>
+      </template>
     </AppDialog>
     <AppDialog v-model="confirmLogout" title="로그아웃할까요?">
       <p>로그인 화면으로 돌아갑니다.</p>

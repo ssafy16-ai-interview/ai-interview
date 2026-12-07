@@ -61,6 +61,7 @@ class AuthSecurity {
         var saveNotes = routes.matcher(HttpMethod.PATCH, "/api/v1/sessions/{sessionId}/notes");
         var deleteSession = routes.matcher(HttpMethod.DELETE, "/api/v1/sessions/{sessionId}");
         var updateProfile = routes.matcher(HttpMethod.PATCH, "/api/v1/me");
+        var deleteAccount = routes.matcher(HttpMethod.DELETE, "/api/v1/me");
         var updateConsent = routes.matcher(HttpMethod.POST, "/api/v1/consents");
         var createConversation = routes.matcher(HttpMethod.POST, "/api/v1/chat/conversations");
         var sendMessage = routes.matcher(HttpMethod.POST, "/api/v1/chat/conversations/{id}/messages");
@@ -76,7 +77,7 @@ class AuthSecurity {
                 routes.matcher(HttpMethod.POST, "/api/v1/sessions"),
                 routes.matcher(HttpMethod.POST, "/api/v1/rounds/{roundId}/cancel"), startCapture, endCapture,
                 beginUpload, uploadChunk, completeUpload, addRound, finishSession, saveNotes, deleteSession,
-                updateProfile, updateConsent, createConversation, sendMessage))
+                updateProfile, deleteAccount, updateConsent, createConversation, sendMessage))
             .exceptionHandling(config -> config
                 .authenticationEntryPoint(authenticationRequired)
                 .accessDeniedHandler((request, response, ex) -> {

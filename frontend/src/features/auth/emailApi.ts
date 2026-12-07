@@ -45,6 +45,12 @@ export const emailApi = {
     method: 'PATCH', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
     body: JSON.stringify({ display_name: name, current_password: replacement ? current : undefined, new_password: replacement || undefined }),
   }),
+  remove: (token: string, key: string, current: string) => apiRequest<{ job_id: string }>('/me', {
+    method: 'DELETE', headers: {
+      Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', 'Idempotency-Key': key,
+    },
+    body: JSON.stringify({ current_password: current }),
+  }),
 }
 
 export function authErrorMessage(error: unknown) {

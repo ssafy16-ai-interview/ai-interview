@@ -56,6 +56,7 @@ class LocalSessionPurge {
     }
 
     record Target(String id, String session, int attempt) {}
+    record AccountTarget(String id, String user, int attempt) {}
 
     @Scheduled(fixedDelay = 1500)
     void process() {
@@ -81,6 +82,54 @@ class LocalSessionPurge {
             db.update("""
                 UPDATE deletion_jobs SET status=?, attempt=attempt+1,
                     next_attempt_at=UTC_TIMESTAMP(6)+INTERVAL 10 SECOND
+                WHERE id=? AND status='QUEUED' AND attempt=?
+                """, target.attempt() >= 2 ? "FAILED" : "QUEUED", target.id(), target.attempt());
+        }
+    }
+
+    @Scheduled(fixedDelay = 2000)
+    void purgeAccount() {
+        var candidates = db.query("""
+            SELECT j.id,j.user_id,j.attempt FROM deletion_jobs j JOIN users u ON u.id=j.user_id
+            WHERE j.target_type='USER' AND j.status='QUEUED' AND j.next_attempt_at<=UTC_TIMESTAMP(6)
+              AND u.status='DELETING' AND NOT EXISTS (SELECT 1 FROM sessions s WHERE s.user_id=u.id)
+            ORDER BY j.requested_at,j.id LIMIT 1
+            """, (row, n) -> new AccountTarget(row.getString(1),row.getString(2),row.getInt(3)));
+        if (candidates.isEmpty()) return;
+        var target = candidates.getFirst();
+        try {
+            transaction.executeWithoutResult(status -> {
+                if (db.update("UPDATE deletion_jobs SET status='RUNNING' WHERE id=? AND status='QUEUED'", target.id()) != 1) return;
+                String user = target.user();
+                db.update("""
+                    DELETE c FROM chat_citations c JOIN chat_messages m ON m.id=c.message_id
+                      JOIN chat_conversations v ON v.id=m.conversation_id WHERE v.user_id=?
+                    """, user);
+                db.queryForList("""
+                    SELECT m.id FROM chat_messages m JOIN chat_conversations c ON c.id=m.conversation_id
+                    WHERE c.user_id=? ORDER BY m.conversation_id,m.sequence_no DESC
+                    """, String.class,user).forEach(id -> db.update("DELETE FROM chat_messages WHERE id=?", id));
+                db.update("DELETE FROM chat_conversations WHERE user_id=?", user);
+                db.update("""
+                    UPDATE auth_refresh_tokens t JOIN auth_token_families f ON f.id=t.family_id
+                    SET t.consumed_at=NULL,t.replaced_by_id=NULL WHERE f.user_id=?
+                    """, user);
+                db.update("DELETE t FROM auth_refresh_tokens t JOIN auth_token_families f ON f.id=t.family_id WHERE f.user_id=?", user);
+                db.update("DELETE FROM auth_token_families WHERE user_id=?", user);
+                db.update("DELETE FROM auth_email_credentials WHERE user_id=?", user);
+                db.update("DELETE FROM consent_records WHERE user_id=?", user);
+                db.update("DELETE FROM idempotency_keys WHERE user_id=?", user);
+                db.update("UPDATE deletion_jobs SET user_id=NULL WHERE user_id=?", user);
+                db.update("DELETE FROM users WHERE id=? AND status='DELETING'", user);
+                db.update("""
+                    UPDATE deletion_jobs SET status='SUCCEEDED',attempt=attempt+1,
+                      progress=JSON_OBJECT('access','SUCCEEDED','sessions','SUCCEEDED','account','SUCCEEDED'),
+                      finished_at=UTC_TIMESTAMP(6),expires_at=UTC_TIMESTAMP(6)+INTERVAL 7 DAY WHERE id=?
+                    """, target.id());
+            });
+        } catch (RuntimeException unable) {
+            db.update("""
+                UPDATE deletion_jobs SET status=?,attempt=attempt+1,next_attempt_at=UTC_TIMESTAMP(6)+INTERVAL 10 SECOND
                 WHERE id=? AND status='QUEUED' AND attempt=?
                 """, target.attempt() >= 2 ? "FAILED" : "QUEUED", target.id(), target.attempt());
         }

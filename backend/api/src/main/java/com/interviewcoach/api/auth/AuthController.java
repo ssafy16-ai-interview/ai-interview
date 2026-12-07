@@ -1,6 +1,7 @@
 package com.interviewcoach.api.auth;
 
 import com.interviewcoach.api.ApiResponses;
+import com.interviewcoach.api.session.SessionDeletion;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.time.Duration;
@@ -15,11 +16,13 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.web.csrf.CsrfToken;
 import org.springframework.web.bind.annotation.CookieValue;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -106,6 +109,15 @@ class AuthController {
         @RequestBody EmailAuthService.ProfileUpdate input) {
         return ApiResponses.success(200, UserResponse.from(
             auth.updateProfile(principal.getSubject(), principal.getClaimAsString("sid"), input)));
+    }
+
+    @DeleteMapping("/me")
+    ResponseEntity<ApiResponses.Success<SessionDeletion.Accepted>> removeMe(@AuthenticationPrincipal Jwt principal,
+        @RequestHeader(name="Idempotency-Key", required=false) String key,
+        @RequestBody EmailAuthService.AccountRemoval input, HttpServletResponse response) {
+        var accepted = auth.removeAccount(principal.getSubject(), key, input);
+        writeCookie(response, "", Duration.ZERO);
+        return ApiResponses.success(202, accepted);
     }
 
     private ResponseEntity<ApiResponses.Success<AccessTokens.TokenResponse>> accept(EmailAuthService.Grant grant,
