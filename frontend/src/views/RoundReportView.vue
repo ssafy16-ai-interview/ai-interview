@@ -4,6 +4,8 @@ import { useRoute, useRouter } from 'vue-router'
 import AppButton from '../components/AppButton.vue'
 import AppDialog from '../components/AppDialog.vue'
 import InterviewPlayback from '../components/InterviewPlayback.vue'
+import ServerRoundReport from '../components/ServerRoundReport.vue'
+import { usePreviewAuth } from '../features/auth/preview'
 import { useInterviewHistory } from '../features/interview/history'
 import { formatTime, useInterviewPractice } from '../features/interview/practice'
 
@@ -15,6 +17,7 @@ const router = useRouter()
 const nonverbalReady = ref(false)
 const followupDialog = ref(false)
 const saveError = ref(false)
+const { isPreview } = usePreviewAuth()
 
 const inHistory = computed(() => route.name === 'history-round')
 const result = computed(() => {
@@ -61,7 +64,8 @@ function finish() {
 </script>
 
 <template>
-  <div v-if="result" class="page">
+  <ServerRoundReport v-if="inHistory && !isPreview && route.query.source !== 'preview'" :nonverbal="nonverbal" />
+  <div v-else-if="result" class="page">
     <div class="page-heading">
       <h1>{{ heading }}</h1>
       <p>{{ result.kind === 'retry' ? '다시 답변' : result.number === 1 ? '기본 질문' : '꼬리질문' }}

@@ -1,0 +1,29 @@
+# PIPE-01 RabbitMQ 언어 평가 전송
+
+## 메시지 경로
+
+| 방향 | Direct exchange | 라우팅 키·큐 | 실패 큐 |
+| --- | --- | --- | --- |
+| API → Worker | `interview.jobs` | `interview.evaluate` | `interview.evaluate.dlq` |
+| Worker → API | `interview.results` | `analysis.results` | `analysis.results.dlq` |
+
+- API는 [AnalysisJob](../../contracts/events/analysis-job.schema.json)의 `LLM_EVALUATE` 작업을 JSON으로 발행한다. `payload_ref`에 전사 ID와 평가에 필요한 질문 정보를 담는다. 발행이 성공하려면 브로커 확인이 ACK이고 mandatory return이 없어야 한다. 전송마다 AMQP 확인 ID를 새로 발급하고 메시지의 `event_id`는 보존한다. 확인 대기 시간이 지나면 발행 성공 여부는 미확정이다.
+- [AnalysisResult](../../contracts/events/analysis-result.schema.json)의 작업·라운드·입력 리비전·시도·lease와 성공/실패 정보를 읽는다. 성공 결과의 필수 필드 모양을 확인하고 피드백 본문은 JSON으로 핸들러에 넘긴다. 결과와 현재 작업을 대조하는 검증 및 피드백 저장·중복 제거는 저장 핸들러에서 맡는다. 파싱 오류와 핸들러 예외는 실패 큐로 보낸다. `FAILED` 결과의 재시도 가능 여부는 핸들러에 전달하며 자동 재시도는 후속이다.
+- API의 `StoredAnalysisResultHandler`로 실제 결과를 소비하려면 Spring 속성 `analysis.rabbit.results-listener-enabled=true`를 설정한다. 핸들러는 트랜잭션에서 이벤트·작업·언어 부분 보고서를 반영하고 커밋 후 리스너가 ACK한다. RabbitMQ 구성을 실제 Worker에서 선언할 때 같은 큐 속성을 써야 한다.
+
+## 검증 재현
+
+RabbitMQ 4.1.6의 빈 `pipe01-test-*` vhost를 만들고 테스트용 접속 계정에 그 vhost 권한을 부여한다. `PIPE_TEST_RABBITMQ_VHOST`, `RABBITMQ_HOST`, `RABBITMQ_USER`, `RABBITMQ_PASSWORD`를 터미널에 설정하고 저장소 루트에서 실행한다. 테스트에서 작업 큐 바인딩을 제거했다 복원하므로 전용 vhost가 필요하다.
+
+```bash
+bash backend/gradlew -p backend :api:test --tests '*AnalysisBrokerIntegrationTest' --tests '*StoredAnalysisResultTest'
+```
+
+테스트는 합성 전사를 사용한다. `AnalysisBrokerIntegrationTest`는 AMQP 왕복·발행 실패·잘못된 결과의 실패 큐 전달을, `StoredAnalysisResultTest`는 결과 저장·중복·이전 lease·확정 전사 소유권 및 HTTP 조회를 검사한다. 별도 실제 Worker 리스너와 모델 호출, outbox 발행·자동 재시도는 후속이다.
+
+## 구현 근거
+
+2026-12-07 확인. 저장소 고정 버전은 Spring Boot 4.1.3, Spring AMQP 4.1.3이다.
+
+- 확인과 mandatory return의 순서 및 확인 객체 API. [Spring AMQP 레퍼런스](https://docs.spring.io/spring-amqp/reference/amqp/template.html), [4.1.3 CorrelationData 소스](https://github.com/spring-projects/spring-amqp/blob/v4.1.3/spring-rabbit/src/main/java/org/springframework/amqp/rabbit/connection/CorrelationData.java)
+- 브로커 발행 속성과 재큐잉하지 않는 거부 방식. [Spring Boot 설정](https://docs.spring.io/spring-boot/appendix/application-properties/index.html), [Spring AMQP 예외 처리](https://docs.spring.io/spring-amqp/reference/amqp/exception-handling.html)

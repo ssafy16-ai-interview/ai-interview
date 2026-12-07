@@ -1,0 +1,16 @@
+{$GCE_SITE_ADDRESS} {
+	handle /healthz {
+		rewrite * /actuator/health
+		reverse_proxy api:8080
+	}
+
+	handle /api/* {
+		reverse_proxy api:8080
+	}
+
+	handle {
+		root * /srv
+		try_files {path} /index.html
+		file_server
+	}
+}

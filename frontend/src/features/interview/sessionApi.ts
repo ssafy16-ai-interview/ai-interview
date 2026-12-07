@@ -1,8 +1,30 @@
 import { apiRequest, EmailAuthError } from '../auth/emailApi'
 import { usePreviewAuth } from '../auth/preview'
 
-interface ServerRound { id: string; kind: string; status: string; question_text: string }
-export interface ServerSession { id: string; status: string; answer_limit_sec: number; rounds: ServerRound[] }
+export interface ServerRound { id: string; sequence_no: number; kind: string; status: string; question_text: string }
+export interface ServerSession { id: string; status: string; job_role?: string; answer_limit_sec: number; rounds: ServerRound[] }
+export interface SessionSummary {
+  id: string
+  status: string
+  created_at: string
+  ended_at: string | null
+  round_count: number
+  ready_round_count: number
+}
+export interface RoundStatus {
+  round_id: string
+  status: string
+  stages: Record<string, string>
+  report_id: string | null
+  elapsed_since_finish_ms: number
+}
+export interface ServerReport {
+  report_id: string
+  status: 'PARTIAL' | 'READY'
+  summary: string
+  strengths: string[]
+  items: { id: string; category: string; observation: string; explanation: string; suggestion: string }[]
+}
 export interface CreatedSession { session: ServerSession; root_round: ServerRound }
 export type CaptureMime = 'video/webm' | 'video/mp4'
 export interface SessionInput {
@@ -29,6 +51,10 @@ export const sessionApi = {
     method: 'POST', headers: { 'Content-Type': 'application/json', 'Idempotency-Key': key }, body: JSON.stringify(input),
   }),
   detail: (id: string) => request<ServerSession>(`/sessions/${encodeURIComponent(id)}`),
+  list: (filters: URLSearchParams) => request<{ items: SessionSummary[]; next_cursor: string | null }>(`/sessions?${filters}`),
+  roundStatus: (id: string) => request<RoundStatus>(`/rounds/${encodeURIComponent(id)}/status`),
+  report: (id: string) => request<ServerReport>(`/rounds/${encodeURIComponent(id)}/report`),
+  transcript: (id: string) => request<{ spans: { span_id: string; text: string }[] }>(`/rounds/${encodeURIComponent(id)}/transcript`),
   startCapture: (id: string, mimeType: CaptureMime) => request<{ round_id: string; status: 'RECORDING'; started_at: string; input_revision: number }>(
     `/rounds/${encodeURIComponent(id)}/start`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' },

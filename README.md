@@ -12,12 +12,15 @@ SSAFY 16기 1학기 최종 관통 프로젝트 · 김진영, 이승규 · 제출
 | 메인 서버 | Java 21 · Spring Boot · Spring Security · MyBatis |
 | AI 처리 | Spring AI (ChatClient · EmbeddingModel · VectorStore) |
 | 영상 처리 | MediaPipe · FFmpeg |
-| 데이터 | MySQL 8.4 · Qdrant · S3 |
+| 데이터 | MySQL 8.4 · Qdrant |
+| 배포 | Google Compute Engine · Docker Compose · Caddy |
 | 비동기 작업 | RabbitMQ |
 
 ## 상태
 
 ENV-01 실행 뼈대와 V1~V5에 이어 AUTH-01 이메일 자격 증명 V6 및 Vue 이메일 가입·로그인 API를 구성한다. 진행 상태는 `docs/REQUIREMENTS.md`, 작업 규칙은 `AGENTS.md`, 팀 안내는 `TEAM.md`.
+
+[Google Compute Engine 배포 안내](docs/deploy-gce.md)에서 서울 리전 VM 생성과 실행 명령을 확인한다. 답변 원본의 외부 저장은 보류 중이다.
 
 ## 로컬 실행 (Windows PowerShell)
 

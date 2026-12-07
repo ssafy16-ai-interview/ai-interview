@@ -7,7 +7,7 @@
 ## 1. 구성 원칙
 
 - 하나의 Git 저장소에서 프론트, 백엔드, 영상 분석, 배포 설정을 관리한다.
-- 실행 서비스는 독립적으로 빌드·배포한다. 폴더 구분과 EC2 배치는 별개다.
+- 실행 서비스는 독립적으로 빌드·배포한다. 폴더 구분과 Compute Engine VM 배치는 별개다.
 - 기능별 코드를 모으고 실제 재사용이 필요한 코드만 공통으로 분리한다.
 - 기존 Git 설정과 작업을 보존한다. 필요한 폴더를 구현 순서에 따라 추가한다.
 
@@ -135,7 +135,7 @@ backend/
 │       │   │   ├── question/
 │       │   │   ├── interview/
 │       │   │   ├── media/
-│       │   │   ├── analysis/
+│       │   │   ├── analysis/         # RabbitMQ 언어 평가 작업 발행·결과 수신
 │       │   │   ├── report/
 │       │   │   ├── comparison/
 │       │   │   ├── chat/
@@ -292,12 +292,11 @@ contracts/
 infra/
 ├── compose/
 │   ├── compose.local.yml             # 로컬 개발
-│   ├── compose.app.yml               # APP EC2
-│   ├── compose.vision.yml            # VISION EC2
-│   └── compose.data.yml              # DATA EC2
-├── nginx/
-├── rabbitmq/
-└── scripts/                          # 배포·백업·복구
+│   └── compose.gce.yml               # Compute Engine 단일 VM 설정
+└── gce/
+    ├── spring.Dockerfile             # Spring API·AI Worker 이미지
+    ├── gateway.Dockerfile            # Vue 빌드·Caddy 이미지
+    └── Caddyfile                     # Vue 정적 파일, /api 및 TLS
 
 docs/
 ├── STRUCTURE.md                     # 이 문서 (승규 담당)
@@ -306,7 +305,7 @@ docs/
 ├── DECISIONS.md                     # 설계에 없는 결정·오류 기록
 ├── HANDOFF.md                       # 현재 상태·다음 할 일
 ├── WORKLOG.md                       # 커밋 기록
-├── local-development.md             # 로컬 실행 방법 (ENV-01에서 작성)
+├── deploy-gce.md                     # Compute Engine 배포 방법
 ├── spec/
 │   ├── README.md                    # 노션·피그마 출처와 읽는 순서
 │   ├── CHANGES.md                   # 노션 설계와 달라진 점 (불일치 해결)
@@ -326,22 +325,22 @@ tests/
 - 아키텍처·화면–API–DB 추적표는 노션 08·11을 원본으로 두고 저장소에 복사하지 않는다(`docs/spec/README.md`). 성능 측정은 `docs/research/`에 둔다.
 - 비밀키 없는 환경 변수 예시와 Windows PowerShell 실행 방법을 문서화한다.
 
-## 7. 3대 EC2 배치
+## 7. Compute Engine 배치
+
+초기 배포는 서울 리전 VM 한 대에서 Caddy, Spring API, MySQL, RabbitMQ, Qdrant를 실행한다. Vue는 gateway가 정적 파일로 제공한다. ai-worker는 Compose의 `ai` 프로필로 실행할 수 있다. `GCE_SITE_ADDRESS`로 Caddy 주소를 설정하고, `GCE_BIND_ADDRESS`, `GCE_HTTP_PORT`, `GCE_HTTPS_PORT`로 호스트 리스너를 지정한다. [배포 절차](deploy-gce.md)
+
+동시 처리 부하를 측정한 뒤 다음 배치로 분리한다.
 
 | 배포 위치 | 실행 컨테이너 | 관련 코드 |
 | --- | --- | --- |
-| APP EC2 | gateway, frontend, api, ai-worker, rabbitmq | frontend, backend, infra |
-| VISION EC2 | vision-api, vision-worker | vision, infra |
-| DATA EC2 | mysql, qdrant | infra |
-| 외부 서비스 | 객체 저장소, LLM·임베딩·STT API | 각 서비스 연동 코드 |
+| APP VM | gateway(Vue 포함), api, ai-worker, rabbitmq | frontend, backend, infra |
+| VISION VM | vision-api, vision-worker | vision, infra |
+| DATA VM | mysql, qdrant | infra |
+| 외부 서비스 | LLM·임베딩·STT API, 선정 예정인 영상 객체 저장소 | 각 서비스 연동 코드 |
 
-초기 배치는 총 9개 컨테이너다. 외부 서비스는 포함하지 않는다.
-
-- frontend는 빌드된 Vue 정적 파일을 제공한다.
-- gateway는 외부 요청을 frontend와 API 등에 전달한다.
 - ai-worker는 외부 모델을 호출하는 애플리케이션이며 자체 LLM 호스팅 서버를 의미하지 않는다.
-- 같은 EC2의 컨테이너는 개별 배포·재시작할 수 있지만 호스트 장애와 자원 부족의 영향은 공유한다.
-- 서로 다른 EC2의 Compose 네트워크는 자동 연결되지 않는다. 사설 주소·DNS·보안 그룹으로 통신을 구성한다.
+- 같은 VM의 컨테이너는 개별 배포·재시작할 수 있고 호스트 장애와 자원 부족의 영향은 공유한다.
+- VM을 분리하면 VPC 내부 주소·DNS·방화벽으로 서비스 통신을 구성한다.
 - MySQL·Qdrant·RabbitMQ의 외부 공개를 제한하고 데이터 볼륨·백업을 관리한다.
 
 ## 8. 초기 구현 순서와 검증
