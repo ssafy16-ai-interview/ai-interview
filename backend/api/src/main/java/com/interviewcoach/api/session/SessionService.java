@@ -37,7 +37,9 @@ class SessionService {
                         String parent_round_id, String retry_of_round_id) {}
     record SessionDetail(String id, String status, String job_role, int answer_limit_sec,
                          int followup_limit, long followup_used, int retry_limit, long retry_used,
-                         String policy_version, String comparison_baseline_session_id, List<RoundSummary> rounds) {}
+                         String policy_version, String comparison_baseline_session_id, List<RoundSummary> rounds,
+                         String title, String memo) {}
+    record Notes(String title, String memo) {}
     record Created(SessionDetail session, RoundSummary root_round) {}
     record Cancelled(String round_id, String status) {}
     record CaptureStarted(String round_id, String status, Instant started_at, int input_revision) {}
@@ -101,7 +103,25 @@ class SessionService {
         long followups = rounds.stream().filter(r -> r.kind().equals("FOLLOWUP")).count();
         long retries = rounds.stream().filter(r -> r.kind().equals("RETRY")).count();
         return new SessionDetail(id, session.status(), session.role(), session.seconds(), session.followupLimit(), followups,
-            session.retryLimit(), retries, session.policy(), session.baselineSession(), rounds);
+            session.retryLimit(), retries, session.policy(), session.baselineSession(), rounds, session.title(), session.memo());
+    }
+
+    @Transactional
+    Notes updateNotes(String user, String id, JsonNode body) {
+        if (!isUuid(id)) throw notFound();
+        onlyFields(body, Set.of("title", "memo"));
+        if (!body.path("title").isString() || !body.path("memo").isString()) {
+            throw fail(422, "INVALID_INPUT", "제목과 메모를 확인해 주세요.");
+        }
+        String title = body.path("title").asString().strip();
+        String memo = body.path("memo").asString().strip();
+        if (title.codePointCount(0, title.length()) > 100 || memo.codePointCount(0, memo.length()) > 2000) {
+            throw fail(422, "INVALID_INPUT", "제목은 100자, 메모는 2,000자까지 쓸 수 있어요.");
+        }
+        lockUser(user);
+        if (mapper.findSession(id, user) == null) throw notFound();
+        mapper.saveNotes(id, user, title, memo);
+        return new Notes(title, memo);
     }
 
     @Transactional

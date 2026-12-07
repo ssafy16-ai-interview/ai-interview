@@ -119,6 +119,15 @@ class MockInterviewIntegrationTest {
             assertThat(data(send(browser, "/rounds/" + round + "/followup-status", bearer, "GET", null, null))
                 .path("used").asInt()).isEqualTo(1);
             assertThat(data(send(browser, finish, bearer, "POST", null, null)).path("status").asString()).isEqualTo("COMPLETED");
+            String details = "/sessions/" + session;
+            byte[] notes = "{\"title\":\"백엔드 연습\",\"memo\":\"검증 기준을 더 구체화하기\"}".getBytes(StandardCharsets.UTF_8);
+            assertThat(send(browser, details + "/notes", otherToken, "PATCH", notes, null).statusCode()).isEqualTo(404);
+            assertThat(data(send(browser, details + "/notes", bearer, "PATCH", notes, null)).path("memo").asString())
+                .isEqualTo("검증 기준을 더 구체화하기");
+            assertThat(data(send(browser, details, bearer, "GET", null, null)).path("title").asString())
+                .isEqualTo("백엔드 연습");
+            assertThat(data(send(browser, "/sessions", bearer, "GET", null, null)).path("items").get(0).path("title").asString())
+                .isEqualTo("백엔드 연습");
         }
     }
 
