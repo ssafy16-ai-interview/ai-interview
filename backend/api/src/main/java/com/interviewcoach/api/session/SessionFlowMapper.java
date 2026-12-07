@@ -10,7 +10,7 @@ import org.apache.ibatis.annotations.Update;
 @Mapper
 interface SessionFlowMapper {
     record Session(String id, String status, int followupLimit, int retryLimit) {}
-    record Parent(String id, String sessionId, String status, String question, String category, String rubric) {}
+    record Parent(String id, String sessionId, int sequence, String status, String question, String category, String rubric) {}
     record Candidate(String id, String reportId, String question, String status, String model) {}
     record Counts(int sequence, int followups, int retries) {}
 
@@ -21,7 +21,7 @@ interface SessionFlowMapper {
     Session session(@Param("id") String id, @Param("user") String user);
 
     @Select("""
-        SELECT id,session_id,status,question_snapshot,question_category,rubric_snapshot
+        SELECT id,session_id,sequence_no,status,question_snapshot,question_category,rubric_snapshot
         FROM rounds WHERE id=#{id} AND user_id=#{user}
         """)
     Parent parent(@Param("id") String id, @Param("user") String user);

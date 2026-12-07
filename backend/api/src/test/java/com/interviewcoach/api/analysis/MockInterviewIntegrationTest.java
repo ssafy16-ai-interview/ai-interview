@@ -118,8 +118,10 @@ class MockInterviewIntegrationTest {
             assertThat(send(browser, finish, bearer, "POST", null, null).statusCode()).isEqualTo(409);
             assertThat(send(browser, "/rounds/" + child.path("id").asString() + "/cancel", bearer, "POST", null, null)
                 .statusCode()).isEqualTo(200);
-            assertThat(data(send(browser, "/rounds/" + round + "/followup-status", bearer, "GET", null, null))
-                .path("used").asInt()).isEqualTo(1);
+            var previous = data(send(browser, "/rounds/" + round + "/followup-status", bearer, "GET", null, null));
+            assertThat(previous.path("used").asInt()).isEqualTo(1);
+            assertThat(previous.path("eligible").asBoolean()).isFalse();
+            assertThat(previous.path("reason").asString()).isEqualTo("INVALID_STATE");
             assertThat(data(send(browser, finish, bearer, "POST", null, null)).path("status").asString()).isEqualTo("COMPLETED");
             String details = "/sessions/" + session;
             byte[] notes = "{\"title\":\"백엔드 연습\",\"memo\":\"검증 기준을 더 구체화하기\"}".getBytes(StandardCharsets.UTF_8);

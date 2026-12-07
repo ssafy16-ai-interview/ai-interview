@@ -116,6 +116,7 @@ class SessionFlow {
         String reason = null;
         if (!"ACTIVE".equals(session.status())) reason = "INVALID_STATE";
         else if (remaining == 0) reason = "FOLLOWUP_LIMIT_REACHED";
+        else if (round.sequence() != counts.sequence()) reason = "INVALID_STATE";
         else if (candidate == null) reason = "NO_CANDIDATE";
         else if (!("READY".equals(candidate.status()) || (mock && "mock-local".equals(candidate.model())))) {
             reason = "REPORT_NOT_READY";
