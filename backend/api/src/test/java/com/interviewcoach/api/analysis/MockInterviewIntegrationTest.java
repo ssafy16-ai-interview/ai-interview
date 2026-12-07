@@ -1,0 +1,156 @@
+package com.interviewcoach.api.analysis;
+
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
+import java.security.MessageDigest;
+import java.security.SecureRandom;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.Base64;
+import java.util.HexFormat;
+import java.util.UUID;
+import javax.crypto.spec.SecretKeySpec;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
+import org.junit.jupiter.api.io.TempDir;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
+import org.springframework.security.oauth2.jwt.JwsHeader;
+import org.springframework.security.oauth2.jwt.JwtClaimsSet;
+import org.springframework.security.oauth2.jwt.JwtEncoderParameters;
+import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
+import org.springframework.test.annotation.DirtiesContext;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
+
+@ActiveProfiles("mock-interview")
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
+@EnabledIfEnvironmentVariable(named = "PIPE_TEST_RABBITMQ_VHOST", matches = "pipe01-test-.+")
+class MockInterviewIntegrationTest {
+    private static final byte[] KEY = new SecureRandom().generateSeed(32);
+    @TempDir static Path storageDirectory;
+    @LocalServerPort int port;
+    @Autowired JdbcTemplate sql;
+    @Autowired JsonMapper json;
+    private final String user = id();
+    private final String outsider = id();
+    private final String session = id();
+    private final String round = id();
+
+    @DynamicPropertySource
+    static void properties(DynamicPropertyRegistry registry) {
+        registry.add("JWT_SIGNING_KEY", () -> Base64.getUrlEncoder().withoutPadding().encodeToString(KEY));
+        registry.add("spring.rabbitmq.virtual-host", () -> System.getenv("PIPE_TEST_RABBITMQ_VHOST"));
+        registry.add("media.local.directory", () -> storageDirectory.toString());
+    }
+
+    @Test
+    void finishesOneUploadAndReadsTheMockReportAndLocalVideo() throws Exception {
+        String bearer = account(user);
+        String otherToken = account(outsider);
+        sql.update("INSERT INTO sessions (id,user_id,settings_snapshot,policy_version) VALUES (?,?,JSON_OBJECT(),'test')",
+            session, user);
+        sql.update("""
+            INSERT INTO rounds (id,session_id,user_id,sequence_no,kind,status,question_snapshot,question_category,
+                rubric_snapshot,capture_config,stage_status,started_at,ended_at)
+            VALUES (?,?,?,1,'ROOT','FINALIZING','테스트 질문','GENERAL',JSON_OBJECT(),
+                CAST('{"mode":"LOCAL_PREVIEW","video":{"mime_type":"video/webm"}}' AS JSON),
+                JSON_OBJECT(),UTC_TIMESTAMP(6),UTC_TIMESTAMP(6))
+            """, round, session, user);
+        byte[] video = "synthetic-video".getBytes(StandardCharsets.US_ASCII);
+        String checksum = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(video));
+        try (var browser = HttpClient.newHttpClient()) {
+            String begin = "/rounds/" + round + "/uploads";
+            String initiation = """
+                {"kind":"ORIGINAL_VIDEO","mime_type":"video/webm","consent_version":"video-storage-gcs-v1"}
+                """;
+            String media = data(send(browser, begin, bearer, "POST", initiation.getBytes(StandardCharsets.UTF_8), null))
+                .path("media_id").asString();
+            String upload = "/uploads/" + media;
+            assertThat(send(browser, upload + "/chunks/0", bearer, "PUT", video, checksum).statusCode()).isEqualTo(200);
+            byte[] manifest = """
+                {"expected_chunks":1,"duration_ms":900,"manifest":[{"sequence":0,"sha256":"%s"}]}
+                """.formatted(checksum).getBytes(StandardCharsets.UTF_8);
+            assertThat(send(browser, upload + "/complete", bearer, "POST", manifest, null).statusCode()).isEqualTo(200);
+            assertThat(send(browser, upload + "/complete", bearer, "POST", manifest, null).statusCode()).isEqualTo(200);
+            String reportPath = "/rounds/" + round + "/report";
+            await().atMost(Duration.ofSeconds(15)).until(() -> send(browser, reportPath, bearer, "GET", null, null).statusCode() == 200);
+            var result = data(send(browser, reportPath, bearer, "GET", null, null));
+            assertThat(result.path("versions").path("model").asString()).isEqualTo("mock-local");
+            assertThat(result.path("summary").asString()).contains("모의 피드백");
+            assertThat(sql.queryForObject("SELECT COUNT(*) FROM analysis_jobs WHERE round_id=?", Integer.class, round)).isEqualTo(1);
+            assertThat(sql.queryForObject("SELECT COUNT(*) FROM reports WHERE round_id=?", Integer.class, round)).isEqualTo(1);
+            var playback = data(send(browser, "/media/" + media + "/playback", bearer, "GET", null, null));
+            assertThat(playback.path("url").asString()).endsWith("/media/" + media + "/content");
+            assertThat(send(browser, "/media/" + media + "/content", otherToken, "GET", null, null).statusCode()).isEqualTo(404);
+            assertThat(send(browser, "/media/" + media + "/content", bearer, "GET", null, null).body()).isEqualTo(video);
+        }
+    }
+
+    @AfterEach
+    void removeFixtures() {
+        sql.update("DELETE FROM processed_events WHERE round_id=?", round);
+        sql.update("DELETE FROM outbox_events WHERE aggregate_id=?", round);
+        sql.update("""
+            DELETE fs FROM followup_sources fs JOIN followup_candidates c ON c.id=fs.candidate_id
+                JOIN reports p ON p.id=c.report_id WHERE p.round_id=?
+            """, round);
+        sql.update("DELETE c FROM followup_candidates c JOIN reports p ON p.id=c.report_id WHERE p.round_id=?", round);
+        sql.update("DELETE f FROM feedback_items f JOIN reports p ON p.id=f.report_id WHERE p.round_id=?", round);
+        sql.update("DELETE FROM analysis_jobs WHERE round_id=?", round);
+        sql.update("DELETE FROM reports WHERE round_id=?", round);
+        sql.update("DELETE s FROM transcript_spans s JOIN transcript_revisions t ON t.id=s.transcript_revision_id WHERE t.round_id=?", round);
+        sql.update("DELETE FROM transcript_revisions WHERE round_id=?", round);
+        sql.update("DELETE c FROM upload_chunks c JOIN media_assets a ON c.media_id=a.id WHERE a.round_id=?", round);
+        sql.update("DELETE FROM media_assets WHERE round_id=?", round);
+        sql.update("DELETE FROM rounds WHERE id=?", round);
+        sql.update("DELETE FROM sessions WHERE id=?", session);
+        sql.update("DELETE FROM consent_records WHERE user_id=?", user);
+        sql.update("DELETE FROM auth_token_families WHERE user_id IN (?,?)", user, outsider);
+        sql.update("DELETE FROM users WHERE id IN (?,?)", user, outsider);
+    }
+
+    private String account(String userId) {
+        String family = id();
+        sql.update("INSERT INTO users (id,provider,provider_subject) VALUES (?,'GOOGLE',?)", userId, userId);
+        sql.update("INSERT INTO auth_token_families (id,user_id,expires_at) VALUES (?,?,UTC_TIMESTAMP(6)+INTERVAL 1 DAY)", family, userId);
+        var encoder = NimbusJwtEncoder.withSecretKey(new SecretKeySpec(KEY, "HmacSHA256")).build();
+        var claims = JwtClaimsSet.builder().issuer("interview-api").subject(userId).claim("sid", family)
+            .issuedAt(Instant.now()).expiresAt(Instant.now().plusSeconds(120)).build();
+        return encoder.encode(JwtEncoderParameters.from(JwsHeader.with(MacAlgorithm.HS256).build(), claims)).getTokenValue();
+    }
+
+    private HttpResponse<byte[]> send(HttpClient browser, String path, String token, String method, byte[] bytes, String hash)
+        throws Exception {
+        var builder = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + "/api/v1" + path))
+            .timeout(Duration.ofSeconds(10)).header("Authorization", "Bearer " + token);
+        if (bytes != null) builder.header("Content-Type", hash == null ? "application/json" : "application/octet-stream");
+        if (hash != null) builder.header("X-Content-SHA256", hash);
+        return browser.send(builder.method(method, bytes == null ? HttpRequest.BodyPublishers.noBody()
+            : HttpRequest.BodyPublishers.ofByteArray(bytes)).build(), HttpResponse.BodyHandlers.ofByteArray());
+    }
+
+    private JsonNode data(HttpResponse<byte[]> response) {
+        assertThat(response.statusCode()).isBetween(200, 299);
+        return json.readTree(response.body()).path("data");
+    }
+
+    private static String id() {
+        return UUID.randomUUID().toString();
+    }
+}

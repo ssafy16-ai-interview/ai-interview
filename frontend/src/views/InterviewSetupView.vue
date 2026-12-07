@@ -32,6 +32,7 @@ let lastInput = ''
 let disposed = false
 const recorderAvailable = typeof MediaRecorder !== 'undefined'
 const storesVideo = computed(() => !auth.isPreview && !props.retry && !props.followup)
+const mockVideo = import.meta.env.VITE_MOCK_INTERVIEW === 'true'
 const storageConsent = ref(false)
 const consentAccepted = computed(() => storesVideo.value ? storageConsent.value : practice.recordingConsent)
 function changeConsent(event: Event) {
@@ -167,7 +168,8 @@ async function cancelPending() {
         </label>
         <div class="setup-consent">
           <h3>촬영·처리 동의</h3>
-          <p v-if="storesVideo" class="muted">답변 영상과 음성은 비공개 Google Cloud Storage에 전송됩니다.
+          <p v-if="storesVideo && mockVideo" class="muted">답변 영상과 음성은 개발 서버에 저장됩니다. 분석에는 합성 답변과 모의 피드백을 사용합니다.</p>
+          <p v-else-if="storesVideo" class="muted">답변 영상과 음성은 비공개 Google Cloud Storage에 전송됩니다.
             저장한 영상은 30일 동안 재생할 수 있어요.</p>
           <p v-else class="muted">미리보기 영상과 음성은 현재 탭에서만 재생됩니다.</p>
           <label class="consent-choice"><input :checked="consentAccepted" type="checkbox"

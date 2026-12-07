@@ -25,7 +25,7 @@ class MediaServiceTest {
     private final String round = UUID.randomUUID().toString();
     private final MediaMapper mapper = mock(MediaMapper.class);
     private final MediaStorage storage = mock(MediaStorage.class);
-    private final MediaService service = new MediaService(mapper, storage);
+    private final MediaService service = new MediaService(mapper, storage, event -> {});
 
     @Test
     void verifiesEveryChunkBeforeSavingOneOriginal() throws Exception {

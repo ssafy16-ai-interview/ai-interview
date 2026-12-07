@@ -89,6 +89,7 @@ class AuthSecurity {
                     routes.matcher(HttpMethod.GET, "/api/v1/rounds/{roundId}/transcript"),
                     routes.matcher(HttpMethod.GET, "/api/v1/uploads/{mediaId}"),
                     routes.matcher(HttpMethod.GET, "/api/v1/media/{mediaId}/playback"),
+                    routes.matcher(HttpMethod.GET, "/api/v1/media/{mediaId}/content"),
                     beginUpload, uploadChunk, completeUpload,
                     routes.matcher(HttpMethod.POST, "/api/v1/rounds/{roundId}/cancel"), startCapture, endCapture).authenticated()
                 .anyRequest().denyAll())

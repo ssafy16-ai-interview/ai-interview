@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, onUnmounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import AppButton from './AppButton.vue'
-import { sessionApi, type RoundStatus, type ServerReport } from '../features/interview/sessionApi'
+import { openPlayback, sessionApi, type RoundStatus, type ServerReport } from '../features/interview/sessionApi'
 
 const props = defineProps<{ nonverbal?: boolean }>()
 const route = useRoute()
@@ -17,6 +17,7 @@ const replay = ref<{ url: string; expires_at: string }>()
 const replayError = ref('')
 const openingReplay = ref(false)
 const mediaId = computed(() => typeof route.query.media === 'string' ? route.query.media : '')
+const mockReport = computed(() => report.value?.versions?.model === 'mock-local')
 const failed = computed(() => status.value?.stages.language === 'FAILED' || status.value?.status === 'FAILED')
 const cancelled = computed(() => status.value?.status === 'CANCELLED')
 const waitingTooLong = computed(() => (status.value?.elapsed_since_finish_ms ?? 0) >= 120_000)
@@ -26,9 +27,18 @@ function feedbackLink(nonverbal: boolean) {
   return { name: 'history-round', params: route.params, query: { ...route.query, feedback: nonverbal ? 'nonverbal' : undefined } }
 }
 
-watch(mediaId, () => {
+function discardReplay() {
+  if (replay.value?.url.startsWith('blob:')) URL.revokeObjectURL(replay.value.url)
   replay.value = undefined
+}
+
+watch(mediaId, () => {
+  discardReplay()
   replayError.value = ''
+})
+onUnmounted(() => {
+  openingReplay.value = false
+  discardReplay()
 })
 
 async function openReplay() {
@@ -38,7 +48,13 @@ async function openReplay() {
   replayError.value = ''
   try {
     const source = await sessionApi.playback(id)
-    if (mediaId.value === id) replay.value = source
+    const url = await openPlayback(source.url)
+    if (openingReplay.value && mediaId.value === id) {
+      discardReplay()
+      replay.value = { ...source, url }
+    } else if (url.startsWith('blob:')) {
+      URL.revokeObjectURL(url)
+    }
   } catch (failure) {
     if (mediaId.value === id) replayError.value = failure instanceof Error ? failure.message : '영상 재생을 준비하지 못했어요.'
   } finally {
@@ -128,6 +144,7 @@ watch(() => [route.params.sessionId, route.params.roundNumber, refresh.value], a
         </template>
       </section>
       <template v-else-if="!props.nonverbal">
+        <p v-if="mockReport" class="preview-note">모의 분석 결과입니다. 실제 답변을 전사하거나 평가한 결과는 아니에요.</p>
         <section v-if="transcript" class="panel"><h2>답변 전문</h2><p class="answer-transcript">{{ transcript }}</p></section>
         <section class="panel"><h2>종합 피드백</h2><p>{{ report.summary }}</p></section>
         <section v-if="report.strengths.length" class="panel">

@@ -24,6 +24,7 @@ export interface ServerReport {
   summary: string
   strengths: string[]
   items: { id: string; category: string; observation: string; explanation: string; suggestion: string }[]
+  versions?: { model: string }
 }
 export interface CreatedSession { session: ServerSession; root_round: ServerRound }
 export type CaptureMime = 'video/webm' | 'video/mp4'
@@ -33,17 +34,29 @@ export interface SessionInput {
   answer_limit_sec: number
 }
 
-async function request<T>(path: string, options: RequestInit = {}) {
+async function withAccess<T>(send: (token: string) => Promise<T>) {
   const auth = usePreviewAuth()
-  const send = (token: string) => apiRequest<T>(path, {
-    ...options, headers: { ...options.headers, Authorization: `Bearer ${token}` },
-  })
   try {
     return await send(await auth.getAccessToken())
   } catch (error) {
     if (!(error instanceof EmailAuthError) || error.status !== 401) throw error
     return send(await auth.getAccessToken(true))
   }
+}
+
+function request<T>(path: string, options: RequestInit = {}) {
+  return withAccess(token => apiRequest<T>(path, {
+    ...options, headers: { ...options.headers, Authorization: `Bearer ${token}` },
+  }))
+}
+
+export async function openPlayback(url: string): Promise<string> {
+  if (!url.startsWith('/api/v1/media/')) return url
+  return withAccess(async token => {
+    const response = await fetch(url, { headers: { Authorization: `Bearer ${token}` }, cache: 'no-store' })
+    if (!response.ok) throw new EmailAuthError(response.status, '저장한 영상을 불러오지 못했어요.')
+    return URL.createObjectURL(await response.blob())
+  })
 }
 
 export { request as sessionRequest }
