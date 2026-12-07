@@ -31,7 +31,7 @@ class ReportController {
 
     record RoundStatus(String round_id, String status, int input_revision, JsonNode stages,
                        List<Integer> missing_sequences, long elapsed_since_finish_ms, String report_id,
-                       List<String> retryable_stages) {}
+                       List<String> retryable_stages, String original_media_id) {}
     record Report(String report_id, String round_id, int version, int input_revision, String status,
                   String summary, JsonNode strengths, List<Card> items, JsonNode limitations, Versions versions) {}
     record Card(String id, String category, String observation, String explanation, String suggestion,
@@ -43,7 +43,8 @@ class ReportController {
     ResponseEntity<ApiResponses.Success<RoundStatus>> status(@AuthenticationPrincipal Jwt jwt, @PathVariable String id) {
         var row = ownedRound(jwt, id);
         return ApiResponses.success(200, new RoundStatus(id, row.status(), row.revision(), json.readTree(row.stages()),
-            List.of(), row.elapsed(), row.reportId(), row.languageRetryable() ? List.of("language") : List.of()));
+            List.of(), row.elapsed(), row.reportId(), row.languageRetryable() ? List.of("language") : List.of(),
+            row.originalMediaId()));
     }
 
     @GetMapping("/{id}/report")

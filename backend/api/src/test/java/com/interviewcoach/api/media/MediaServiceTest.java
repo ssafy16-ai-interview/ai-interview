@@ -25,7 +25,7 @@ class MediaServiceTest {
     private final String round = UUID.randomUUID().toString();
     private final MediaMapper mapper = mock(MediaMapper.class);
     private final MediaStorage storage = mock(MediaStorage.class);
-    private final MediaService service = new MediaService(mapper, storage);
+    private final MediaService service = new MediaService(mapper, storage, event -> {});
 
     @Test
     void verifiesEveryChunkBeforeSavingOneOriginal() throws Exception {
@@ -38,6 +38,7 @@ class MediaServiceTest {
         var manifest = new MediaService.Manifest(2, 1200, List.of(
             new MediaService.ManifestChunk(0, firstHash), new MediaService.ManifestChunk(1, lastHash)));
         when(mapper.lockUser(owner)).thenReturn(owner);
+        when(mapper.recordingAllowed(owner)).thenReturn(true);
         when(mapper.findOwned(mediaId, owner)).thenReturn(asset("UPLOADING", null));
         when(mapper.chunks(mediaId)).thenReturn(List.of(lastChunk));
 
@@ -71,6 +72,7 @@ class MediaServiceTest {
         var bytes = new byte[] {1, 2, 3};
         String hash = hash(bytes);
         when(mapper.lockUser(owner)).thenReturn(owner);
+        when(mapper.recordingAllowed(owner)).thenReturn(true);
         when(mapper.findOwned(mediaId, owner)).thenReturn(asset("UPLOADING", null));
         when(mapper.lockUser(other)).thenReturn(other);
         assertThatThrownBy(() -> service.put(other, mediaId, 0, hash, new ByteArrayInputStream(bytes)))

@@ -14,7 +14,7 @@ import { uploadAnswerVideo } from '../features/interview/videoUpload'
 const practice = useInterviewPractice()
 const router = useRouter()
 const answerLimit = practice.answerLimit
-const roundId = practice.kind === 'root' ? practice.serverRound?.roundId : undefined
+const roundId = practice.serverRound?.roundId
 const captureTypes: CaptureMime[] = ['video/webm', 'video/mp4']
 const secondsLeft = ref(answerLimit)
 const hidePreview = ref(false)
@@ -81,7 +81,10 @@ async function complete() {
         uploadController.signal, value => { uploadProgress.value = value })
       if (disposed) return
       pendingRecording = null
-      void router.replace({ name: 'history-round', params: { sessionId, roundNumber: 1 }, query: { media: media.media_id } })
+      void router.replace({
+        name: 'history-round', params: { sessionId, roundNumber: practice.serverRound?.sequenceNumber ?? 1 },
+        query: { media: media.media_id },
+      })
     } catch (error) {
       if (disposed) return
       phase.value = 'upload-error'

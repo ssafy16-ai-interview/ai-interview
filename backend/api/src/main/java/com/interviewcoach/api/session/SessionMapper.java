@@ -14,7 +14,7 @@ interface SessionMapper {
     record BankQuestion(String id, String text, String category, String rubric, int version) {}
     record Cached(String hash, String body) {}
     record SessionRow(String id, String status, String role, int seconds, int followupLimit, int retryLimit,
-                      String policy, String baselineSession) {}
+                      String policy, String baselineSession, String title, String memo) {}
     record RoundRow(String id, int sequence, String kind, String question, String status, String parentId, String retryId) {}
     record OwnedRound(String sessionId, String kind, String status, String sessionStatus, boolean localCapture,
                       String mimeType, int revision, LocalDateTime startedAt, LocalDateTime endedAt) {}
@@ -88,12 +88,20 @@ interface SessionMapper {
 
     @Select("""
         SELECT id, status, job_role, answer_limit_sec, followup_limit, retry_limit, policy_version,
-            JSON_UNQUOTE(JSON_EXTRACT(settings_snapshot, '$.comparison_baseline_session_id'))
+            JSON_UNQUOTE(JSON_EXTRACT(settings_snapshot, '$.comparison_baseline_session_id')),
+            settings_snapshot->>'$.record_title', settings_snapshot->>'$.record_memo'
         FROM sessions WHERE id = #{id} AND user_id = #{user} AND status NOT IN ('DELETING','DELETED')
             AND deleted_at IS NULL AND expires_at > UTC_TIMESTAMP(6)
             AND EXISTS (SELECT 1 FROM users WHERE users.id = #{user} AND users.status = 'ACTIVE')
         """)
     SessionRow findSession(@Param("id") String id, @Param("user") String user);
+
+    @Update("""
+        UPDATE sessions SET settings_snapshot=JSON_SET(settings_snapshot, '$.record_title', #{title}, '$.record_memo', #{memo})
+        WHERE id=#{id} AND user_id=#{user} AND deleted_at IS NULL AND status NOT IN ('DELETING','DELETED')
+          AND expires_at > UTC_TIMESTAMP(6)
+        """)
+    int saveNotes(@Param("id") String id, @Param("user") String user, @Param("title") String title, @Param("memo") String memo);
 
     @Select("""
         SELECT id, sequence_no, kind, question_snapshot, status, parent_round_id, retry_of_round_id
@@ -101,14 +109,33 @@ interface SessionMapper {
         """)
     List<RoundRow> rounds(@Param("session") String session, @Param("user") String user);
 
+    record DurationComparison(String previousSessionId, LocalDateTime previousEndedAt, int previousMs, int currentMs) {}
+
+    @Select("""
+        SELECT previous.id, previous.ended_at, old_answer.duration_ms AS previous_ms, answer.duration_ms AS current_ms
+        FROM sessions current_session
+        JOIN rounds answer ON answer.session_id=current_session.id AND answer.kind='ROOT' AND answer.user_id=#{user}
+        JOIN sessions previous ON previous.user_id=#{user} AND previous.id<>current_session.id
+          AND previous.status='COMPLETED' AND previous.ended_at<=current_session.created_at
+          AND previous.deleted_at IS NULL AND previous.expires_at>UTC_TIMESTAMP(6)
+        JOIN rounds old_answer ON old_answer.session_id=previous.id AND old_answer.kind='ROOT' AND old_answer.user_id=#{user}
+          AND BINARY old_answer.question_snapshot=BINARY answer.question_snapshot
+          AND old_answer.question_category=answer.question_category
+        WHERE current_session.id=#{session} AND current_session.user_id=#{user}
+          AND old_answer.duration_ms IS NOT NULL AND answer.duration_ms IS NOT NULL
+        ORDER BY previous.ended_at DESC, previous.id DESC LIMIT 1
+        """)
+    DurationComparison durationComparison(@Param("session") String session, @Param("user") String user);
+
     record HistoryRow(String id, String status, LocalDateTime createdAt, LocalDateTime endedAt,
-                      int roundCount, int readyRoundCount) {}
+                      int roundCount, int readyRoundCount, String title) {}
 
     @Select("""
         <script>
         SELECT s.id, s.status, s.created_at, s.ended_at,
             (SELECT COUNT(*) FROM rounds r WHERE r.session_id = s.id AND r.status != 'CANCELLED'),
-            (SELECT COUNT(*) FROM rounds r WHERE r.session_id = s.id AND r.status = 'READY')
+            (SELECT COUNT(*) FROM rounds r WHERE r.session_id = s.id AND r.status = 'READY'),
+            s.settings_snapshot->>'$.record_title'
         FROM sessions s JOIN users u ON u.id = s.user_id
         WHERE s.user_id = #{user} AND u.status = 'ACTIVE' AND s.deleted_at IS NULL
             AND s.status NOT IN ('DELETING','DELETED') AND s.expires_at > UTC_TIMESTAMP(6)

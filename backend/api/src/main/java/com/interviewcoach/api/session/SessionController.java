@@ -9,8 +9,10 @@ import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
@@ -24,10 +26,44 @@ import tools.jackson.databind.JsonNode;
 class SessionController {
     private final SessionService sessions;
     private final SessionHistory history;
+    private final SessionFlow flow;
+    private final SessionDeletion deletions;
 
-    SessionController(SessionService sessions, SessionHistory history) {
+    SessionController(SessionService sessions, SessionHistory history, SessionFlow flow, SessionDeletion deletions) {
         this.sessions = sessions;
         this.history = history;
+        this.flow = flow;
+        this.deletions = deletions;
+    }
+
+    @DeleteMapping("/sessions/{id}")
+    ResponseEntity<ApiResponses.Success<SessionDeletion.Accepted>> delete(@AuthenticationPrincipal Jwt jwt,
+        @PathVariable String id, @RequestHeader(name="Idempotency-Key", required=false) String key) {
+        return ApiResponses.success(202, deletions.request(jwt.getSubject(), id, key));
+    }
+
+    @GetMapping("/deletion-jobs/{id}")
+    ResponseEntity<ApiResponses.Success<SessionDeletion.Status>> deletion(@AuthenticationPrincipal Jwt jwt, @PathVariable String id) {
+        return ApiResponses.success(200, deletions.status(jwt.getSubject(), id));
+    }
+
+    @GetMapping("/rounds/{id}/followup-status")
+    ResponseEntity<ApiResponses.Success<SessionFlow.Followup>> followup(@AuthenticationPrincipal Jwt jwt, @PathVariable String id) {
+        return ApiResponses.success(200, flow.preview(jwt.getSubject(), id));
+    }
+
+    @PostMapping("/sessions/{id}/rounds")
+    ResponseEntity<ApiResponses.Success<SessionService.RoundSummary>> addRound(@AuthenticationPrincipal Jwt jwt,
+        @PathVariable String id, @RequestHeader(name = "Idempotency-Key", required = false) String key,
+        @RequestBody JsonNode input) {
+        var round = flow.add(jwt.getSubject(), id, key, input);
+        return ResponseEntity.created(URI.create("/api/v1/rounds/" + round.id()))
+            .cacheControl(CacheControl.noStore()).body(new ApiResponses.Success<>(round, UUID.randomUUID().toString()));
+    }
+
+    @PostMapping("/sessions/{id}/complete")
+    ResponseEntity<ApiResponses.Success<SessionFlow.Completed>> complete(@AuthenticationPrincipal Jwt jwt, @PathVariable String id) {
+        return ApiResponses.success(200, flow.complete(jwt.getSubject(), id));
     }
 
     @PostMapping("/sessions")
@@ -42,6 +78,12 @@ class SessionController {
     @GetMapping("/sessions/{id}")
     ResponseEntity<ApiResponses.Success<SessionService.SessionDetail>> detail(@AuthenticationPrincipal Jwt jwt, @PathVariable String id) {
         return ApiResponses.success(200, sessions.detail(jwt.getSubject(), id));
+    }
+
+    @PatchMapping("/sessions/{id}/notes")
+    ResponseEntity<ApiResponses.Success<SessionService.Notes>> notes(@AuthenticationPrincipal Jwt jwt,
+        @PathVariable String id, @RequestBody JsonNode input) {
+        return ApiResponses.success(200, sessions.updateNotes(jwt.getSubject(), id, input));
     }
 
     @GetMapping("/sessions")

@@ -15,22 +15,22 @@
 | ENV-01 | 공통 | 개발 환경·버전·CI | 없음 | 둘 다 | 진행 중 | `ApiApplicationTest`, `AiWorkerApplicationTest`, `router.test.mjs`, `docs/research/env-01-versions.md` |
 | AUTH-01 | BE/FE | JWT 인증 및 이메일 가입·Google·네이버·카카오 로그인(C-03) | ENV-01 | 승규 | 진행 중 (V6 이메일 자격 증명, 가입·로그인·갱신·로그아웃·본인 조회와 Vue 연동 구현, 소셜 인증 후속) | `ApiApplicationTest`, `docs/research/auth-01-email.md`, `docs/spec/CHANGES.md` C-11 |
 | FE-01 | FE | Vue 공통 골격·10개 주요 화면(C-02) | ENV-01 | 승규 | 진행 중 | 사전정보, 장치별 점검·로컬 녹화·재생, 언어·비언어 피드백, 꼬리질문·다시 답변, 기록 필터·삭제·분석, 계정 수정 및 개인정보 미리보기(C-05~C-10). `frontend/test/`, `docs/HANDOFF.md` |
-| FE-04 | FE/BE | 처리 동의·계정·개인정보 화면 | AUTH-01, FE-01 | 승규 | 미착수 | |
+| FE-04 | FE/BE | 처리 동의·계정·개인정보 화면 | AUTH-01, FE-01 | 승규 | 진행 중 (본인 이름·비밀번호 변경 및 처리 동의 조회·철회, 영상 청크·확정에 저장 동의 검사. 계정 삭제·보관 자동 만료 후속) | `ApiApplicationTest`, C-21 |
 | CORE-01 | BE/FE | 질문·세션·ROOT 라운드 | AUTH-01 | 승규 | 진행 중 (생성·본인 상세·촬영 전 ROOT 취소와 시작 연동 구현) | `ApiApplicationTest`, `docs/spec/CHANGES.md` C-12 |
 | AI-01 | AI | 5분 실영상 PoC·시간 예산 | ENV-01 | 진영 | 진행 중 (비전 실시간 대비 0.51~0.53배·손 5fps 시 약 0.38배, STT faster-whisper small CER 17%·0.17배(녹화 중 조각 처리 필요), LLM gpt-4.1-mini 17.4초. 실시간 수신 경로 측정·실제 5분 LLM 남음) | `vision/experiments/scripts/ai01_timing.py`·`ai01_stt.py`·`ai01_stream.py`, `docs/research/ai-01-timing.md` 2~6차 |
 | AI-02 | AI | 비언어 감지와 관측 품질 | AI-01 | 진영 | 진행 중 (규칙 `nonverbal-v1`: hand_near_face 외 C-3·P1 행동 8개 구현, GPT·Gemini 교차 판정 3차, 공개 데이터 검증 4차(미소 DISFA F1 0.86, 시선 MPIIFaceGaze 가로 2.9°). 머리·안경·몸 흔들림은 대본 촬영 필요, 사람 최종 검수 전) | `vision/experiments/scripts/behavior_rules.py`·`ai02_features.py`·`disfa_eval.py`·`mpii_gaze_eval.py`, 단위 테스트 41개(`vision/experiments/tests`), `docs/research/ai-02-behavior.md` 1~4차 |
 | MEDIA-01 | BE | 원본 저장·청크 업로드 | CORE-01 | 승규 | 진행 중 (GCS 청크·원본 저장과 본인 재생 주소 요청 구현. 실제 버킷·권한·물리 삭제 검증 후속) | C-16, C-17, `MediaUploadIntegrationTest` |
 | MEDIA-02 | FE/AI | 환경 점검·촬영·실시간 전송 | FE-04, MEDIA-01, AI-01 | 승규(FE)·진영(vision 수신) | 진행 중 (첫 질문 촬영 시작·종료 상태와 서버 시각 저장, 업로드·실시간 전송 후속) | `ApiApplicationTest#savesOwnedCaptureStateAndTimesOnceAcrossRetries`, C-13 |
-| PIPE-01 | BE/AI | RabbitMQ 비동기 분석 | ENV-01, CORE-01 | 승규(api)·진영(worker) | 진행 중 (언어 결과 수신·부분 보고서 저장, 중복·이전 lease 차단. 실제 Worker 수신·전사 조회·outbox·재시도 후속) | `AnalysisBrokerIntegrationTest`, `StoredAnalysisResultTest`, `docs/research/pipe-01-rabbitmq.md` |
+| PIPE-01 | BE/AI | RabbitMQ 비동기 분석 | ENV-01, CORE-01 | 승규(api)·진영(worker) | 진행 중 (로컬 Mock 프로필에서 영상 확정·outbox 발행·결과 저장 연결. 실제 Worker 수신·확정 전사 조회와 운영 재시도 후속) | `AnalysisBrokerIntegrationTest`, `StoredAnalysisResultTest`, `MockInterviewIntegrationTest`, C-18 |
 | AI-03 | BE/AI | Spring AI 언어 피드백 | AI-01, PIPE-01 | 진영 | 진행 중 (ai-worker 언어 피드백 첫 구현: 판정·근거 ID 검증·꼬리질문 선택·말하기 지표, 단위 테스트 10개, GMS 1회 확인. 메시지 수신·저장 연결 남음) | `backend/ai-worker/.../feedback/`, `LanguageFeedbackServiceTest`·`FeedbackValidatorTest`·`SpeechMetricsTest` |
 | REPORT-01 | BE | 보고서 조립·상태·SSE | AI-02, AI-03, MEDIA-01 | 승규 | 진행 중 (본인 라운드 상태·언어 부분 보고서·전사 조회. 행동·영상 증빙 조립, SSE와 서버 처리 제한은 후속) | `ReportController`, `StoredAnalysisResultTest` |
-| FE-02 | FE | 분석·보고서·증빙 UI | REPORT-01, FE-01 | 승규 | 진행 중 (실계정 언어 피드백은 상태·보고서·전사 API를 조회) | `ServerRoundReport.vue` |
-| FLOW-01 | BE/FE/AI | 꼬리질문 2회·재답변·마치기 | FE-02, AI-03 | 승규(흐름·화면)·진영(꼬리질문 생성, ai-worker) | 미착수 | |
-| HISTORY-01 | BE/FE | 홈·면접 기록·기간 필터 | CORE-01, REPORT-01 | 승규 | 진행 중 (본인 서버 세션 목록·상세, 상태·기간 필터, 커서와 보고서 링크. 홈 연결은 후속) | `SessionHistory`, `StoredAnalysisResultTest`, `ServerInterviewHistory.vue` |
+| FE-02 | FE | 분석·보고서·증빙 UI | REPORT-01, FE-01 | 승규 | 진행 중 (실계정 보고서·답변 전문·본인 영상 재생, 비언어 탭 준비·결과·제공 불가 상태 표시. 비언어 증빙 데이터 연결 후속) | `ServerRoundReport.vue` |
+| FLOW-01 | BE/FE/AI | 꼬리질문 2회·재답변·마치기 | FE-02, AI-03 | 승규(흐름·화면)·진영(꼬리질문 생성, ai-worker) | 진행 중 (서버 후보 미리보기·선택, 횟수 제한, 생성 응답 재사용·완료. 로컬 Mock HTTP 경로 검증) | `SessionFlow`, `MockInterviewIntegrationTest`, C-19 |
+| HISTORY-01 | BE/FE | 홈·면접 기록·기간 필터 | CORE-01, REPORT-01 | 승규 | 구현 (홈 최근 기록, 본인 세션 목록·상세, 상태·기간 필터, 커서, 보고서 링크, 제목·메모 서버 편집, 같은 기본 질문 녹화 시간 비교) | `SessionHistory`, `MockInterviewIntegrationTest`, `ServerInterviewHistory.vue`, C-20·C-24 |
 | COMPARE-01 | BE/AI | 이전 피드백 자동 비교 | REPORT-01, AI-02 | 진영 | 진행 중 (비교 규칙 첫 구현: 정의 버전·측정 불가·관측 시간 부족은 비교 불가, 임계값 검증 전은 PENDING_CRITERIA, 방향별 개선·연습 필요. 단위 테스트 8개. 말하기·비언어 지표 → report_metrics 줄 → 보고서 단위 비교(compareReport)와 테스트 10개(12-05). 비언어 지표 연결과 저장은 REPORT-01 뒤) | `backend/ai-worker/.../compare/FeedbackComparator.java`, `FeedbackComparatorTest` |
 | RAG-01 | BE | 지식 수집·색인·검색 | ENV-01 | 진영 | 진행 중 (청크·색인·검색·인용 검증, 씨앗 지식 6개(자체 작성), 실제 임베딩 1위 8/10·3위 9/10. 색인 작업 흐름 `KnowledgeIndexJob`, Qdrant 실제 연결 확인, NO_EVIDENCE 임계값 0.29(Qdrant 에서도 같은 점수), 자료 적합성 2차 판단 `KnowledgeAnswerService`(12-06). DB 저장 연결은 api 쪽, 외부 자료 권리 확인 남음) | `backend/ai-worker/.../rag/`, `RagTest`·`KnowledgeIndexJobTest`·`QdrantStoreSmokeTest`·`QdrantThresholdSmokeTest`·`KnowledgeAnswerServiceTest`·`KnowledgeAnswerSmokeTest`, `docs/research/rag-01-knowledge.md` 1~6차 |
-| CHAT-01 | BE/FE | RAG 면접 코치 | RAG-01, FE-04, REPORT-01 | 진영(AI)·승규(FE) | 미착수 | |
-| DATA-01 | BE | 삭제·철회·보관 만료 | AUTH-01, MEDIA-01, RAG-01 | 승규 | 미착수 | |
+| CHAT-01 | BE/FE | RAG 면접 코치 | RAG-01, FE-04, REPORT-01 | 진영(AI)·승규(FE) | 진행 중 (로컬 모의 보고서 채팅·동의 검사·답변과 인용 저장. 실제 RAG 및 스트림·재시도 후속) | `MockReportChat`, `MockInterviewIntegrationTest`, C-22 |
+| DATA-01 | BE | 삭제·철회·보관 만료 | AUTH-01, MEDIA-01, RAG-01 | 승규 | 진행 중 (본인 세션·이메일 계정 삭제 접수, 즉시 접근 차단, 로컬 Mock 영상·DB 정리 및 동의 철회. 운영 만료·GCS 물리 삭제 후속) | `SessionDeletion`, `LocalSessionPurge`, `MockInterviewIntegrationTest`, C-23 |
 | QA-01 | 공통 | 핵심 흐름 통합 검증 | FE-02, FLOW-01, HISTORY-01, COMPARE-01, CHAT-01, DATA-01 | 둘 다 | 미착수 | |
 | PERF-01 | 공통 | 동시성·2분 목표 검증 | AI-01, QA-01 | 둘 다 | 미착수 | |
 | DEPLOY-01 | 공통 | Compute Engine 배포·운영 인수 | ENV-01, QA-01, PERF-01 | 둘 다 | 진행 중 (단일 VM 실행 구성, 실제 VM 검증과 영상 파이프라인 후속) | `infra/compose/compose.gce.yml`, C-15 |

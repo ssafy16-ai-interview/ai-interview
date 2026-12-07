@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import AppButton from '../components/AppButton.vue'
 import AppDialog from '../components/AppDialog.vue'
 import CameraPreview from '../components/CameraPreview.vue'
@@ -13,6 +13,7 @@ import {
 } from '../features/interview/practice'
 
 const router = useRouter()
+const route = useRoute()
 const props = defineProps<{ followup?: boolean; retry?: boolean }>()
 const practice = useInterviewPractice()
 const auth = usePreviewAuth()
@@ -26,12 +27,14 @@ const startError = ref('')
 const pendingSession = ref<ServerSession | null>(null)
 const confirmCancel = ref(false)
 const pendingRoot = computed(() => pendingSession.value?.rounds.find(round =>
-  round.kind === 'ROOT' && ['CREATED', 'RECORDING', 'FINALIZING'].includes(round.status)))
+  (typeof route.query.round === 'string' ? round.id === route.query.round : round.kind === 'ROOT')
+  && ['CREATED', 'RECORDING', 'FINALIZING'].includes(round.status)))
 let requestKey = ''
 let lastInput = ''
 let disposed = false
 const recorderAvailable = typeof MediaRecorder !== 'undefined'
 const storesVideo = computed(() => !auth.isPreview && !props.retry && !props.followup)
+const mockVideo = import.meta.env.VITE_MOCK_INTERVIEW === 'true'
 const storageConsent = ref(false)
 const consentAccepted = computed(() => storesVideo.value ? storageConsent.value : practice.recordingConsent)
 function changeConsent(event: Event) {
@@ -45,6 +48,19 @@ const question = computed(() => props.retry ? practice.result?.question ?? '' : 
   : (questionSource.value === 'sample' ? sample.value : customQuestion.value).trim())
 
 onBeforeUnmount(() => { disposed = true })
+onMounted(async () => {
+  const id = route.query.session
+  if (typeof id !== 'string' || typeof route.query.round !== 'string') return
+  busy.value = true
+  try {
+    const session = await sessionApi.detail(id)
+    if (!disposed) pendingSession.value = session
+  } catch {
+    startError.value = '이어갈 면접을 찾을 수 없어요.'
+  } finally {
+    busy.value = false
+  }
+})
 
 async function openRoom(started: boolean) {
   if (started && !disposed) await router.push({ name: 'practice-room' })
@@ -52,7 +68,9 @@ async function openRoom(started: boolean) {
 
 async function startSavedRound(session: ServerSession, root: NonNullable<typeof pendingRoot.value>) {
   if (disposed) return
-  if (!practice.begin(root.question_text, session.answer_limit_sec, { sessionId: session.id, roundId: root.id })) {
+  if (!practice.begin(root.question_text, session.answer_limit_sec, {
+    sessionId: session.id, roundId: root.id, sequenceNumber: root.sequence_no, kind: root.kind,
+  })) {
     pendingSession.value = session
     startError.value = '면접은 저장됐어요. 장치를 확인한 뒤 이어서 시작해 주세요.'
     return
@@ -167,7 +185,8 @@ async function cancelPending() {
         </label>
         <div class="setup-consent">
           <h3>촬영·처리 동의</h3>
-          <p v-if="storesVideo" class="muted">답변 영상과 음성은 비공개 Google Cloud Storage에 전송됩니다.
+          <p v-if="storesVideo && mockVideo" class="muted">답변 영상과 음성은 개발 서버에 저장됩니다. 분석에는 합성 답변과 모의 피드백을 사용합니다.</p>
+          <p v-else-if="storesVideo" class="muted">답변 영상과 음성은 비공개 Google Cloud Storage에 전송됩니다.
             저장한 영상은 30일 동안 재생할 수 있어요.</p>
           <p v-else class="muted">미리보기 영상과 음성은 현재 탭에서만 재생됩니다.</p>
           <label class="consent-choice"><input :checked="consentAccepted" type="checkbox"

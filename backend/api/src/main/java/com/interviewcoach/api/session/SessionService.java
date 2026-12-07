@@ -37,7 +37,11 @@ class SessionService {
                         String parent_round_id, String retry_of_round_id) {}
     record SessionDetail(String id, String status, String job_role, int answer_limit_sec,
                          int followup_limit, long followup_used, int retry_limit, long retry_used,
-                         String policy_version, String comparison_baseline_session_id, List<RoundSummary> rounds) {}
+                         String policy_version, String comparison_baseline_session_id, List<RoundSummary> rounds,
+                         String title, String memo, AnswerDurationComparison answer_duration_comparison) {}
+    record AnswerDurationComparison(String previous_session_id, Instant previous_ended_at, int previous_duration_ms,
+                                    int current_duration_ms) {}
+    record Notes(String title, String memo) {}
     record Created(SessionDetail session, RoundSummary root_round) {}
     record Cancelled(String round_id, String status) {}
     record CaptureStarted(String round_id, String status, Instant started_at, int input_revision) {}
@@ -100,14 +104,35 @@ class SessionService {
             .map(r -> new RoundSummary(r.id(), r.sequence(), r.kind(), r.question(), r.status(), r.parentId(), r.retryId())).toList();
         long followups = rounds.stream().filter(r -> r.kind().equals("FOLLOWUP")).count();
         long retries = rounds.stream().filter(r -> r.kind().equals("RETRY")).count();
+        var previous = "COMPLETED".equals(session.status()) ? mapper.durationComparison(id, user) : null;
+        var comparison = previous == null ? null : new AnswerDurationComparison(previous.previousSessionId(),
+            previous.previousEndedAt().toInstant(ZoneOffset.UTC), previous.previousMs(), previous.currentMs());
         return new SessionDetail(id, session.status(), session.role(), session.seconds(), session.followupLimit(), followups,
-            session.retryLimit(), retries, session.policy(), session.baselineSession(), rounds);
+            session.retryLimit(), retries, session.policy(), session.baselineSession(), rounds, session.title(), session.memo(), comparison);
+    }
+
+    @Transactional
+    Notes updateNotes(String user, String id, JsonNode body) {
+        if (!isUuid(id)) throw notFound();
+        onlyFields(body, Set.of("title", "memo"));
+        if (!body.path("title").isString() || !body.path("memo").isString()) {
+            throw fail(422, "INVALID_INPUT", "제목과 메모를 확인해 주세요.");
+        }
+        String title = body.path("title").asString().strip();
+        String memo = body.path("memo").asString().strip();
+        if (title.codePointCount(0, title.length()) > 100 || memo.codePointCount(0, memo.length()) > 2000) {
+            throw fail(422, "INVALID_INPUT", "제목은 100자, 메모는 2,000자까지 쓸 수 있어요.");
+        }
+        lockUser(user);
+        if (mapper.findSession(id, user) == null) throw notFound();
+        mapper.saveNotes(id, user, title, memo);
+        return new Notes(title, memo);
     }
 
     @Transactional
     CaptureStarted startCapture(String user, String roundId, JsonNode input) {
         var round = ownedRoundForUpdate(user, roundId);
-        requireActiveRoot(round);
+        requireActive(round);
         onlyFields(input, Set.of("video"));
         var video = input.path("video");
         onlyFields(video, Set.of("mime_type"));
@@ -127,7 +152,7 @@ class SessionService {
     @Transactional
     CaptureEnded endCapture(String user, String roundId) {
         var round = ownedRoundForUpdate(user, roundId);
-        requireActiveRoot(round);
+        requireActive(round);
         if (!round.localCapture()) throw fail(409, "INVALID_STATE", "시작된 로컬 촬영이 없어요.");
         if ("RECORDING".equals(round.status())) {
             mapper.endRootCapture(roundId);
@@ -142,15 +167,16 @@ class SessionService {
     @Transactional
     Cancelled cancel(String user, String roundId) {
         var round = ownedRoundForUpdate(user, roundId);
-        if ("CANCELLED".equals(round.status()) && "CANCELLED".equals(round.sessionStatus())) {
+        if ("CANCELLED".equals(round.status())) {
             return new Cancelled(roundId, "CANCELLED");
         }
-        requireActiveRoot(round);
+        requireActive(round);
         boolean localInProgress = round.localCapture() && Set.of("RECORDING", "FINALIZING").contains(round.status());
         if (!"CREATED".equals(round.status()) && !localInProgress) {
             throw fail(409, "INVALID_STATE", "현재 단계의 면접은 취소할 수 없어요.");
         }
-        if (mapper.cancelRoot(roundId) != 1 || mapper.cancelSession(round.sessionId()) != 1) {
+        if (mapper.cancelRoot(roundId) != 1
+            || ("ROOT".equals(round.kind()) && mapper.cancelSession(round.sessionId()) != 1)) {
             throw fail(409, "INVALID_STATE", "면접 상태가 바뀌었어요. 다시 확인해 주세요.");
         }
         return new Cancelled(roundId, "CANCELLED");
@@ -164,9 +190,9 @@ class SessionService {
         return round;
     }
 
-    private static void requireActiveRoot(SessionMapper.OwnedRound round) {
-        if (!"ROOT".equals(round.kind()) || !"ACTIVE".equals(round.sessionStatus())) {
-            throw fail(409, "INVALID_STATE", "진행 중인 첫 질문에서만 할 수 있어요.");
+    private static void requireActive(SessionMapper.OwnedRound round) {
+        if (!"ACTIVE".equals(round.sessionStatus())) {
+            throw fail(409, "INVALID_STATE", "진행 중인 면접에서만 할 수 있어요.");
         }
     }
 

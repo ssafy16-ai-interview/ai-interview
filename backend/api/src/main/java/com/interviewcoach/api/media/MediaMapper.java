@@ -24,7 +24,7 @@ interface MediaMapper {
         FROM rounds r JOIN sessions s ON s.id = r.session_id AND s.user_id = r.user_id
         WHERE r.id = #{round} AND r.user_id = #{user} AND s.deleted_at IS NULL AND s.status = 'ACTIVE'
             AND s.expires_at > UTC_TIMESTAMP(6)
-            AND r.kind = 'ROOT' AND r.capture_config->>'$.mode' = 'LOCAL_PREVIEW'
+            AND r.capture_config->>'$.mode' = 'LOCAL_PREVIEW'
         FOR UPDATE
         """)
     Capture lockCapture(@Param("round") String round, @Param("user") String user);
@@ -46,6 +46,15 @@ interface MediaMapper {
         VALUES (#{id}, #{user}, 'RECORDING_STORAGE', #{version}, TRUE, UTC_TIMESTAMP(6))
         """)
     void recordConsent(@Param("id") String id, @Param("user") String user, @Param("version") String version);
+
+    @Update("UPDATE rounds SET capture_config=JSON_SET(capture_config,'$.object_storage','mock-local') WHERE id=#{round}")
+    void markLocalStorage(String round);
+
+    @Select("""
+        SELECT accepted FROM consent_records WHERE user_id=#{user} AND purpose='RECORDING_STORAGE'
+          ORDER BY recorded_at DESC,id DESC LIMIT 1
+        """)
+    Boolean recordingAllowed(String user);
 
     @Select("""
         SELECT a.id, a.round_id, a.status AS media_status, a.mime_type, a.object_key, a.size_bytes,

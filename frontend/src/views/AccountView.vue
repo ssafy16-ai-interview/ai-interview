@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import AppButton from '../components/AppButton.vue'
 import AppDialog from '../components/AppDialog.vue'
@@ -7,6 +7,7 @@ import AppField from '../components/AppField.vue'
 import { previewProviders, usePreviewAuth } from '../features/auth/preview'
 import { useInterviewHistory } from '../features/interview/history'
 import { authErrorMessage } from '../features/auth/emailApi'
+import { sessionRequest } from '../features/interview/sessionApi'
 
 const auth = usePreviewAuth()
 const history = useInterviewHistory()
@@ -17,6 +18,7 @@ const replacement = ref('')
 const confirmation = ref('')
 const editError = ref('')
 const editOpen = ref(false)
+const editingPending = ref(false)
 const status = ref('')
 const notice = ref('')
 const dialogOpen = ref(false)
@@ -24,7 +26,43 @@ const confirmLogout = ref(false)
 const logoutPending = ref(false)
 const logoutError = ref('')
 const confirmDelete = ref(false)
-const deleteError = ref(false)
+const deleteError = ref('')
+const deletePassword = ref('')
+const deleteKey = ref('')
+const deletePending = ref(false)
+interface Consent { purpose: string; policy_version: string; accepted: boolean }
+const consents = ref<Consent[]>([])
+const consentError = ref('')
+const consentPending = ref(false)
+const consentNames: Record<string, string> = {
+  RECORDING_STORAGE: '녹화 영상 저장', EXTERNAL_STT: '외부 전사 처리',
+  EXTERNAL_LLM: '외부 언어 분석', CHAT_AI: '면접 보고서 기반 AI 응답',
+}
+
+onMounted(async () => {
+  if (auth.isPreview) return
+  try {
+    consents.value = (await sessionRequest<{ items: Consent[] }>('/consents/current')).items
+  } catch (failure) {
+    consentError.value = authErrorMessage(failure)
+  }
+})
+
+async function changeConsent(consent: Consent) {
+  if (consentPending.value) return
+  consentPending.value = true
+  consentError.value = ''
+  try {
+    consents.value = (await sessionRequest<{ items: Consent[] }>('/consents', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ purpose: consent.purpose, policy_version: consent.policy_version, accepted: !consent.accepted }),
+    })).items
+  } catch (failure) {
+    consentError.value = authErrorMessage(failure)
+  } finally {
+    consentPending.value = false
+  }
+}
 
 function showNotice(message: string) {
   notice.value = message
@@ -41,13 +79,27 @@ function editAccount() {
   editOpen.value = true
 }
 
-function save() {
+async function save() {
+  if (editingPending.value) return
   editError.value = ''
   if (replacement.value !== confirmation.value) {
     editError.value = '새 비밀번호 확인이 일치하지 않아요.'
     return
   }
-  const result = auth.updateAccount(name.value, current.value, replacement.value)
+  let result: ReturnType<typeof auth.updateAccount> = 'saved'
+  if (auth.isPreview) {
+    result = auth.updateAccount(name.value, current.value, replacement.value)
+  } else {
+    editingPending.value = true
+    try {
+      await auth.updateServerAccount(name.value, current.value, replacement.value)
+    } catch (failure) {
+      editError.value = authErrorMessage(failure)
+      return
+    } finally {
+      editingPending.value = false
+    }
+  }
   if (result === 'saved') {
     current.value = ''
     replacement.value = ''
@@ -88,12 +140,31 @@ function toggleProvider(provider: typeof previewProviders[number]) {
   }
 }
 
-function removeAccount() {
-  deleteError.value = !history.clear()
-  if (deleteError.value) return
-  confirmDelete.value = false
-  auth.deleteAccount()
-  void router.replace({ name: 'login' })
+function confirmAccountRemoval() {
+  deletePassword.value = ''
+  deleteError.value = ''
+  deleteKey.value = crypto.randomUUID()
+  confirmDelete.value = true
+}
+
+async function removeAccount() {
+  if (deletePending.value) return
+  deletePending.value = true
+  deleteError.value = ''
+  try {
+    if (auth.isPreview) {
+      if (!history.clear()) throw new Error('기록을 삭제하지 못했어요.')
+      auth.deleteAccount()
+    } else {
+      await auth.removeServerAccount(deleteKey.value, deletePassword.value)
+    }
+    confirmDelete.value = false
+    await router.replace({ name: 'login' })
+  } catch (failure) {
+    deleteError.value = authErrorMessage(failure)
+  } finally {
+    deletePending.value = false
+  }
 }
 </script>
 
@@ -111,7 +182,7 @@ function removeAccount() {
             <div><dt>이름</dt><dd>{{ auth.user?.name }}</dd></div>
             <div><dt>이메일</dt><dd>{{ auth.user?.email }}</dd></div>
           </dl>
-          <div v-if="auth.isPreview" class="actions"><AppButton variant="secondary" @click="editAccount">계정 정보 수정</AppButton>
+          <div class="actions"><AppButton variant="secondary" @click="editAccount">계정 정보 수정</AppButton>
             <p v-if="status" class="muted" role="status">{{ status }}</p></div>
         </section>
         <section v-if="auth.isPreview" class="panel">
@@ -127,6 +198,18 @@ function removeAccount() {
         </section>
       </div>
       <div class="account-column">
+        <section v-if="!auth.isPreview" class="panel">
+          <h2>처리 동의</h2>
+          <ul class="provider-list">
+            <li v-for="consent in consents" :key="consent.purpose">
+              <div><strong>{{ consentNames[consent.purpose] }}</strong><span class="muted">{{ consent.accepted ? '동의함' : '동의하지 않음' }}</span></div>
+              <AppButton variant="secondary" :disabled="consentPending" @click="changeConsent(consent)">
+                {{ consent.accepted ? '동의 철회' : '동의하기' }}
+              </AppButton>
+            </li>
+          </ul>
+          <p v-if="consentError" class="form-error" role="alert">{{ consentError }}</p>
+        </section>
         <section class="panel">
           <h2>로그인 상태</h2>
           <p class="muted">{{ auth.isPreview ? '실험용 계정' : '이메일 계정' }}으로 로그인되어 있어요.</p>
@@ -137,7 +220,7 @@ function removeAccount() {
           <h2>내 데이터</h2>
           <div class="actions">
             <AppButton variant="secondary" :to="{ name: 'privacy' }">개인정보·처리 안내</AppButton>
-            <AppButton v-if="auth.isPreview" variant="text" @click="deleteError = false; confirmDelete = true">계정 삭제</AppButton>
+            <AppButton variant="danger" @click="confirmAccountRemoval">계정 삭제</AppButton>
           </div>
         </section>
       </div>
@@ -145,7 +228,7 @@ function removeAccount() {
     <AppDialog v-model="editOpen" title="계정 정보 수정">
       <form id="account-edit-form" class="form" @submit.prevent="save">
         <AppField v-model="name" label="이름" autocomplete="name" :maxlength="100" />
-        <fieldset v-if="auth.canChangePassphrase" class="account-password-fields">
+        <fieldset v-if="!auth.isPreview || auth.canChangePassphrase" class="account-password-fields">
           <legend>비밀번호 변경 (선택)</legend>
           <label class="field"><span>현재 비밀번호</span><input v-model="current" type="password" autocomplete="current-password" maxlength="128"></label>
           <label class="field"><span>새 비밀번호</span><input v-model="replacement" type="password" autocomplete="new-password" maxlength="128"></label>
@@ -154,15 +237,22 @@ function removeAccount() {
         <p v-if="editError" class="form-error" role="alert">{{ editError }}</p>
       </form>
       <template #actions>
-        <AppButton variant="secondary" @click="editOpen = false">취소</AppButton>
-        <AppButton type="submit" form="account-edit-form">변경 내용 저장</AppButton>
+        <AppButton variant="secondary" :disabled="editingPending" @click="editOpen = false">취소</AppButton>
+        <AppButton type="submit" form="account-edit-form" :disabled="editingPending">변경 내용 저장</AppButton>
       </template>
     </AppDialog>
     <AppDialog v-model="dialogOpen" title="이용 안내"><p>{{ notice }}</p></AppDialog>
-    <AppDialog v-model="confirmDelete" title="실험용 계정과 기록을 삭제할까요?">
-      <p>이 계정의 브라우저 면접 기록이 모두 삭제되고 로그인 화면으로 돌아갑니다.</p>
-      <p v-if="deleteError" class="form-error" role="alert">기록을 삭제하지 못했어요. 다시 시도해 주세요.</p>
-      <template #actions><AppButton variant="secondary" @click="confirmDelete = false">취소</AppButton><AppButton @click="removeAccount">계정과 기록 삭제</AppButton></template>
+    <AppDialog v-model="confirmDelete" title="계정과 기록을 삭제할까요?">
+      <p>{{ auth.isPreview ? '이 브라우저의 실험용 계정과 기록을 삭제해요.' : '삭제 접수 즉시 로그인과 기록 접근이 차단돼요.' }}</p>
+      <label v-if="!auth.isPreview" class="field"><span>현재 비밀번호</span>
+        <input v-model="deletePassword" type="password" autocomplete="current-password" maxlength="128">
+      </label>
+      <p v-if="deleteError" class="form-error" role="alert">{{ deleteError }}</p>
+      <template #actions>
+        <AppButton variant="secondary" :disabled="deletePending" @click="confirmDelete = false">취소</AppButton>
+        <AppButton variant="danger" :disabled="deletePending || (!auth.isPreview && !deletePassword)"
+          @click="removeAccount">계정과 기록 삭제</AppButton>
+      </template>
     </AppDialog>
     <AppDialog v-model="confirmLogout" title="로그아웃할까요?">
       <p>로그인 화면으로 돌아갑니다.</p>

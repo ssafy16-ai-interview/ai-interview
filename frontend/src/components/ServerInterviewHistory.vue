@@ -2,7 +2,8 @@
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import AppButton from './AppButton.vue'
-import { interviewDate } from '../features/interview/history'
+import AppDialog from './AppDialog.vue'
+import { interviewDate, INTERVIEW_MEMO_LIMIT, INTERVIEW_TITLE_LIMIT } from '../features/interview/history'
 import { sessionApi, type ServerSession, type SessionSummary } from '../features/interview/sessionApi'
 
 const route = useRoute()
@@ -12,6 +13,15 @@ const entries = ref<SessionSummary[]>([])
 const cursor = ref<string | null>(null)
 const busy = ref(false)
 const error = ref('')
+const editing = ref(false)
+const saving = ref(false)
+const notesError = ref('')
+const title = ref('')
+const memo = ref('')
+const deleteOpen = ref(false)
+const deleteBusy = ref(false)
+const deleteError = ref('')
+const deleteTarget = ref<{ id: string; key: string }>()
 const sessionId = computed(() => String(route.params.sessionId ?? ''))
 const from = computed(() => typeof route.query.from === 'string' ? route.query.from : '')
 const to = computed(() => typeof route.query.to === 'string' ? route.query.to : '')
@@ -21,6 +31,11 @@ const labels: Record<string, string> = {
   READY: '완료', PARTIAL_READY: '언어 피드백 완료', FAILED: '분석 실패',
 }
 let generation = 0
+const clipSeconds = new Intl.NumberFormat('ko-KR', { maximumFractionDigits: 1 })
+
+function duration(ms: number) {
+  return `${clipSeconds.format(ms / 1_000)}초`
+}
 
 async function load(append = false) {
   const request = ++generation
@@ -60,8 +75,63 @@ watch([sessionId, from, to, status], () => {
   detail.value = undefined
   entries.value = []
   cursor.value = null
+  editing.value = false
   void load()
 }, { immediate: true })
+
+function beginNotes() {
+  if (!detail.value) return
+  title.value = detail.value.title ?? ''
+  memo.value = detail.value.memo ?? ''
+  notesError.value = ''
+  editing.value = true
+}
+
+async function saveNotes() {
+  const record = detail.value
+  if (!record || saving.value) return
+  saving.value = true
+  notesError.value = ''
+  try {
+    const saved = await sessionApi.saveNotes(record.id, title.value, memo.value)
+    if (detail.value?.id === record.id) {
+      detail.value = { ...detail.value, ...saved }
+      editing.value = false
+    }
+  } catch (failure) {
+    if (detail.value?.id === record.id) {
+      notesError.value = failure instanceof Error ? failure.message : '제목과 메모를 저장하지 못했어요.'
+    }
+  } finally {
+    saving.value = false
+  }
+}
+
+function askToDelete(id: string) {
+  deleteTarget.value = { id, key: crypto.randomUUID() }
+  deleteError.value = ''
+  deleteOpen.value = true
+}
+
+async function deleteRecord() {
+  const target = deleteTarget.value
+  if (!target || deleteBusy.value) return
+  deleteBusy.value = true
+  deleteError.value = ''
+  try {
+    await sessionApi.delete(target.id, target.key)
+    deleteOpen.value = false
+    if (sessionId.value === target.id) {
+      await router.replace({ name: 'history' })
+    } else {
+      await load()
+    }
+  } catch (failure) {
+    deleteError.value = failure instanceof Error ? failure.message : '삭제 요청을 접수하지 못했어요.'
+  } finally {
+    deleteBusy.value = false
+  }
+}
 
 function change(key: 'from' | 'to' | 'status', event: Event) {
   const value = (event.target as HTMLInputElement | HTMLSelectElement).value
@@ -72,6 +142,7 @@ function change(key: 'from' | 'to' | 'status', event: Event) {
 <template>
   <div class="page">
     <div class="page-heading"><h1>{{ sessionId ? '면접 기록 상세' : '내 면접 기록' }}</h1></div>
+    <p v-if="detail?.status === 'COMPLETED' && route.query.completed === '1'" class="preview-note">면접을 마쳤어요. 저장한 답변과 피드백을 다시 확인할 수 있어요.</p>
     <section v-if="!sessionId" class="panel history-filters" aria-label="면접 기록 필터">
       <label class="field">시작 날짜 <input type="date" :value="from" @change="change('from', $event)" /></label>
       <label class="field">종료 날짜 <input type="date" :value="to" @change="change('to', $event)" /></label>
@@ -85,27 +156,63 @@ function change(key: 'from' | 'to' | 'status', event: Event) {
     <p v-if="error" class="form-error" role="alert">{{ error }}</p>
     <p v-if="busy" class="muted" role="status">기록을 불러오는 중이에요.</p>
     <section v-if="detail" class="panel history-session">
-      <h2>{{ detail.rounds[0]?.question_text ?? '면접 연습' }}</h2>
+      <div v-if="!editing" class="history-session-heading">
+        <div>
+          <h2>{{ detail.title || detail.rounds[0]?.question_text || '면접 연습' }}</h2>
+          <p v-if="detail.memo" class="history-memo">{{ detail.memo }}</p>
+        </div>
+        <div class="actions">
+          <AppButton variant="secondary" @click="beginNotes">제목·메모 수정</AppButton>
+          <AppButton variant="danger" @click="askToDelete(detail.id)">삭제</AppButton>
+        </div>
+      </div>
+      <form v-else class="form interview-notes-form" @submit.prevent="saveNotes">
+        <label class="field"><span>면접 연습 제목 (선택)</span>
+          <input v-model="title" :maxlength="INTERVIEW_TITLE_LIMIT" :placeholder="detail.rounds[0]?.question_text" />
+        </label>
+        <label class="field"><span>메모 (선택)</span>
+          <textarea v-model="memo" :maxlength="INTERVIEW_MEMO_LIMIT" rows="4"></textarea>
+        </label>
+        <div class="actions">
+          <AppButton type="submit" :disabled="saving">제목·메모 저장</AppButton>
+          <AppButton :disabled="saving" variant="secondary" @click="editing = false">취소</AppButton>
+        </div>
+        <p v-if="notesError" class="form-error" role="alert">{{ notesError }}</p>
+      </form>
       <p v-if="detail.job_role" class="muted">{{ detail.job_role }}</p>
       <ol class="history-rounds">
         <li v-for="round in detail.rounds" :key="round.id">
           <div class="history-round-text">
             <strong>{{ labels[round.status] ?? '준비 중' }}</strong><p>{{ round.question_text }}</p>
           </div>
-          <AppButton :to="{ name: 'history-round', params: { sessionId, roundNumber: round.sequence_no }, query: route.query }"
+          <AppButton v-if="round.status === 'CREATED'" :to="{ name: 'practice-setup', query: { session: sessionId, round: round.id } }"
+            variant="secondary">이어서 준비</AppButton>
+          <AppButton v-else :to="{ name: 'history-round', params: { sessionId, roundNumber: round.sequence_no }, query: route.query }"
             variant="secondary">확인</AppButton>
         </li>
       </ol>
+    </section>
+    <section v-if="detail?.answer_duration_comparison" class="panel history-session history-session-heading">
+      <div>
+        <h2>같은 질문에 답한 시간</h2>
+        <p class="muted">이전 {{ duration(detail.answer_duration_comparison.previous_duration_ms) }} · 이번 {{ duration(detail.answer_duration_comparison.current_duration_ms) }}</p>
+        <p class="muted">이전 연습 {{ interviewDate.format(new Date(detail.answer_duration_comparison.previous_ended_at)) }}</p>
+      </div>
+      <AppButton :to="{ name: 'history-session', params: { sessionId: detail.answer_duration_comparison.previous_session_id }, query: route.query }"
+        variant="secondary">이전 연습 확인</AppButton>
     </section>
     <AppButton v-if="sessionId" :to="{ name: 'history', query: route.query }" variant="secondary">내 면접 기록으로</AppButton>
     <div v-else class="report-stack">
       <section v-for="item in entries" :key="item.id" class="panel history-session history-session-heading">
         <div>
-          <h2>{{ interviewDate.format(new Date(item.created_at)) }} 면접</h2>
+          <h2>{{ item.title || `${interviewDate.format(new Date(item.created_at))} 면접` }}</h2>
           <p class="muted">{{ labels[item.status] }} · 답변 {{ item.round_count }}개</p>
         </div>
-        <AppButton :to="{ name: 'history-session', params: { sessionId: item.id }, query: route.query }"
-          variant="secondary">상세 보기</AppButton>
+        <div class="actions">
+          <AppButton :to="{ name: 'history-session', params: { sessionId: item.id }, query: route.query }"
+            variant="secondary">상세 보기</AppButton>
+          <AppButton variant="danger" @click="askToDelete(item.id)">삭제</AppButton>
+        </div>
       </section>
       <p v-if="!entries.length && !busy && !error" class="muted">조회할 면접 기록이 없어요.</p>
       <div class="actions">
@@ -113,5 +220,13 @@ function change(key: 'from' | 'to' | 'status', event: Event) {
         <AppButton :to="{ name: 'history', query: { source: 'preview' } }" variant="secondary">이 브라우저의 미리보기 기록</AppButton>
       </div>
     </div>
+    <AppDialog v-model="deleteOpen" title="이 면접 기록을 삭제할까요?">
+      <p>접수 즉시 기록을 볼 수 없게 되고, 저장된 영상과 피드백은 삭제 대상으로 등록돼요.</p>
+      <p v-if="deleteError" class="form-error" role="alert">{{ deleteError }}</p>
+      <template #actions>
+        <AppButton variant="secondary" :disabled="deleteBusy" @click="deleteOpen = false">취소</AppButton>
+        <AppButton variant="danger" :disabled="deleteBusy" @click="deleteRecord">삭제 요청</AppButton>
+      </template>
+    </AppDialog>
   </div>
 </template>

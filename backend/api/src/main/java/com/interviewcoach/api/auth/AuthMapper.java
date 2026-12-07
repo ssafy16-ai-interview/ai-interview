@@ -20,6 +20,24 @@ interface AuthMapper {
     @Insert("INSERT INTO auth_email_credentials (user_id, email, password_hash) VALUES (#{id}, #{email}, #{hash})")
     void insertCredential(@Param("id") String id, @Param("email") String email, @Param("hash") String hash);
 
+    @Select("SELECT id FROM users WHERE id=#{user} AND status='ACTIVE' FOR UPDATE")
+    String lockAccount(String user);
+
+    @Select("SELECT password_hash FROM auth_email_credentials WHERE user_id=#{user} FOR UPDATE")
+    String lockedPassword(String user);
+
+    @Update("UPDATE users SET display_name=#{name} WHERE id=#{user}")
+    void rename(@Param("user") String user, @Param("name") String name);
+
+    @Update("UPDATE auth_email_credentials SET password_hash=#{hash} WHERE user_id=#{user}")
+    void changePassword(@Param("user") String user, @Param("hash") String hash);
+
+    @Update("""
+        UPDATE auth_token_families SET revoked_at=#{now}
+        WHERE user_id=#{user} AND id<>#{keep} AND revoked_at IS NULL
+        """)
+    void revokeOtherSessions(@Param("user") String user, @Param("keep") String keep, @Param("now") LocalDateTime now);
+
     @Select("""
         SELECT u.id, u.status, e.password_hash FROM auth_email_credentials e
         JOIN users u ON u.id = e.user_id WHERE e.email = #{email}

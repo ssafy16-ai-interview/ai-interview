@@ -1,11 +1,14 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
-import { useRoute } from 'vue-router'
+import { computed, onUnmounted, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import AppButton from './AppButton.vue'
-import { sessionApi, type RoundStatus, type ServerReport } from '../features/interview/sessionApi'
+import AppDialog from './AppDialog.vue'
+import MockReportChat from './MockReportChat.vue'
+import { openPlayback, sessionApi, type FollowupStatus, type NewRoundInput, type RoundStatus, type ServerReport } from '../features/interview/sessionApi'
 
 const props = defineProps<{ nonverbal?: boolean }>()
 const route = useRoute()
+const router = useRouter()
 const question = ref('')
 const report = ref<ServerReport>()
 const status = ref<RoundStatus>()
@@ -16,7 +19,16 @@ const refresh = ref(0)
 const replay = ref<{ url: string; expires_at: string }>()
 const replayError = ref('')
 const openingReplay = ref(false)
-const mediaId = computed(() => typeof route.query.media === 'string' ? route.query.media : '')
+const mediaId = computed(() => status.value?.original_media_id ?? (typeof route.query.media === 'string' ? route.query.media : ''))
+const followupStatus = ref<FollowupStatus>()
+const followupOpen = ref(false)
+const actionError = ref('')
+const committing = ref(false)
+const activeSession = ref(false)
+let idempotentAction: { fingerprint: string; key: string } | undefined
+const mockReport = computed(() => report.value?.versions?.model === 'mock-local')
+const nonverbalItems = computed(() => report.value?.items.filter(item => item.category === 'NONVERBAL') ?? [])
+const nonverbalUnavailable = computed(() => ['FAILED', 'SKIPPED'].includes(status.value?.stages.nonverbal ?? ''))
 const failed = computed(() => status.value?.stages.language === 'FAILED' || status.value?.status === 'FAILED')
 const cancelled = computed(() => status.value?.status === 'CANCELLED')
 const waitingTooLong = computed(() => (status.value?.elapsed_since_finish_ms ?? 0) >= 120_000)
@@ -26,9 +38,18 @@ function feedbackLink(nonverbal: boolean) {
   return { name: 'history-round', params: route.params, query: { ...route.query, feedback: nonverbal ? 'nonverbal' : undefined } }
 }
 
-watch(mediaId, () => {
+function discardReplay() {
+  if (replay.value?.url.startsWith('blob:')) URL.revokeObjectURL(replay.value.url)
   replay.value = undefined
+}
+
+watch(mediaId, () => {
+  discardReplay()
   replayError.value = ''
+})
+onUnmounted(() => {
+  openingReplay.value = false
+  discardReplay()
 })
 
 async function openReplay() {
@@ -38,11 +59,55 @@ async function openReplay() {
   replayError.value = ''
   try {
     const source = await sessionApi.playback(id)
-    if (mediaId.value === id) replay.value = source
+    const url = await openPlayback(source.url)
+    if (openingReplay.value && mediaId.value === id) {
+      discardReplay()
+      replay.value = { ...source, url }
+    } else if (url.startsWith('blob:')) {
+      URL.revokeObjectURL(url)
+    }
   } catch (failure) {
     if (mediaId.value === id) replayError.value = failure instanceof Error ? failure.message : '영상 재생을 준비하지 못했어요.'
   } finally {
     openingReplay.value = false
+  }
+}
+
+async function nextAnswer(kind: 'FOLLOWUP' | 'RETRY') {
+  const id = status.value?.round_id
+  const source = followupStatus.value?.source_report_id
+  const session = String(route.params.sessionId)
+  if (!id || committing.value || (kind === 'FOLLOWUP' && !source)) return
+  const input: NewRoundInput = kind === 'FOLLOWUP'
+    ? { kind, parent_round_id: id, expected_report_id: source! } : { kind, retry_of_round_id: id }
+  const fingerprint = JSON.stringify(input)
+  if (idempotentAction?.fingerprint !== fingerprint) idempotentAction = { fingerprint, key: crypto.randomUUID() }
+  committing.value = true
+  actionError.value = ''
+  try {
+    const saved = await sessionApi.addRound(session, input, idempotentAction.key)
+    followupOpen.value = false
+    await router.push({ name: 'practice-setup', query: { session, round: saved.id } })
+  } catch (error) {
+    followupOpen.value = false
+    actionError.value = error instanceof Error ? error.message : '다음 답변을 준비하지 못했어요.'
+  } finally {
+    committing.value = false
+  }
+}
+
+async function finishSession() {
+  const session = String(route.params.sessionId)
+  if (committing.value) return
+  committing.value = true
+  actionError.value = ''
+  try {
+    await sessionApi.complete(session)
+    await router.push({ name: 'history-session', params: { sessionId: session }, query: { completed: '1' } })
+  } catch (error) {
+    actionError.value = error instanceof Error ? error.message : '면접을 마치지 못했어요.'
+  } finally {
+    committing.value = false
   }
 }
 
@@ -59,9 +124,13 @@ watch(() => [route.params.sessionId, route.params.roundNumber, refresh.value], a
   status.value = undefined
   question.value = ''
   transcript.value = ''
+  followupStatus.value = undefined
+  activeSession.value = false
+  actionError.value = ''
   try {
     const session = await sessionApi.detail(String(route.params.sessionId))
     if (!active) return
+    activeSession.value = session.status === 'ACTIVE'
     const round = session.rounds.find(item => String(item.sequence_no) === route.params.roundNumber)
     if (!round) throw new Error('Missing round')
     const roundId = round.id
@@ -77,6 +146,10 @@ watch(() => [route.params.sessionId, route.params.roundNumber, refresh.value], a
             const result = await sessionApi.report(roundId)
             if (!active) return
             report.value = result
+            if (activeSession.value) {
+              const followup = await sessionApi.followup(roundId).catch(() => undefined)
+              if (active) followupStatus.value = followup
+            }
             try {
               const answer = await sessionApi.transcript(roundId)
               if (active) transcript.value = answer.spans.map(span => span.text).join('\n')
@@ -84,7 +157,7 @@ watch(() => [route.params.sessionId, route.params.roundNumber, refresh.value], a
               if (active) transcript.value = ''
             }
           }
-          if (snapshot.status === 'READY') return
+          if (snapshot.status === 'READY' || mockReport.value || nonverbalUnavailable.value) return
         }
         if (active && !failed.value && !cancelled.value && !['CREATED', 'RECORDING'].includes(snapshot.status)
           && snapshot.elapsed_since_finish_ms < 300_000) {
@@ -128,6 +201,7 @@ watch(() => [route.params.sessionId, route.params.roundNumber, refresh.value], a
         </template>
       </section>
       <template v-else-if="!props.nonverbal">
+        <p v-if="mockReport" class="preview-note">모의 분석 결과입니다. 실제 답변을 전사하거나 평가한 결과는 아니에요.</p>
         <section v-if="transcript" class="panel"><h2>답변 전문</h2><p class="answer-transcript">{{ transcript }}</p></section>
         <section class="panel"><h2>종합 피드백</h2><p>{{ report.summary }}</p></section>
         <section v-if="report.strengths.length" class="panel">
@@ -139,11 +213,19 @@ watch(() => [route.params.sessionId, route.params.roundNumber, refresh.value], a
       </template>
       <section v-else class="panel">
         <h2>비언어 피드백</h2>
-        <p v-if="report.status === 'PARTIAL'">이 보고서에는 언어 피드백이 준비되어 있어요.</p>
-        <template v-for="card in report.items.filter(item => item.category === 'NONVERBAL')" :key="card.id">
-          <p><strong>{{ card.observation }}</strong></p><p>{{ card.suggestion }}</p>
+        <p v-if="mockReport">모의 면접에서는 언어 피드백과 답변 영상을 확인할 수 있어요. 비언어 관측은 제공되지 않아요.</p>
+        <template v-else-if="nonverbalItems.length">
+          <div v-for="card in nonverbalItems" :key="card.id">
+            <p><strong>{{ card.observation }}</strong></p><p>{{ card.explanation }}</p><p>{{ card.suggestion }}</p>
+          </div>
+        </template>
+        <p v-else-if="nonverbalUnavailable || report.status === 'READY'">표시할 수 있는 비언어 피드백이 없어요.</p>
+        <template v-else>
+          <p role="status">{{ waitingTooLong ? '비언어 분석에 시간이 더 걸리고 있어요. 면접 기록에서 다시 확인할 수 있어요.' : '비언어 피드백을 준비하고 있어요.' }}</p>
+          <AppButton v-if="waitingTooLong" variant="secondary" @click="refresh++">상태 새로고침</AppButton>
         </template>
       </section>
+      <MockReportChat v-if="report && mockReport && !props.nonverbal" :key="report.report_id" :report-id="report.report_id" />
       <section v-if="mediaId" class="panel report-feedback">
         <h2>저장된 답변 영상</h2>
         <video v-if="replay" :key="replay.url" :src="replay.url" class="report-video" controls playsinline
@@ -153,7 +235,22 @@ watch(() => [route.params.sessionId, route.params.roundNumber, refresh.value], a
         </AppButton>
         <p v-if="replayError" class="form-error" role="alert">{{ replayError }}</p>
       </section>
-      <AppButton :to="backLink" variant="secondary">면접 기록 상세로</AppButton>
+      <div class="actions">
+        <AppButton v-if="activeSession && followupStatus?.eligible && report && !props.nonverbal" :disabled="committing"
+          @click="followupOpen = true">꼬리질문 확인</AppButton>
+        <AppButton v-if="activeSession && (report || failed)" :disabled="committing" variant="secondary"
+          @click="nextAnswer('RETRY')">다시 답변</AppButton>
+        <AppButton v-if="activeSession && (report || failed)" :disabled="committing" @click="finishSession">면접 마치기</AppButton>
+        <AppButton :to="backLink" variant="secondary">면접 기록 상세로</AppButton>
+      </div>
+      <p v-if="actionError" class="form-error" role="alert">{{ actionError }}</p>
+      <AppDialog v-model="followupOpen" title="꼬리질문">
+        <p>{{ followupStatus?.question_preview }}</p>
+        <template #actions>
+          <AppButton variant="secondary" @click="followupOpen = false">취소</AppButton>
+          <AppButton :disabled="committing" @click="nextAnswer('FOLLOWUP')">답변 준비</AppButton>
+        </template>
+      </AppDialog>
     </div>
   </div>
 </template>

@@ -3,6 +3,8 @@ package com.interviewcoach.api.media;
 import com.interviewcoach.api.ApiResponses;
 import jakarta.servlet.http.HttpServletRequest;
 import java.io.IOException;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.core.io.Resource;
 import org.springframework.http.CacheControl;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -22,8 +24,12 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/v1")
 class MediaController {
     private final MediaService media;
+    private final ObjectProvider<LocalVideoStorage> localStorage;
 
-    MediaController(MediaService media) { this.media = media; }
+    MediaController(MediaService media, ObjectProvider<LocalVideoStorage> localStorage) {
+        this.media = media;
+        this.localStorage = localStorage;
+    }
 
     @PostMapping("/rounds/{id}/uploads")
     ResponseEntity<ApiResponses.Success<MediaService.UploadInit>> begin(@AuthenticationPrincipal Jwt jwt,
@@ -52,6 +58,15 @@ class MediaController {
     @GetMapping("/media/{id}/playback")
     ResponseEntity<ApiResponses.Success<MediaService.Playback>> playback(@AuthenticationPrincipal Jwt jwt, @PathVariable String id) {
         return ApiResponses.success(200, media.playback(jwt.getSubject(), id));
+    }
+
+    @GetMapping("/media/{id}/content")
+    ResponseEntity<Resource> content(@AuthenticationPrincipal Jwt jwt, @PathVariable String id) {
+        LocalVideoStorage local = localStorage.getIfAvailable();
+        if (local == null) return ResponseEntity.notFound().build();
+        var asset = media.playableAsset(jwt.getSubject(), id);
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+            .contentType(MediaType.parseMediaType(asset.mime())).body(local.resource(asset.objectKey()));
     }
 
     @ExceptionHandler(MediaService.Failure.class)

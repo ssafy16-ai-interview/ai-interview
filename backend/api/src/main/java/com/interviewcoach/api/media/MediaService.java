@@ -17,6 +17,7 @@ import java.util.regex.Pattern;
 import java.util.stream.IntStream;
 import java.util.zip.CRC32C;
 import org.springframework.stereotype.Service;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
@@ -28,11 +29,13 @@ class MediaService {
     private static final Pattern SHA256 = Pattern.compile("[0-9a-f]{64}");
     private static final HexFormat HEX = HexFormat.of();
     private final MediaMapper mapper;
-    private final MediaStorage storage;
+    private final VideoStorage storage;
+    private final ApplicationEventPublisher events;
 
-    MediaService(MediaMapper mapper, MediaStorage storage) {
+    MediaService(MediaMapper mapper, VideoStorage storage, ApplicationEventPublisher events) {
         this.mapper = mapper;
         this.storage = storage;
+        this.events = events;
     }
 
     record UploadRequest(String kind, String mime_type, String consent_version) {}
@@ -64,6 +67,7 @@ class MediaService {
             id = UUID.randomUUID().toString();
             mapper.create(id, round, request.mime_type());
             mapper.recordConsent(UUID.randomUUID().toString(), user, CONSENT_VERSION);
+            if (storage instanceof LocalVideoStorage) mapper.markLocalStorage(round);
         }
         var asset = mapper.findOwned(id, user);
         if (!"READY".equals(asset.status())) requireLiveUpload(asset);
@@ -76,6 +80,7 @@ class MediaService {
         lockUser(user);
         var asset = owned(user, id);
         requireFinalizing(asset.roundStatus());
+        requireRecordingConsent(user);
         requireLiveUpload(asset);
         if (sequence < 0 || sequence >= MAX_CHUNKS || !isHash(hash)) throw invalidManifest();
         byte[] bytes;
@@ -125,6 +130,7 @@ class MediaService {
             return saved(asset);
         }
         requireFinalizing(asset.roundStatus());
+        requireRecordingConsent(user);
         requireLiveUpload(asset);
         if (!"UPLOADING".equals(asset.status())) throw invalidState();
         var chunks = mapper.chunks(id);
@@ -138,19 +144,27 @@ class MediaService {
         long size = size(chunks);
         mapper.ready(id, key, size, input.duration_ms(), checksum, manifestHash, chunks.size());
         mapper.saveDuration(asset.roundId(), input.duration_ms());
+        events.publishEvent(new OriginalVideoStored(asset.roundId()));
         return new Saved(id, "READY", size, input.duration_ms());
     }
 
     @Transactional(readOnly = true)
     Playback playback(String user, String id) {
-        var asset = owned(user, id);
+        var asset = playableAsset(user, id);
         Instant now = Instant.now();
-        long remaining = Duration.between(now, utc(asset.expiresAt())).toSeconds();
-        if ("EXPIRED".equals(asset.status()) || remaining < 1) throw expired();
-        if (!"READY".equals(asset.status())) throw new Failure(409, "MEDIA_NOT_READY", "영상 저장이 완료되면 재생할 수 있어요.");
+        long remaining = Math.max(1, Duration.between(now, utc(asset.expiresAt())).toSeconds());
         Duration lifetime = Duration.ofSeconds(Math.min(remaining, MediaStorage.PLAYBACK_LIFETIME.toSeconds()));
         return new Playback(id, storage.playbackUrl(asset.objectKey(), lifetime), now.plus(lifetime),
             asset.mime(), asset.duration(), true);
+    }
+
+    MediaMapper.Asset playableAsset(String user, String id) {
+        var asset = owned(user, id);
+        if ("EXPIRED".equals(asset.status()) || !utc(asset.expiresAt()).isAfter(Instant.now().plusSeconds(1))) {
+            throw expired();
+        }
+        if (!"READY".equals(asset.status())) throw new Failure(409, "MEDIA_NOT_READY", "영상 저장이 완료되면 재생할 수 있어요.");
+        return asset;
     }
 
     private String storeOriginal(String key, String mime, List<MediaMapper.Chunk> chunks) {
@@ -206,6 +220,12 @@ class MediaService {
 
     private void lockUser(String user) {
         if (mapper.lockUser(user) == null) throw notFound();
+    }
+
+    private void requireRecordingConsent(String user) {
+        if (!Boolean.TRUE.equals(mapper.recordingAllowed(user))) {
+            throw new Failure(422, "CONSENT_REQUIRED", "영상 저장에 다시 동의해 주세요.");
+        }
     }
 
     private MediaMapper.Asset owned(String user, String id) {

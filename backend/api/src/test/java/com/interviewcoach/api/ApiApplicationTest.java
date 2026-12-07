@@ -53,6 +53,7 @@ class ApiApplicationTest {
             jdbc.update("UPDATE auth_refresh_tokens SET consumed_at = NULL, replaced_by_id = NULL WHERE family_id IN (SELECT id FROM auth_token_families WHERE user_id = ?)", id);
             jdbc.update("DELETE FROM auth_refresh_tokens WHERE family_id IN (SELECT id FROM auth_token_families WHERE user_id = ?)", id);
             jdbc.update("DELETE FROM auth_token_families WHERE user_id = ?", id);
+            jdbc.update("DELETE FROM consent_records WHERE user_id = ?", id);
             jdbc.update("DELETE FROM auth_email_credentials WHERE user_id = ?", id);
             jdbc.update("DELETE FROM users WHERE id = ?", id);
         });
@@ -248,6 +249,33 @@ class ApiApplicationTest {
     }
 
     private record Identity(String id, String token) {}
+
+    @Test
+    void editsAccountAndRecordsConsentWithdrawal() throws Exception {
+        try (var client = HttpClient.newBuilder().cookieHandler(new CookieManager()).build()) {
+            var owner = loginAccount(client, email);
+            var patch = HttpRequest.newBuilder(URI.create(origin() + "/api/v1/me"))
+                .header("Authorization", "Bearer " + owner.token()).header("Content-Type", "application/json");
+            var wrong = patch.copy().method("PATCH", HttpRequest.BodyPublishers.ofString(JSON.writeValueAsString(
+                java.util.Map.of("display_name", "새 이름", "current_password", "bad", "new_password", "TestReplacement9")))).build();
+            assertThat(client.send(wrong, HttpResponse.BodyHandlers.ofString()).statusCode()).isEqualTo(422);
+            var change = patch.method("PATCH", HttpRequest.BodyPublishers.ofString(JSON.writeValueAsString(
+                java.util.Map.of("display_name", "새 이름", "current_password", passphrase, "new_password", "TestReplacement9")))).build();
+            assertThat(data(client.send(change, HttpResponse.BodyHandlers.ofString())).path("display_name").asString()).isEqualTo("새 이름");
+
+            var accepted = sendWork(client, "/consents", owner.token(), null,
+                "{\"purpose\":\"CHAT_AI\",\"policy_version\":\"v2.0\",\"accepted\":true}");
+            assertThat(accepted.statusCode()).isEqualTo(201);
+            var withdrawn = sendWork(client, "/consents", owner.token(), null,
+                "{\"purpose\":\"CHAT_AI\",\"policy_version\":\"v2.0\",\"accepted\":false}");
+            assertThat(withdrawn.statusCode()).isEqualTo(201);
+            assertThat(data(get(client, "/consents/current", owner.token())).path("items").get(3).path("accepted").asBoolean()).isFalse();
+
+            String csrf = data(get(client, "/auth/csrf", null)).path("token").asString();
+            assertThat(post(client, "/auth/login", loginBody(email, passphrase), csrf, origin()).statusCode()).isEqualTo(401);
+            assertThat(post(client, "/auth/login", loginBody(email, "TestReplacement9"), csrf, origin()).statusCode()).isEqualTo(200);
+        }
+    }
 
     private Identity loginAccount(HttpClient client, String accountEmail) throws Exception {
         String csrf = data(get(client, "/auth/csrf", null)).get("token").asText();

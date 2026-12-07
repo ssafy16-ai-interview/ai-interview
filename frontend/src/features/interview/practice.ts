@@ -62,7 +62,7 @@ export const useInterviewPractice = defineStore('interview-practice', () => {
   const devicesReady = computed(() => Boolean(devices.camera && devices.microphone))
   const question = ref('')
   const answerLimit = ref(ANSWER_LIMIT_SECONDS)
-  const serverRound = ref<{ sessionId: string; roundId: string } | null>(null)
+  const serverRound = ref<{ sessionId: string; roundId: string; sequenceNumber?: number; kind?: string } | null>(null)
   const preparation = ref<InterviewPreparation>({ role: '', posting: '', introduction: '' })
   const preparationConfirmed = ref(false)
   const practiceRole = ref('')
@@ -158,7 +158,7 @@ export const useInterviewPractice = defineStore('interview-practice', () => {
     question.value = value
     answerLimit.value = limit
     serverRound.value = origin
-    kind.value = 'root'
+    kind.value = origin?.kind === 'FOLLOWUP' ? 'followup' : origin?.kind === 'RETRY' ? 'retry' : 'root'
     return true
   }
 

@@ -56,6 +56,15 @@ class AuthSecurity {
         var beginUpload = routes.matcher(HttpMethod.POST, "/api/v1/rounds/{roundId}/uploads");
         var uploadChunk = routes.matcher(HttpMethod.PUT, "/api/v1/uploads/{mediaId}/chunks/{sequence}");
         var completeUpload = routes.matcher(HttpMethod.POST, "/api/v1/uploads/{mediaId}/complete");
+        var addRound = routes.matcher(HttpMethod.POST, "/api/v1/sessions/{sessionId}/rounds");
+        var finishSession = routes.matcher(HttpMethod.POST, "/api/v1/sessions/{sessionId}/complete");
+        var saveNotes = routes.matcher(HttpMethod.PATCH, "/api/v1/sessions/{sessionId}/notes");
+        var deleteSession = routes.matcher(HttpMethod.DELETE, "/api/v1/sessions/{sessionId}");
+        var updateProfile = routes.matcher(HttpMethod.PATCH, "/api/v1/me");
+        var deleteAccount = routes.matcher(HttpMethod.DELETE, "/api/v1/me");
+        var updateConsent = routes.matcher(HttpMethod.POST, "/api/v1/consents");
+        var createConversation = routes.matcher(HttpMethod.POST, "/api/v1/chat/conversations");
+        var sendMessage = routes.matcher(HttpMethod.POST, "/api/v1/chat/conversations/{id}/messages");
         AuthenticationEntryPoint authenticationRequired = (request, response, ex) -> {
             bearerEntryPoint.commence(request, response, ex);
             ApiResponses.writeError(response, 401, "AUTH_REQUIRED", "다시 로그인해 주세요.");
@@ -67,7 +76,8 @@ class AuthSecurity {
             .csrf(config -> config.csrfTokenRepository(csrf).ignoringRequestMatchers(
                 routes.matcher(HttpMethod.POST, "/api/v1/sessions"),
                 routes.matcher(HttpMethod.POST, "/api/v1/rounds/{roundId}/cancel"), startCapture, endCapture,
-                beginUpload, uploadChunk, completeUpload))
+                beginUpload, uploadChunk, completeUpload, addRound, finishSession, saveNotes, deleteSession,
+                updateProfile, deleteAccount, updateConsent, createConversation, sendMessage))
             .exceptionHandling(config -> config
                 .authenticationEntryPoint(authenticationRequired)
                 .accessDeniedHandler((request, response, ex) -> {
@@ -80,15 +90,25 @@ class AuthSecurity {
             .authorizeHttpRequests(requests -> requests
                 .requestMatchers("/actuator/health", "/api/v1/auth/csrf", "/api/v1/auth/signup", "/api/v1/auth/login",
                     "/api/v1/auth/refresh", "/api/v1/auth/logout").permitAll()
-                .requestMatchers("/api/v1/me").authenticated()
+                .requestMatchers("/api/v1/me", "/api/v1/consents/current").authenticated()
+                .requestMatchers(updateConsent).authenticated()
+                .requestMatchers(createConversation, sendMessage,
+                    routes.matcher(HttpMethod.GET, "/api/v1/chat/conversations"),
+                    routes.matcher(HttpMethod.GET, "/api/v1/chat/conversations/{id}/messages"),
+                    routes.matcher(HttpMethod.GET, "/api/v1/chat/messages/{id}"),
+                    routes.matcher(HttpMethod.GET, "/api/v1/chat/messages/{id}/citations")).authenticated()
                 .requestMatchers(routes.matcher(HttpMethod.POST, "/api/v1/sessions"),
                     routes.matcher(HttpMethod.GET, "/api/v1/sessions"),
                     routes.matcher(HttpMethod.GET, "/api/v1/sessions/{sessionId}"),
                     routes.matcher(HttpMethod.GET, "/api/v1/rounds/{roundId}/status"),
                     routes.matcher(HttpMethod.GET, "/api/v1/rounds/{roundId}/report"),
                     routes.matcher(HttpMethod.GET, "/api/v1/rounds/{roundId}/transcript"),
+                    routes.matcher(HttpMethod.GET, "/api/v1/rounds/{roundId}/followup-status"),
+                    routes.matcher(HttpMethod.GET, "/api/v1/deletion-jobs/{jobId}"),
+                    addRound, finishSession, saveNotes, deleteSession,
                     routes.matcher(HttpMethod.GET, "/api/v1/uploads/{mediaId}"),
                     routes.matcher(HttpMethod.GET, "/api/v1/media/{mediaId}/playback"),
+                    routes.matcher(HttpMethod.GET, "/api/v1/media/{mediaId}/content"),
                     beginUpload, uploadChunk, completeUpload,
                     routes.matcher(HttpMethod.POST, "/api/v1/rounds/{roundId}/cancel"), startCapture, endCapture).authenticated()
                 .anyRequest().denyAll())

@@ -12,7 +12,9 @@ import org.springframework.amqp.core.MessageProperties;
 import org.springframework.amqp.rabbit.connection.CorrelationData;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.stereotype.Component;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 @Component
 public class AnalysisJobPublisher {
@@ -27,6 +29,10 @@ public class AnalysisJobPublisher {
     }
 
     public void publish(EvaluationJob job) {
+        send(AnalysisBroker.JOBS, AnalysisBroker.EVALUATE, wireJob(job));
+    }
+
+    ObjectNode wireJob(EvaluationJob job) {
         var body = json.createObjectNode()
             .put("schema_version", 1)
             .put("event_id", job.eventId().toString())
@@ -41,14 +47,17 @@ public class AnalysisJobPublisher {
             .put("question_text", job.questionText())
             .put("question_category", job.questionCategory().name())
             .put("rubric_version", job.rubricVersion());
+        return body;
+    }
 
+    void send(String exchange, String routingKey, JsonNode body) {
         var message = MessageBuilder.withBody(json.writeValueAsBytes(body))
             .setContentType(MessageProperties.CONTENT_TYPE_JSON)
             .setDeliveryMode(MessageDeliveryMode.PERSISTENT)
-            .setMessageId(job.eventId().toString()).build();
+            .setMessageId(body.path("event_id").asString()).build();
         // Correlation ID identifies this send. The message event ID stays stable across retries.
         var correlation = new CorrelationData();
-        rabbit.send(AnalysisBroker.JOBS, AnalysisBroker.EVALUATE, message, correlation);
+        rabbit.send(exchange, routingKey, message, correlation);
         try {
             var confirm = correlation.getFuture().get(CONFIRM_TIMEOUT.toMillis(), TimeUnit.MILLISECONDS);
             if (!confirm.ack() || correlation.getReturned() != null) {

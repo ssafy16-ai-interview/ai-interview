@@ -21,7 +21,8 @@ class SessionHistory {
         this.sessions = sessions;
     }
 
-    record Entry(String id, String status, Instant created_at, Instant ended_at, int round_count, int ready_round_count) {}
+    record Entry(String id, String status, Instant created_at, Instant ended_at, int round_count, int ready_round_count,
+                 String title) {}
     record Page(List<Entry> items, String next_cursor) {}
     private record Cursor(LocalDateTime at, String id) {}
 
@@ -35,7 +36,7 @@ class SessionHistory {
             Cursor position = decode(cursor);
             var rows = sessions.history(user, status, after, before, position.at(), position.id(), limit + 1);
             var items = rows.stream().limit(limit).map(row -> new Entry(row.id(), row.status(),
-                timestamp(row.createdAt()), timestamp(row.endedAt()), row.roundCount(), row.readyRoundCount())).toList();
+                timestamp(row.createdAt()), timestamp(row.endedAt()), row.roundCount(), row.readyRoundCount(), row.title())).toList();
             return new Page(items, rows.size() > limit ? encode(items.getLast()) : null);
         } catch (IllegalArgumentException | DateTimeException ex) {
             throw invalid();

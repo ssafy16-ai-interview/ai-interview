@@ -22,12 +22,14 @@ import java.util.zip.CRC32C;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
+import org.springframework.context.annotation.Profile;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 @Component
-class MediaStorage {
+@Profile("!mock-interview")
+class MediaStorage implements VideoStorage {
     static final Duration PLAYBACK_LIFETIME = Duration.ofMinutes(5);
     private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(35);
     private static final String STORAGE_HOST = "storage.googleapis.com";
@@ -67,17 +69,17 @@ class MediaStorage {
         this.localToken = localToken;
     }
 
-    void requireConfigured() {
+    public void requireConfigured() {
         if (bucket.isBlank() || signer.isBlank()) throw unavailable();
     }
 
-    void putChunk(String key, byte[] bytes) {
+    public void putChunk(String key, byte[] bytes) {
         var checksum = new CRC32C();
         checksum.update(bytes);
         put(key, "application/octet-stream", HttpRequest.BodyPublishers.ofByteArray(bytes), checksum.getValue());
     }
 
-    void putOriginal(String key, String mime, Path file, long crc32c) throws IOException {
+    public void putOriginal(String key, String mime, Path file, long crc32c) throws IOException {
         put(key, mime, HttpRequest.BodyPublishers.ofFile(file), crc32c);
     }
 
@@ -101,7 +103,7 @@ class MediaStorage {
         }
     }
 
-    InputStream openChunk(String key) throws IOException {
+    public InputStream openChunk(String key) throws IOException {
         requireConfigured();
         var response = send(authenticated(URI.create(object(key) + "?alt=media")).GET().build(),
             HttpResponse.BodyHandlers.ofInputStream());
@@ -112,7 +114,7 @@ class MediaStorage {
         return response.body();
     }
 
-    String playbackUrl(String key, Duration lifetime) {
+    public String playbackUrl(String key, Duration lifetime) {
         requireConfigured();
         String timestamp = SIGNING_TIME.format(Instant.now());
         String scope = timestamp.substring(0, 8) + "/auto/storage/goog4_request";

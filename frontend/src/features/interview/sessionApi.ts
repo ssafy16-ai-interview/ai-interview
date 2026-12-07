@@ -2,7 +2,21 @@ import { apiRequest, EmailAuthError } from '../auth/emailApi'
 import { usePreviewAuth } from '../auth/preview'
 
 export interface ServerRound { id: string; sequence_no: number; kind: string; status: string; question_text: string }
-export interface ServerSession { id: string; status: string; job_role?: string; answer_limit_sec: number; rounds: ServerRound[] }
+export interface ServerSession {
+  id: string
+  status: string
+  job_role?: string
+  answer_limit_sec: number
+  rounds: ServerRound[]
+  title?: string
+  memo?: string
+  answer_duration_comparison?: {
+    previous_session_id: string
+    previous_ended_at: string
+    previous_duration_ms: number
+    current_duration_ms: number
+  } | null
+}
 export interface SessionSummary {
   id: string
   status: string
@@ -10,20 +24,27 @@ export interface SessionSummary {
   ended_at: string | null
   round_count: number
   ready_round_count: number
+  title?: string
 }
 export interface RoundStatus {
   round_id: string
   status: string
   stages: Record<string, string>
   report_id: string | null
+  original_media_id?: string | null
   elapsed_since_finish_ms: number
 }
+export interface FollowupStatus { eligible: boolean; source_report_id: string | null; question_preview: string | null }
+export type NewRoundInput =
+  | { kind: 'FOLLOWUP'; parent_round_id: string; expected_report_id: string }
+  | { kind: 'RETRY'; retry_of_round_id: string }
 export interface ServerReport {
   report_id: string
   status: 'PARTIAL' | 'READY'
   summary: string
   strengths: string[]
   items: { id: string; category: string; observation: string; explanation: string; suggestion: string }[]
+  versions?: { model: string }
 }
 export interface CreatedSession { session: ServerSession; root_round: ServerRound }
 export type CaptureMime = 'video/webm' | 'video/mp4'
@@ -33,17 +54,29 @@ export interface SessionInput {
   answer_limit_sec: number
 }
 
-async function request<T>(path: string, options: RequestInit = {}) {
+async function withAccess<T>(send: (token: string) => Promise<T>) {
   const auth = usePreviewAuth()
-  const send = (token: string) => apiRequest<T>(path, {
-    ...options, headers: { ...options.headers, Authorization: `Bearer ${token}` },
-  })
   try {
     return await send(await auth.getAccessToken())
   } catch (error) {
     if (!(error instanceof EmailAuthError) || error.status !== 401) throw error
     return send(await auth.getAccessToken(true))
   }
+}
+
+function request<T>(path: string, options: RequestInit = {}) {
+  return withAccess(token => apiRequest<T>(path, {
+    ...options, headers: { ...options.headers, Authorization: `Bearer ${token}` },
+  }))
+}
+
+export async function openPlayback(url: string): Promise<string> {
+  if (!url.startsWith('/api/v1/media/')) return url
+  return withAccess(async token => {
+    const response = await fetch(url, { headers: { Authorization: `Bearer ${token}` }, cache: 'no-store' })
+    if (!response.ok) throw new EmailAuthError(response.status, '저장한 영상을 불러오지 못했어요.')
+    return URL.createObjectURL(await response.blob())
+  })
 }
 
 export { request as sessionRequest }
@@ -53,10 +86,23 @@ export const sessionApi = {
     method: 'POST', headers: { 'Content-Type': 'application/json', 'Idempotency-Key': key }, body: JSON.stringify(input),
   }),
   detail: (id: string) => request<ServerSession>(`/sessions/${encodeURIComponent(id)}`),
+  saveNotes: (id: string, title: string, memo: string) => request<{ title: string; memo: string }>(
+    `/sessions/${encodeURIComponent(id)}/notes`, {
+      method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ title, memo }),
+    },
+  ),
+  delete: (id: string, key: string) => request<{ job_id: string; status_url: string }>(`/sessions/${encodeURIComponent(id)}`, {
+    method: 'DELETE', headers: { 'Idempotency-Key': key },
+  }),
   list: (filters: URLSearchParams) => request<{ items: SessionSummary[]; next_cursor: string | null }>(`/sessions?${filters}`),
   roundStatus: (id: string) => request<RoundStatus>(`/rounds/${encodeURIComponent(id)}/status`),
   report: (id: string) => request<ServerReport>(`/rounds/${encodeURIComponent(id)}/report`),
   transcript: (id: string) => request<{ spans: { span_id: string; text: string }[] }>(`/rounds/${encodeURIComponent(id)}/transcript`),
+  followup: (id: string) => request<FollowupStatus>(`/rounds/${encodeURIComponent(id)}/followup-status`),
+  addRound: (session: string, input: NewRoundInput, key: string) => request<ServerRound>(`/sessions/${encodeURIComponent(session)}/rounds`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json', 'Idempotency-Key': key }, body: JSON.stringify(input),
+  }),
+  complete: (session: string) => request<{ id: string; status: string }>(`/sessions/${encodeURIComponent(session)}/complete`, { method: 'POST' }),
   playback: (id: string) => request<{ url: string; expires_at: string; duration_ms: number }>(`/media/${encodeURIComponent(id)}/playback`),
   startCapture: (id: string, mimeType: CaptureMime) => request<{ round_id: string; status: 'RECORDING'; started_at: string; input_revision: number }>(
     `/rounds/${encodeURIComponent(id)}/start`, {
