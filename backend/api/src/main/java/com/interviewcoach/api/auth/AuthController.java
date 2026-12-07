@@ -17,6 +17,7 @@ import org.springframework.security.web.csrf.CsrfToken;
 import org.springframework.web.bind.annotation.CookieValue;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -98,6 +99,13 @@ class AuthController {
         var user = mapper.profile(principal.getSubject());
         if (user == null) throw new AuthFailure(401, "AUTH_REQUIRED", "다시 로그인해 주세요.");
         return ApiResponses.success(200, UserResponse.from(user));
+    }
+
+    @PatchMapping("/me")
+    ResponseEntity<ApiResponses.Success<UserResponse>> updateMe(@AuthenticationPrincipal Jwt principal,
+        @RequestBody EmailAuthService.ProfileUpdate input) {
+        return ApiResponses.success(200, UserResponse.from(
+            auth.updateProfile(principal.getSubject(), principal.getClaimAsString("sid"), input)));
     }
 
     private ResponseEntity<ApiResponses.Success<AccessTokens.TokenResponse>> accept(EmailAuthService.Grant grant,

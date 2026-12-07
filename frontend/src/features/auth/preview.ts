@@ -119,6 +119,13 @@ export const usePreviewAuth = defineStore('preview-auth', () => {
     return accessToken
   }
 
+  async function updateServerAccount(name: string, current: string, replacement: string) {
+    const remote = await emailApi.update(await getAccessToken(), name, current, replacement)
+    if (user.value?.id === remote.id) {
+      user.value = { id: remote.id, name: remote.display_name ?? '', email: remote.email ?? '' }
+    }
+  }
+
   function socialLogin(provider: PreviewProvider) {
     if (!enabled) return false
     const email = socialOwners.value[provider] ?? `${['google', 'naver', 'kakao'][previewProviders.indexOf(provider)]}.preview@example.test`
@@ -208,7 +215,7 @@ export const usePreviewAuth = defineStore('preview-auth', () => {
     if (isPreview.value) clearSession(true)
   }
 
-  return { user, enabled, isPreview, register, login, loginDemo, canChangePassphrase, updateAccount, logout, socialOwners, socialLogin, toggleProvider,
+  return { user, enabled, isPreview, register, login, loginDemo, canChangePassphrase, updateAccount, updateServerAccount, logout, socialOwners, socialLogin, toggleProvider,
     restoreSession, signedIn, getAccessToken,
     resetPassphrase, deleteAccount, expire, expired }
 })

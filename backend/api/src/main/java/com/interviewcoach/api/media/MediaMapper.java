@@ -51,6 +51,12 @@ interface MediaMapper {
     void markLocalStorage(String round);
 
     @Select("""
+        SELECT accepted FROM consent_records WHERE user_id=#{user} AND purpose='RECORDING_STORAGE'
+          ORDER BY recorded_at DESC,id DESC LIMIT 1
+        """)
+    Boolean recordingAllowed(String user);
+
+    @Select("""
         SELECT a.id, a.round_id, a.status AS media_status, a.mime_type, a.object_key, a.size_bytes,
             a.duration_ms, a.manifest_hash, a.expected_chunks, a.expires_at,
             a.created_at + INTERVAL 24 HOUR AS upload_expires_at, s.answer_limit_sec, r.status AS round_status

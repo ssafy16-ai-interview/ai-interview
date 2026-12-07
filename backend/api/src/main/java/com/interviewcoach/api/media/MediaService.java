@@ -80,6 +80,7 @@ class MediaService {
         lockUser(user);
         var asset = owned(user, id);
         requireFinalizing(asset.roundStatus());
+        requireRecordingConsent(user);
         requireLiveUpload(asset);
         if (sequence < 0 || sequence >= MAX_CHUNKS || !isHash(hash)) throw invalidManifest();
         byte[] bytes;
@@ -129,6 +130,7 @@ class MediaService {
             return saved(asset);
         }
         requireFinalizing(asset.roundStatus());
+        requireRecordingConsent(user);
         requireLiveUpload(asset);
         if (!"UPLOADING".equals(asset.status())) throw invalidState();
         var chunks = mapper.chunks(id);
@@ -218,6 +220,12 @@ class MediaService {
 
     private void lockUser(String user) {
         if (mapper.lockUser(user) == null) throw notFound();
+    }
+
+    private void requireRecordingConsent(String user) {
+        if (!Boolean.TRUE.equals(mapper.recordingAllowed(user))) {
+            throw new Failure(422, "CONSENT_REQUIRED", "영상 저장에 다시 동의해 주세요.");
+        }
     }
 
     private MediaMapper.Asset owned(String user, String id) {

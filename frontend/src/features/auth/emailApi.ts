@@ -41,6 +41,10 @@ export const emailApi = {
   refresh: () => post<TokenResponse>('refresh'),
   logout: () => post<void>('logout'),
   me: (token: string) => apiRequest<ApiUser>('/me', { headers: { Authorization: `Bearer ${token}` } }),
+  update: (token: string, name: string, current?: string, replacement?: string) => apiRequest<ApiUser>('/me', {
+    method: 'PATCH', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ display_name: name, current_password: replacement ? current : undefined, new_password: replacement || undefined }),
+  }),
 }
 
 export function authErrorMessage(error: unknown) {

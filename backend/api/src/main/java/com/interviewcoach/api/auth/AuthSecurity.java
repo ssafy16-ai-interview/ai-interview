@@ -60,6 +60,8 @@ class AuthSecurity {
         var finishSession = routes.matcher(HttpMethod.POST, "/api/v1/sessions/{sessionId}/complete");
         var saveNotes = routes.matcher(HttpMethod.PATCH, "/api/v1/sessions/{sessionId}/notes");
         var deleteSession = routes.matcher(HttpMethod.DELETE, "/api/v1/sessions/{sessionId}");
+        var updateProfile = routes.matcher(HttpMethod.PATCH, "/api/v1/me");
+        var updateConsent = routes.matcher(HttpMethod.POST, "/api/v1/consents");
         AuthenticationEntryPoint authenticationRequired = (request, response, ex) -> {
             bearerEntryPoint.commence(request, response, ex);
             ApiResponses.writeError(response, 401, "AUTH_REQUIRED", "다시 로그인해 주세요.");
@@ -71,7 +73,8 @@ class AuthSecurity {
             .csrf(config -> config.csrfTokenRepository(csrf).ignoringRequestMatchers(
                 routes.matcher(HttpMethod.POST, "/api/v1/sessions"),
                 routes.matcher(HttpMethod.POST, "/api/v1/rounds/{roundId}/cancel"), startCapture, endCapture,
-                beginUpload, uploadChunk, completeUpload, addRound, finishSession, saveNotes, deleteSession))
+                beginUpload, uploadChunk, completeUpload, addRound, finishSession, saveNotes, deleteSession,
+                updateProfile, updateConsent))
             .exceptionHandling(config -> config
                 .authenticationEntryPoint(authenticationRequired)
                 .accessDeniedHandler((request, response, ex) -> {
@@ -84,7 +87,8 @@ class AuthSecurity {
             .authorizeHttpRequests(requests -> requests
                 .requestMatchers("/actuator/health", "/api/v1/auth/csrf", "/api/v1/auth/signup", "/api/v1/auth/login",
                     "/api/v1/auth/refresh", "/api/v1/auth/logout").permitAll()
-                .requestMatchers("/api/v1/me").authenticated()
+                .requestMatchers("/api/v1/me", "/api/v1/consents/current").authenticated()
+                .requestMatchers(updateConsent).authenticated()
                 .requestMatchers(routes.matcher(HttpMethod.POST, "/api/v1/sessions"),
                     routes.matcher(HttpMethod.GET, "/api/v1/sessions"),
                     routes.matcher(HttpMethod.GET, "/api/v1/sessions/{sessionId}"),
