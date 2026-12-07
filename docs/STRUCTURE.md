@@ -336,7 +336,7 @@ tests/
 | APP VM | gateway(Vue 포함), api, ai-worker, rabbitmq | frontend, backend, infra |
 | VISION VM | vision-api, vision-worker | vision, infra |
 | DATA VM | mysql, qdrant | infra |
-| 외부 서비스 | LLM·임베딩·STT API, 선정 예정인 영상 객체 저장소 | 각 서비스 연동 코드 |
+| 외부 서비스 | LLM·임베딩·STT API, 영상 객체 저장용 Google Cloud Storage | 각 서비스 연동 코드 |
 
 - ai-worker는 외부 모델을 호출하는 애플리케이션이며 자체 LLM 호스팅 서버를 의미하지 않는다.
 - 같은 VM의 컨테이너는 개별 배포·재시작할 수 있고 호스트 장애와 자원 부족의 영향은 공유한다.
