@@ -4,6 +4,9 @@ import com.interviewcoach.api.analysis.AnalysisResultHandler.EvaluationResult;
 import com.interviewcoach.api.analysis.AnalysisResultHandler.Failure;
 import com.interviewcoach.api.analysis.AnalysisResultHandler.Outcome;
 import com.interviewcoach.api.analysis.AnalysisResultHandler.Success;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.HexFormat;
 import java.util.UUID;
 import org.springframework.amqp.AmqpRejectAndDontRequeueException;
 import org.springframework.amqp.core.Message;
@@ -35,9 +38,17 @@ class AnalysisResultListener {
             throw new AmqpRejectAndDontRequeueException("Invalid LLM evaluation result");
         }
         try {
-            handler.handle(result);
+            handler.handle(result, payloadHash(message.getBody()));
         } catch (RuntimeException e) {
             throw new AmqpRejectAndDontRequeueException("LLM evaluation result handler failed");
+        }
+    }
+
+    private static String payloadHash(byte[] body) {
+        try {
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(body));
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException("SHA-256 unavailable", e);
         }
     }
 

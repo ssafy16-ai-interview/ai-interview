@@ -27,3 +27,4 @@
 | 2026-12-07 | MEDIA-01은 Spring이 S3 청크 저장·원본 확정을 맡으며, 완료 전송이 중복돼도 동일 manifest에는 같은 미디어를 반환한다. 녹화 시간은 브라우저 캡처 구간 길이를 쓰고 상태·시각과 함께 저장한다 | 기존 청크 API를 재사용하고 완료 응답 유실을 복구하기 위해 | 브라우저의 직접 서명 PUT | `MediaServiceTest` 및 C-14 |
 | 2026-12-07 | C-15에 따라 PR #12의 객체 저장소 연동을 보류하고 Compute Engine에서 기존 Spring API와 Vue를 같은 출처로 실행한다 | 저장소 확정 전 촬영 흐름을 유지하고 VM 한 대로 배포를 시작하기 위해 | EC2 3대 첫 배포 | `infra/compose/compose.gce.yml` |
 | 2026-12-07 | PIPE-01 결과 소비자는 결과 저장 핸들러를 연결하고 명시적으로 활성화한다 | 핸들러의 처리 성공 이후 브로커 ACK를 보내기 위해 | 임시 핸들러에서 결과를 메모리나 로그에 저장 | `AnalysisResultListener`, `AnalysisBrokerIntegrationTest` |
+| 2026-12-07 | 언어 결과를 기존 보고서 테이블에 PARTIAL로 게시하고 사용한 확정 전사를 고정한다 | 비언어·증빙을 조립하기 전에 언어 피드백을 조회하고 결과의 근거 범위를 확인하기 위해 | 전체 보고서가 준비될 때까지 언어 피드백을 대기 | `StoredAnalysisResultTest` |

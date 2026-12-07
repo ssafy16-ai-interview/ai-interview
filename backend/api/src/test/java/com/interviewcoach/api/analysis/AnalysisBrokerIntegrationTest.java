@@ -180,7 +180,7 @@ class AnalysisBrokerIntegrationTest {
 
         @Bean
         AnalysisResultHandler analysisResultHandler() {
-            return HANDLED::add;
+            return (result, payloadHash) -> HANDLED.add(result);
         }
 
         @Bean

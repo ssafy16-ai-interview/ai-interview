@@ -1,0 +1,198 @@
+package com.interviewcoach.api.analysis;
+
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.security.SecureRandom;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.Base64;
+import java.util.UUID;
+import javax.crypto.spec.SecretKeySpec;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.amqp.AmqpRejectAndDontRequeueException;
+import org.springframework.amqp.core.Message;
+import org.springframework.amqp.rabbit.core.RabbitTemplate;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
+import org.springframework.security.oauth2.jwt.JwsHeader;
+import org.springframework.security.oauth2.jwt.JwtClaimsSet;
+import org.springframework.security.oauth2.jwt.JwtEncoderParameters;
+import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
+import org.springframework.test.annotation.DirtiesContext;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.awaitility.Awaitility.await;
+
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
+class StoredAnalysisResultTest {
+    private static final byte[] JWT_KEY = new SecureRandom().generateSeed(32);
+    private static final String TEST_VHOST = System.getenv("PIPE_TEST_RABBITMQ_VHOST");
+    private final String user = id();
+    private final String otherUser = id();
+    private final String session = id();
+    private final String olderSession = id();
+    private final String round = id();
+    private final String job = id();
+    private final String transcript = id();
+    private final String span = id();
+
+    @Autowired JdbcTemplate sql;
+    @Autowired JsonMapper json;
+    @Autowired AnalysisResultHandler handler;
+    @Autowired RabbitTemplate rabbit;
+    @LocalServerPort int port;
+    private AnalysisResultListener listener;
+
+    @DynamicPropertySource
+    static void signingKey(DynamicPropertyRegistry properties) {
+        String key = Base64.getUrlEncoder().withoutPadding().encodeToString(JWT_KEY);
+        properties.add("JWT_SIGNING_KEY", () -> key);
+        if (TEST_VHOST != null && TEST_VHOST.startsWith("pipe01-test-")) {
+            properties.add("spring.rabbitmq.virtual-host", () -> TEST_VHOST);
+            properties.add("analysis.rabbit.results-listener-enabled", () -> true);
+        }
+    }
+
+    @BeforeEach
+    void seed() {
+        listener = new AnalysisResultListener(json, handler);
+        sql.update("INSERT INTO users (id, provider, provider_subject) VALUES (?, 'GOOGLE', ?)", user, user);
+        sql.update("INSERT INTO sessions (id, user_id, settings_snapshot, policy_version) VALUES (?, ?, JSON_OBJECT(), 'test')",
+            session, user);
+        sql.update("""
+            INSERT INTO rounds (id, session_id, user_id, sequence_no, kind, status, question_snapshot,
+                                question_category, rubric_snapshot, capture_config, stage_status)
+            VALUES (?, ?, ?, 1, 'ROOT', 'ANALYZING', '어떻게 문제를 해결했나요?',
+                    'EXPERIENCE', JSON_OBJECT(), JSON_OBJECT(), JSON_OBJECT())
+            """, round, session, user);
+        sql.update("""
+            INSERT INTO transcript_revisions (id, round_id, status, source)
+            VALUES (?, ?, 'OPEN', 'STT')
+            """, transcript, round);
+        sql.update("""
+            INSERT INTO transcript_spans (id, transcript_revision_id, sequence, start_ms, end_ms, text)
+            VALUES (?, ?, 0, 100, 200, '테스트를 작성해 오류를 재현했습니다.')
+            """, span, transcript);
+        sql.update("UPDATE transcript_revisions SET status = 'FINAL', finalized_at = UTC_TIMESTAMP(6) WHERE id = ?",
+            transcript);
+        sql.update("""
+            INSERT INTO analysis_jobs (id, round_id, stage, status, attempt, lease_token, lease_owner,
+                                       lease_expires_at, heartbeat_at, deadline_at, payload_ref)
+            VALUES (?, ?, 'LLM_EVALUATE', 'RUNNING', 1, 21, 'test-worker',
+                    UTC_TIMESTAMP(6) + INTERVAL 60 SECOND, UTC_TIMESTAMP(6),
+                    UTC_TIMESTAMP(6) + INTERVAL 90 SECOND, JSON_OBJECT('transcript_revision_id', ?))
+            """, job, round, transcript);
+    }
+
+    @AfterEach
+    void clean() {
+        sql.update("DELETE FROM processed_events WHERE round_id = ?", round);
+        sql.update("""
+            DELETE f FROM followup_sources f JOIN followup_candidates c ON f.candidate_id = c.id
+            JOIN reports r ON c.report_id = r.id WHERE r.round_id = ?
+            """, round);
+        sql.update("DELETE c FROM followup_candidates c JOIN reports r ON c.report_id = r.id WHERE r.round_id = ?", round);
+        sql.update("DELETE f FROM feedback_items f JOIN reports r ON f.report_id = r.id WHERE r.round_id = ?", round);
+        sql.update("DELETE FROM analysis_jobs WHERE round_id = ?", round);
+        sql.update("DELETE FROM reports WHERE round_id = ?", round);
+        sql.update("DELETE FROM transcript_spans WHERE transcript_revision_id = ?", transcript);
+        sql.update("DELETE FROM transcript_revisions WHERE round_id = ?", round);
+        sql.update("DELETE FROM rounds WHERE id = ?", round);
+        sql.update("DELETE FROM sessions WHERE id = ?", session);
+        sql.update("DELETE FROM sessions WHERE id = ?", olderSession);
+        sql.update("DELETE FROM auth_token_families WHERE user_id IN (?, ?)", user, otherUser);
+        sql.update("DELETE FROM users WHERE id IN (?, ?)", user, otherUser);
+    }
+
+    @Test
+    void storesOnePartialReportAndIgnoresRedelivery() {
+        ObjectNode message = success(span);
+        receive(message);
+        receive(message);
+        String report = sql.queryForObject("SELECT id FROM reports WHERE round_id = ? AND status = 'PARTIAL'",
+            String.class, round);
+        assertThat(sql.queryForObject("SELECT status FROM rounds WHERE id = ?", String.class, round))
+            .isEqualTo("PARTIAL_READY");
+        assertThat(sql.queryForObject("SELECT observation FROM feedback_items WHERE report_id = ?", String.class, report))
+            .isEqualTo("오류 재현 과정을 언급했어요.");
+        assertThat(sql.queryForObject("""
+            SELECT f.transcript_span_id FROM followup_sources f JOIN followup_candidates c ON c.id = f.candidate_id
+            WHERE c.report_id = ?
+            """, String.class, report)).isEqualTo(span);
+        assertThat(sql.queryForObject("SELECT outcome FROM processed_events WHERE round_id = ?", String.class, round))
+            .isEqualTo("APPLIED");
+        assertThatThrownBy(() -> receive(message.put("model", "changed")))
+            .isInstanceOf(AmqpRejectAndDontRequeueException.class);
+    }
+
+    @Test
+    void ignoresEarlierLeaseAndPersistsCurrentFailure() {
+        receive(success(span).put("lease_token", 20));
+        assertThat(sql.queryForObject("SELECT status FROM analysis_jobs WHERE id = ?", String.class, job))
+            .isEqualTo("RUNNING");
+        assertThat(reportCount()).isZero();
+        ObjectNode failure = envelope().put("status", "FAILED");
+        failure.putObject("error").put("code", "LLM_TIMEOUT").put("retryable", true);
+        receive(failure);
+        assertThat(sql.queryForObject("SELECT error_code FROM analysis_jobs WHERE id = ? AND status = 'FAILED'",
+            String.class, job)).isEqualTo("LLM_TIMEOUT");
+        assertThat(reportCount()).isZero();
+    }
+
+    @Test
+    void rejectsEvidenceFromOutsideTheTranscriptAndRollsBack() {
+        ObjectNode result = success(span);
+        ((ObjectNode) result.path("result").path("followup_candidates").get(0))
+            .putArray("source_span_ids").add(id());
+        assertThatThrownBy(() -> receive(result)).isInstanceOf(AmqpRejectAndDontRequeueException.class);
+        assertThat(reportCount()).isZero();
+        assertThat(sql.queryForObject("SELECT COUNT(*) FROM processed_events WHERE round_id = ?", Integer.class, round))
+            .isZero();
+    }
+
+    private int reportCount() {
+        return sql.queryForObject("SELECT COUNT(*) FROM reports WHERE round_id = ?", Integer.class, round);
+    }
+
+    private void receive(ObjectNode payload) {
+        listener.receive(new Message(json.writeValueAsBytes(payload)));
+    }
+
+    private ObjectNode success(String source) {
+        var root = envelope().put("status", "SUCCEEDED").put("model", "synthetic")
+            .put("prompt_version", "test-v1").put("rubric_version", "experience-v1");
+        var result = root.putObject("result").put("summary", "문제 해결의 순서를 설명했어요.");
+        result.putArray("strengths").add("직접 한 행동을 말했어요.");
+        var card = result.putArray("items").addObject().put("category", "VERBAL")
+            .put("observation", "오류 재현 과정을 언급했어요.").put("explanation", "본인의 역할이 드러나요.")
+            .put("suggestion", "테스트 결과를 덧붙여 보세요.");
+        card.putArray("source_span_ids").add(source);
+        card.putArray("source_event_ids");
+        result.putArray("followup_candidates").addObject().put("text", "어떤 테스트를 작성했나요?")
+            .put("rationale", "재현 절차를 더 구체화해요.").putArray("source_span_ids").add(source);
+        return root;
+    }
+
+    private ObjectNode envelope() {
+        return json.createObjectNode().put("schema_version", 1).put("event_id", id()).put("job_id", job)
+            .put("round_id", round).put("stage", "LLM_EVALUATE").put("input_revision", 1)
+            .put("attempt", 1).put("lease_token", 21);
+    }
+
+    private static String id() {
+        return UUID.randomUUID().toString();
+    }
+}

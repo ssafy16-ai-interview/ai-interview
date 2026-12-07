@@ -9,17 +9,17 @@
 
 - API는 [AnalysisJob](../../contracts/events/analysis-job.schema.json)의 `LLM_EVALUATE` 작업을 JSON으로 발행한다. `payload_ref`에 전사 ID와 평가에 필요한 질문 정보를 담는다. 발행이 성공하려면 브로커 확인이 ACK이고 mandatory return이 없어야 한다. 전송마다 AMQP 확인 ID를 새로 발급하고 메시지의 `event_id`는 보존한다. 확인 대기 시간이 지나면 발행 성공 여부는 미확정이다.
 - [AnalysisResult](../../contracts/events/analysis-result.schema.json)의 작업·라운드·입력 리비전·시도·lease와 성공/실패 정보를 읽는다. 성공 결과의 필수 필드 모양을 확인하고 피드백 본문은 JSON으로 핸들러에 넘긴다. 결과와 현재 작업을 대조하는 검증 및 피드백 저장·중복 제거는 저장 핸들러에서 맡는다. 파싱 오류와 핸들러 예외는 실패 큐로 보낸다. `FAILED` 결과의 재시도 가능 여부는 핸들러에 전달하며 자동 재시도는 후속이다.
-- 실제 결과 소비자를 켜려면 `AnalysisResultHandler`를 빈으로 등록하고 Spring 속성 `analysis.rabbit.results-listener-enabled=true`를 설정한다. 핸들러가 결과 반영에 성공해 반환하면 리스너가 ACK한다. RabbitMQ 구성을 실제 Worker에서 선언할 때 같은 큐 속성을 써야 한다.
+- API의 `StoredAnalysisResultHandler`로 실제 결과를 소비하려면 Spring 속성 `analysis.rabbit.results-listener-enabled=true`를 설정한다. 핸들러는 트랜잭션에서 이벤트·작업·언어 부분 보고서를 반영하고 커밋 후 리스너가 ACK한다. RabbitMQ 구성을 실제 Worker에서 선언할 때 같은 큐 속성을 써야 한다.
 
 ## 검증 재현
 
 RabbitMQ 4.1.6의 빈 `pipe01-test-*` vhost를 만들고 테스트용 접속 계정에 그 vhost 권한을 부여한다. `PIPE_TEST_RABBITMQ_VHOST`, `RABBITMQ_HOST`, `RABBITMQ_USER`, `RABBITMQ_PASSWORD`를 터미널에 설정하고 저장소 루트에서 실행한다. 테스트에서 작업 큐 바인딩을 제거했다 복원하므로 전용 vhost가 필요하다.
 
 ```bash
-bash backend/gradlew -p backend :api:test --tests '*AnalysisBrokerIntegrationTest'
+bash backend/gradlew -p backend :api:test --tests '*AnalysisBrokerIntegrationTest' --tests '*StoredAnalysisResultTest'
 ```
 
-2026-12-07 로컬 RabbitMQ에서 합성 피드백과 꼬리질문 왕복, 재시도 가능 타임아웃 결과 전달, 잘못된 결과의 실패 큐 이동, 바인딩이 없는 작업의 발행 실패를 확인했다. 테스트는 합성 전사를 사용한다. 실제 Worker 리스너, 모델 호출, 전사 조회, outbox·결과 저장 및 중복 처리까지는 미검증이다.
+테스트는 합성 전사를 사용한다. `AnalysisBrokerIntegrationTest`는 AMQP 왕복·발행 실패·잘못된 결과의 실패 큐 전달을, `StoredAnalysisResultTest`는 결과 저장·중복·이전 lease·확정 전사 소유권을 검사한다. 별도 실제 Worker 리스너와 모델 호출, outbox 발행·자동 재시도는 후속이다.
 
 ## 구현 근거
 
