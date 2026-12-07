@@ -24,3 +24,4 @@
 | 2026-12-06 | AUTH-01 V6에서 이메일 자격 증명을 분리하고 Spring Security의 PBKDF2 및 Nimbus를 사용한다. 로컬 Vue와 API는 같은 출처를 유지하도록 프록시한다 | 이미 적용된 V1~V5와 JWT 회전 계약을 유지한다 | 커스텀 서명 코드 및 별도 CORS 구성 | `ApiApplicationTest`, `docs/research/auth-01-email.md` |
 | 2026-12-06 | CORE-01은 사용자 행을 잠그고 기존 세션·라운드·멱등성 테이블에 생성 응답을 함께 반영한다 | 동일 사용자의 요청을 직렬화하고 API 응답 유실 시 같은 세션을 반환한다 | 클라이언트의 중복 클릭 방지에만 의존 | `ApiApplicationTest` |
 | 2026-12-06 | MEDIA-02 임시 촬영 요청은 라운드를 잠그고 상태·시각을 함께 갱신한다. 종료는 처음 서버가 접수한 UTC 시각을 반환하고 영상 길이는 원본 확정에 맡긴다 | 중복 호출이 시각을 덮어쓰거나 영상 길이로 잘못 쓰이는 일을 막는다 | 클라이언트가 보낸 시간으로 서버 시각과 영상 길이 계산 | `ApiApplicationTest#savesOwnedCaptureStateAndTimesOnceAcrossRetries` |
+| 2026-12-07 | 서버는 GCP 신규 가입 무료 크레딧($300, 90일)으로 운영하고, 적은 비용부터 시작한다(설계의 EC2 3대 대신) | SSAFY 제공 서버가 없고, 진영·승규 모두 예전 AWS 계정이 있어 AWS 신규 크레딧 대상이 아니다 | AWS 온디맨드 3대 상시 운영(월 약 $125~165, 승규 계산) | `docs/research/perf-01-load.md` 비용 계획 |
