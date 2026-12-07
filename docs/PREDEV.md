@@ -38,6 +38,10 @@
 | 정기 회의 | 완료 | 화·목 (진행 상황, 문제와 해결, 다음 회의까지 할 분량) | 노션 feature & Workflow |
 | 팀명·서비스명 | 미착수 | | 노션 메인 "-" |
 | AI: 평가용 STT 방식 | 합의 필요 | 진영 제안: 조각 결과를 그대로 쓴다(녹화 뒤 3~4초). 대안은 녹화 뒤 통째 재전사(약 60초, CER 평균 16.0% → 11.4%). 120초 예산 안에는 둘 다 들어간다 | `docs/research/ai-01-timing.md` 8·9차 |
+| AI: ai-worker 의 전사 읽기 | 진영 결정(12-07), 승규 확인 필요 | (B) api 내부 API 로 받는다. worker 는 DB 에 직접 붙지 않는다(EvaluateJobHandler 의 transcripts 함수 자리에 연결) | `messaging/EvaluateJobHandler` |
+| AI: RAG 게시 판 목록 전달 | 진영 결정(12-07), 승규 확인 필요 | (A) api 가 질문과 함께 문서→게시 판 목록을 넘긴다(위 결정을 따름) | `KnowledgeRetriever.search(query, published)` |
+| AI: 20명 동시 사용과 STT 방식 | 합의 필요 | 진영은 녹화 뒤 통째 전사를 원했으나, 20명 동시 계산상 로컬 통째 전사는 120초를 못 지킨다(마지막 사람 약 10분 대기). 조각 전사 또는 GMS whisper-1 중 재결정 필요 | `docs/research/perf-01-load.md` |
+| AI: 행동 평가 전문가 설문(1~5점) | 진영 진행 | 컨설턴트님·프로님께 보낼 구글폼. 팀 촬영·동의 영상만 사용 | `docs/research/ai-02-rating-form.md` |
 | AI: 말하기 지표 이름(SPEECH_RATE·FILLER_RATE·LONG_SILENCE) | 합의 필요 | 계약 MetricKey·metric_definitions 에 넣을지 승규와 결정. 계약은 같이 쓰는 곳이라 PR 필요 | HANDOFF 8번, COMPARE-01 |
 | AI: 모든 항목 충족 시 꼬리질문 | 합의 필요 | 지금은 꼬리질문 없음. 대안: 결과·배운 점처럼 깊이를 더 볼 항목으로 "더 깊게" 질문 1개 | HANDOFF 6번 |
 | AI: 언어 평가 기준 검증 데이터 | 합의 필요 | 답변 20~30개를 두 사람이 따로 채점(평가 기준 E). 계산 도구는 준비됨 | `ai-03-feedback.md` 4차 |
