@@ -4,6 +4,11 @@
 		reverse_proxy api:8080
 	}
 
+	# vision 프로필을 켰을 때만 vision 이 있다. 없으면 502
+	handle /ws/video {
+		reverse_proxy vision:8000
+	}
+
 	handle /api/* {
 		reverse_proxy api:8080
 	}
