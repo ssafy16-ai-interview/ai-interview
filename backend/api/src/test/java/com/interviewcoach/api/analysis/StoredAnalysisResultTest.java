@@ -163,6 +163,65 @@ class StoredAnalysisResultTest {
             .isZero();
     }
 
+    @Test
+    void servesTheStoredReportAndHistoryOnlyToTheirOwner() throws Exception {
+        sql.update("INSERT INTO users (id, provider, provider_subject) VALUES (?, 'GOOGLE', ?)", otherUser, otherUser);
+        sql.update("""
+            INSERT INTO sessions (id, user_id, settings_snapshot, policy_version, created_at, status)
+            VALUES (?, ?, JSON_OBJECT(), 'test', UTC_TIMESTAMP(6) - INTERVAL 1 HOUR, 'COMPLETED')
+            """, olderSession, user);
+        String bearer = token(user);
+        String other = token(otherUser);
+        try (HttpClient client = HttpClient.newHttpClient()) {
+            assertThat(get(client, "/rounds/" + round + "/report", bearer).statusCode()).isEqualTo(409);
+            var result = success(span);
+            if (TEST_VHOST != null && TEST_VHOST.startsWith("pipe01-test-")) {
+                rabbit.send(AnalysisBroker.RESULTS, AnalysisBroker.ANALYSIS_RESULTS,
+                    new Message(json.writeValueAsBytes(result)));
+                await().atMost(Duration.ofSeconds(10)).until(() -> reportCount() == 1);
+            } else {
+                receive(result);
+            }
+            var page = json.readTree(get(client, "/sessions?limit=1", bearer).body()).path("data");
+            assertThat(page.path("items").get(0).path("id").asString()).isEqualTo(session);
+            String cursor = page.path("next_cursor").asString();
+            assertThat(cursor).isNotBlank();
+            var next = json.readTree(get(client, "/sessions?limit=1&cursor=" + cursor, bearer).body()).path("data");
+            assertThat(next.path("items").get(0).path("id").asString()).isEqualTo(olderSession);
+            assertThat(get(client, "/sessions?cursor=invalid", bearer).statusCode()).isEqualTo(400);
+            assertThat(get(client, "/sessions/" + session, bearer).statusCode()).isEqualTo(200);
+            var status = json.readTree(get(client, "/rounds/" + round + "/status", bearer).body()).path("data");
+            assertThat(status.path("status").asString()).isEqualTo("PARTIAL_READY");
+            var report = json.readTree(get(client, "/rounds/" + round + "/report", bearer).body()).path("data");
+            assertThat(report.path("summary").asString()).isEqualTo("문제 해결의 순서를 설명했어요.");
+            assertThat(report.path("report_id")).isEqualTo(status.path("report_id"));
+            var answer = json.readTree(get(client, "/rounds/" + round + "/transcript", bearer).body()).path("data");
+            assertThat(answer.path("spans").get(0).path("text").asString()).isEqualTo("테스트를 작성해 오류를 재현했습니다.");
+            assertThat(get(client, "/sessions/" + session, other).statusCode()).isEqualTo(404);
+            assertThat(get(client, "/rounds/" + round + "/report", other).statusCode()).isEqualTo(404);
+            assertThat(get(client, "/rounds/" + round + "/transcript", other).statusCode()).isEqualTo(404);
+            assertThat(json.readTree(get(client, "/sessions", other).body()).path("data").path("items").isEmpty()).isTrue();
+        }
+    }
+
+    private HttpResponse<String> get(HttpClient client, String path, String token) throws Exception {
+        var request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + "/api/v1" + path))
+            .header("Authorization", "Bearer " + token).build();
+        return client.send(request, HttpResponse.BodyHandlers.ofString());
+    }
+
+    private String token(String owner) {
+        String family = id();
+        sql.update("""
+            INSERT INTO auth_token_families (id, user_id, expires_at)
+            VALUES (?, ?, UTC_TIMESTAMP(6) + INTERVAL 1 DAY)
+            """, family, owner);
+        var encoder = NimbusJwtEncoder.withSecretKey(new SecretKeySpec(JWT_KEY, "HmacSHA256")).build();
+        var claims = JwtClaimsSet.builder().issuer("interview-api").subject(owner).claim("sid", family)
+            .issuedAt(Instant.now()).expiresAt(Instant.now().plusSeconds(60)).build();
+        return encoder.encode(JwtEncoderParameters.from(JwsHeader.with(MacAlgorithm.HS256).build(), claims)).getTokenValue();
+    }
+
     private int reportCount() {
         return sql.queryForObject("SELECT COUNT(*) FROM reports WHERE round_id = ?", Integer.class, round);
     }

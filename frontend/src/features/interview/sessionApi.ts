@@ -3,6 +3,14 @@ import { usePreviewAuth } from '../auth/preview'
 
 export interface ServerRound { id: string; sequence_no: number; kind: string; status: string; question_text: string }
 export interface ServerSession { id: string; status: string; job_role?: string; answer_limit_sec: number; rounds: ServerRound[] }
+export interface SessionSummary {
+  id: string
+  status: string
+  created_at: string
+  ended_at: string | null
+  round_count: number
+  ready_round_count: number
+}
 export interface RoundStatus {
   round_id: string
   status: string
@@ -43,6 +51,7 @@ export const sessionApi = {
     method: 'POST', headers: { 'Content-Type': 'application/json', 'Idempotency-Key': key }, body: JSON.stringify(input),
   }),
   detail: (id: string) => request<ServerSession>(`/sessions/${encodeURIComponent(id)}`),
+  list: (filters: URLSearchParams) => request<{ items: SessionSummary[]; next_cursor: string | null }>(`/sessions?${filters}`),
   roundStatus: (id: string) => request<RoundStatus>(`/rounds/${encodeURIComponent(id)}/status`),
   report: (id: string) => request<ServerReport>(`/rounds/${encodeURIComponent(id)}/report`),
   transcript: (id: string) => request<{ spans: { span_id: string; text: string }[] }>(`/rounds/${encodeURIComponent(id)}/transcript`),

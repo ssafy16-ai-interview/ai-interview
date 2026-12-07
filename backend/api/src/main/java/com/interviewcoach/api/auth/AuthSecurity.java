@@ -78,6 +78,7 @@ class AuthSecurity {
                     "/api/v1/auth/refresh", "/api/v1/auth/logout").permitAll()
                 .requestMatchers("/api/v1/me").authenticated()
                 .requestMatchers(routes.matcher(HttpMethod.POST, "/api/v1/sessions"),
+                    routes.matcher(HttpMethod.GET, "/api/v1/sessions"),
                     routes.matcher(HttpMethod.GET, "/api/v1/sessions/{sessionId}"),
                     routes.matcher(HttpMethod.GET, "/api/v1/rounds/{roundId}/status"),
                     routes.matcher(HttpMethod.GET, "/api/v1/rounds/{roundId}/report"),

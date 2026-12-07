@@ -26,7 +26,7 @@
 | REPORT-01 | BE | 보고서 조립·상태·SSE | AI-02, AI-03, MEDIA-01 | 승규 | 진행 중 (본인 라운드 상태·언어 부분 보고서·전사 조회. 행동·영상 증빙 조립, SSE와 서버 처리 제한은 후속) | `ReportController`, `StoredAnalysisResultTest` |
 | FE-02 | FE | 분석·보고서·증빙 UI | REPORT-01, FE-01 | 승규 | 진행 중 (실계정 언어 피드백은 상태·보고서·전사 API를 조회) | `ServerRoundReport.vue` |
 | FLOW-01 | BE/FE/AI | 꼬리질문 2회·재답변·마치기 | FE-02, AI-03 | 승규(흐름·화면)·진영(꼬리질문 생성, ai-worker) | 미착수 | |
-| HISTORY-01 | BE/FE | 홈·면접 기록·기간 필터 | CORE-01, REPORT-01 | 승규 | 미착수 | |
+| HISTORY-01 | BE/FE | 홈·면접 기록·기간 필터 | CORE-01, REPORT-01 | 승규 | 진행 중 (본인 서버 세션 목록·상세, 상태·기간 필터, 커서와 보고서 링크. 홈 연결은 후속) | `SessionHistory`, `StoredAnalysisResultTest`, `ServerInterviewHistory.vue` |
 | COMPARE-01 | BE/AI | 이전 피드백 자동 비교 | REPORT-01, AI-02 | 진영 | 진행 중 (비교 규칙 첫 구현: 정의 버전·측정 불가·관측 시간 부족은 비교 불가, 임계값 검증 전은 PENDING_CRITERIA, 방향별 개선·연습 필요. 단위 테스트 8개. 말하기·비언어 지표 → report_metrics 줄 → 보고서 단위 비교(compareReport)와 테스트 10개(12-05). 비언어 지표 연결과 저장은 REPORT-01 뒤) | `backend/ai-worker/.../compare/FeedbackComparator.java`, `FeedbackComparatorTest` |
 | RAG-01 | BE | 지식 수집·색인·검색 | ENV-01 | 진영 | 진행 중 (청크·색인·검색·인용 검증, 씨앗 지식 6개(자체 작성), 실제 임베딩 1위 8/10·3위 9/10. 색인 작업 흐름 `KnowledgeIndexJob`, Qdrant 실제 연결 확인, NO_EVIDENCE 임계값 0.29(Qdrant 에서도 같은 점수), 자료 적합성 2차 판단 `KnowledgeAnswerService`(12-06). DB 저장 연결은 api 쪽, 외부 자료 권리 확인 남음) | `backend/ai-worker/.../rag/`, `RagTest`·`KnowledgeIndexJobTest`·`QdrantStoreSmokeTest`·`QdrantThresholdSmokeTest`·`KnowledgeAnswerServiceTest`·`KnowledgeAnswerSmokeTest`, `docs/research/rag-01-knowledge.md` 1~6차 |
 | CHAT-01 | BE/FE | RAG 면접 코치 | RAG-01, FE-04, REPORT-01 | 진영(AI)·승규(FE) | 미착수 | |

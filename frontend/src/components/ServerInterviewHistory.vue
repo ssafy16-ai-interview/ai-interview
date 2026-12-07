@@ -1,0 +1,117 @@
+<script setup lang="ts">
+import { computed, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import AppButton from './AppButton.vue'
+import { interviewDate } from '../features/interview/history'
+import { sessionApi, type ServerSession, type SessionSummary } from '../features/interview/sessionApi'
+
+const route = useRoute()
+const router = useRouter()
+const detail = ref<ServerSession>()
+const entries = ref<SessionSummary[]>([])
+const cursor = ref<string | null>(null)
+const busy = ref(false)
+const error = ref('')
+const sessionId = computed(() => String(route.params.sessionId ?? ''))
+const from = computed(() => typeof route.query.from === 'string' ? route.query.from : '')
+const to = computed(() => typeof route.query.to === 'string' ? route.query.to : '')
+const status = computed(() => typeof route.query.status === 'string' ? route.query.status : '')
+const labels: Record<string, string> = {
+  ACTIVE: '진행 중', COMPLETED: '완료', CANCELLED: '취소',
+  READY: '완료', PARTIAL_READY: '언어 피드백 완료', FAILED: '분석 실패',
+}
+let generation = 0
+
+async function load(append = false) {
+  const request = ++generation
+  busy.value = true
+  error.value = ''
+  try {
+    if (sessionId.value) {
+      const session = await sessionApi.detail(sessionId.value)
+      if (request === generation) detail.value = session
+      return
+    }
+    if (from.value && to.value && from.value > to.value) {
+      error.value = '시작 날짜는 종료 날짜보다 늦을 수 없어요.'
+      return
+    }
+    const params = new URLSearchParams()
+    if (status.value) params.set('status', status.value)
+    if (from.value) params.set('created_from', new Date(`${from.value}T00:00:00`).toISOString())
+    if (to.value) {
+      const nextDay = new Date(`${to.value}T00:00:00`)
+      nextDay.setDate(nextDay.getDate() + 1)
+      params.set('created_to', nextDay.toISOString())
+    }
+    if (append && cursor.value) params.set('cursor', cursor.value)
+    const page = await sessionApi.list(params)
+    if (request !== generation) return
+    entries.value = append ? [...entries.value, ...page.items] : page.items
+    cursor.value = page.next_cursor
+  } catch {
+    if (request === generation) error.value = '면접 기록을 불러오지 못했어요.'
+  } finally {
+    if (request === generation) busy.value = false
+  }
+}
+
+watch([sessionId, from, to, status], () => {
+  detail.value = undefined
+  entries.value = []
+  cursor.value = null
+  void load()
+}, { immediate: true })
+
+function change(key: 'from' | 'to' | 'status', event: Event) {
+  const value = (event.target as HTMLInputElement | HTMLSelectElement).value
+  void router.replace({ name: 'history', query: { ...route.query, [key]: value || undefined } })
+}
+</script>
+
+<template>
+  <div class="page">
+    <div class="page-heading"><h1>{{ sessionId ? '면접 기록 상세' : '내 면접 기록' }}</h1></div>
+    <section v-if="!sessionId" class="panel history-filters" aria-label="면접 기록 필터">
+      <label class="field">시작 날짜 <input type="date" :value="from" @change="change('from', $event)" /></label>
+      <label class="field">종료 날짜 <input type="date" :value="to" @change="change('to', $event)" /></label>
+      <label class="field">세션 상태
+        <select :value="status" @change="change('status', $event)">
+          <option value="">전체 상태</option><option value="ACTIVE">진행 중</option>
+          <option value="COMPLETED">완료</option><option value="CANCELLED">취소</option>
+        </select>
+      </label>
+    </section>
+    <p v-if="error" class="form-error" role="alert">{{ error }}</p>
+    <p v-if="busy" class="muted" role="status">기록을 불러오는 중이에요.</p>
+    <section v-if="detail" class="panel history-session">
+      <h2>{{ detail.rounds[0]?.question_text ?? '면접 연습' }}</h2>
+      <p v-if="detail.job_role" class="muted">{{ detail.job_role }}</p>
+      <ol class="history-rounds">
+        <li v-for="round in detail.rounds" :key="round.id">
+          <div class="history-round-text">
+            <strong>{{ labels[round.status] ?? '준비 중' }}</strong><p>{{ round.question_text }}</p>
+          </div>
+          <AppButton :to="{ name: 'history-round', params: { sessionId, roundNumber: round.sequence_no }, query: route.query }"
+            variant="secondary">확인</AppButton>
+        </li>
+      </ol>
+    </section>
+    <AppButton v-if="sessionId" :to="{ name: 'history', query: route.query }" variant="secondary">내 면접 기록으로</AppButton>
+    <div v-else class="report-stack">
+      <section v-for="item in entries" :key="item.id" class="panel history-session history-session-heading">
+        <div>
+          <h2>{{ interviewDate.format(new Date(item.created_at)) }} 면접</h2>
+          <p class="muted">{{ labels[item.status] }} · 답변 {{ item.round_count }}개</p>
+        </div>
+        <AppButton :to="{ name: 'history-session', params: { sessionId: item.id }, query: route.query }"
+          variant="secondary">상세 보기</AppButton>
+      </section>
+      <p v-if="!entries.length && !busy && !error" class="muted">조회할 면접 기록이 없어요.</p>
+      <div class="actions">
+        <AppButton v-if="cursor" :disabled="busy" variant="secondary" @click="load(true)">더 보기</AppButton>
+        <AppButton :to="{ name: 'history', query: { source: 'preview' } }" variant="secondary">이 브라우저의 미리보기 기록</AppButton>
+      </div>
+    </div>
+  </div>
+</template>

@@ -19,7 +19,7 @@ RabbitMQ 4.1.6의 빈 `pipe01-test-*` vhost를 만들고 테스트용 접속 계
 bash backend/gradlew -p backend :api:test --tests '*AnalysisBrokerIntegrationTest' --tests '*StoredAnalysisResultTest'
 ```
 
-테스트는 합성 전사를 사용한다. `AnalysisBrokerIntegrationTest`는 AMQP 왕복·발행 실패·잘못된 결과의 실패 큐 전달을, `StoredAnalysisResultTest`는 결과 저장·중복·이전 lease·확정 전사 소유권을 검사한다. 별도 실제 Worker 리스너와 모델 호출, outbox 발행·자동 재시도는 후속이다.
+테스트는 합성 전사를 사용한다. `AnalysisBrokerIntegrationTest`는 AMQP 왕복·발행 실패·잘못된 결과의 실패 큐 전달을, `StoredAnalysisResultTest`는 결과 저장·중복·이전 lease·확정 전사 소유권 및 HTTP 조회를 검사한다. 별도 실제 Worker 리스너와 모델 호출, outbox 발행·자동 재시도는 후속이다.
 
 ## 구현 근거
 

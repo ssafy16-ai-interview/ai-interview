@@ -90,6 +90,8 @@ interface SessionMapper {
         SELECT id, status, job_role, answer_limit_sec, followup_limit, retry_limit, policy_version,
             JSON_UNQUOTE(JSON_EXTRACT(settings_snapshot, '$.comparison_baseline_session_id'))
         FROM sessions WHERE id = #{id} AND user_id = #{user} AND status NOT IN ('DELETING','DELETED')
+            AND deleted_at IS NULL AND expires_at > UTC_TIMESTAMP(6)
+            AND EXISTS (SELECT 1 FROM users WHERE users.id = #{user} AND users.status = 'ACTIVE')
         """)
     SessionRow findSession(@Param("id") String id, @Param("user") String user);
 
@@ -98,6 +100,30 @@ interface SessionMapper {
         FROM rounds WHERE session_id = #{session} AND user_id = #{user} ORDER BY sequence_no
         """)
     List<RoundRow> rounds(@Param("session") String session, @Param("user") String user);
+
+    record HistoryRow(String id, String status, LocalDateTime createdAt, LocalDateTime endedAt,
+                      int roundCount, int readyRoundCount) {}
+
+    @Select("""
+        <script>
+        SELECT s.id, s.status, s.created_at, s.ended_at,
+            (SELECT COUNT(*) FROM rounds r WHERE r.session_id = s.id AND r.status != 'CANCELLED'),
+            (SELECT COUNT(*) FROM rounds r WHERE r.session_id = s.id AND r.status = 'READY')
+        FROM sessions s JOIN users u ON u.id = s.user_id
+        WHERE s.user_id = #{user} AND u.status = 'ACTIVE' AND s.deleted_at IS NULL
+            AND s.status NOT IN ('DELETING','DELETED') AND s.expires_at > UTC_TIMESTAMP(6)
+        <if test="status != null">AND s.status = #{status}</if>
+        <if test="from != null">AND s.created_at &gt;= #{from}</if>
+        <if test="to != null">AND s.created_at &lt; #{to}</if>
+        <if test="afterTime != null">
+            AND (s.created_at &lt; #{afterTime} OR (s.created_at = #{afterTime} AND s.id &lt; #{afterId}))
+        </if>
+        ORDER BY s.created_at DESC, s.id DESC LIMIT #{limit}
+        </script>
+        """)
+    List<HistoryRow> history(@Param("user") String user, @Param("status") String status,
+        @Param("from") LocalDateTime from, @Param("to") LocalDateTime to,
+        @Param("afterTime") LocalDateTime afterTime, @Param("afterId") String afterId, @Param("limit") int limit);
 
     @Select("""
         SELECT r.session_id, r.kind, r.status AS round_status, s.status AS session_status,
