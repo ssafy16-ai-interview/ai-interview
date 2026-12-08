@@ -14,12 +14,19 @@ RUN pip install --no-cache-dir -r requirements.txt
 COPY experiments/scripts/download_models.py experiments/scripts/download_models.py
 RUN python experiments/scripts/download_models.py
 
+# Whisper small(약 0.5GB)도 빌드 때 받는다. 커밋은 app/service/audio.py 의 MODEL_REVISION 과 같아야 한다
+# (다르면 실행 때 모델을 못 찾아 /health 의 stt 가 false 가 된다)
+ARG WHISPER_REVISION=536b0662742c02347bc0e980a01041f333bce120
+RUN python -c "from faster_whisper.utils import download_model; download_model('small', cache_dir='/srv/vision/models/whisper', revision='${WHISPER_REVISION}')"
+
 COPY app app
 RUN useradd --create-home --uid 10001 vision
 USER vision
 
-ENV VISION_MODEL_DIR=/srv/vision/models
+ENV VISION_MODEL_DIR=/srv/vision/models \
+    STT_MODEL_DIR=/srv/vision/models/whisper \
+    HF_HUB_OFFLINE=1
 EXPOSE 8000
-HEALTHCHECK --interval=30s --timeout=5s --start-period=20s \
+HEALTHCHECK --interval=30s --timeout=5s --start-period=60s \
     CMD python -c "import sys, urllib.request; sys.exit(urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3).status != 200)"
 CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]

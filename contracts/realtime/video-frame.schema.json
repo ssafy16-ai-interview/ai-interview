@@ -1,0 +1,62 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "video-frame.schema.json",
+  "title": "VisionStreamClientMessage",
+  "description": "frontend → vision-api WebSocket `/ws/video` 의 문자(JSON) 메시지. 원본: 노션 10 「video WebSocket」, PREDEV 「프레임 전송」. schema_version 1.\n\n순서: (1) 연결 후 5초 안에 auth 1회 → 서버 {type:ready} (2) frame 헤더 바로 다음에 JPEG 바이너리 1개, audio 헤더 바로 다음에 PCM 바이너리 1개를 반복 (3) end → 서버가 판정·전송 후 {type:done, batches} 를 보내고 닫는다.\n\n서버 → 클라이언트: {type:ready} | {type:error, code} | {type:done, batches, transcript_spans}. transcript_spans 는 음성을 받았을 때만 있다(전사 구간 수). error code: BAD_HEADER, STREAM_MISMATCH, FRAME_TOO_LARGE, OUT_OF_ORDER, NO_HEADER, SIZE_MISMATCH, BAD_JPEG, ANALYZER_UNAVAILABLE, SEND_FAILED, AUDIO_TOO_LONG(5분 초과분은 버림), STT_UNAVAILABLE(음성 전사 불가, 영상 분석은 계속). 잘못된 입장권은 close 1008, 서버 문제는 close 1011.\n\n입장권(ticket): api 가 촬영 시작 때 발급한다. 형식은 base64url(JSON 내용) + '.' + base64url(HMAC-SHA256(내용, VISION_TICKET_SECRET)). 내용: {round_id(uuid), stream_id(uuid), input_revision(int ≥1), exp(유닉스 초)}. 유효 시간은 녹화 최대 5분 + 여유로 10분을 권장한다. 주소(쿼리)에 넣지 않는다(접근 로그에 남음). 구현 예: vision/app/service/ticket.py.",
+  "oneOf": [
+    { "$ref": "#/$defs/Auth" },
+    { "$ref": "#/$defs/FrameHeader" },
+    { "$ref": "#/$defs/AudioHeader" },
+    { "$ref": "#/$defs/End" }
+  ],
+  "$defs": {
+    "Auth": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "ticket"],
+      "properties": {
+        "type": { "const": "auth" },
+        "ticket": { "type": "string", "minLength": 1, "maxLength": 2048 }
+      }
+    },
+    "FrameHeader": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "stream_id", "sequence", "capture_ms", "width", "height", "rotation_deg", "byte_count"],
+      "properties": {
+        "type": { "const": "frame" },
+        "stream_id": { "type": "string", "format": "uuid", "description": "입장권의 stream_id 와 같아야 한다" },
+        "sequence": { "type": "integer", "minimum": 0, "description": "프레임 순번. 늘어나야 한다. 건너뛴 순번은 quality FRAME_DROPPED 로 남는다" },
+        "capture_ms": { "type": "integer", "minimum": 0, "description": "녹화 시작 기준 밀리초. 줄어들면 안 된다(ObservationEvent start_ms 와 같은 기준)" },
+        "width": { "type": "integer", "minimum": 1, "maximum": 640 },
+        "height": { "type": "integer", "minimum": 1, "maximum": 640 },
+        "rotation_deg": {
+          "enum": [0, 90, 180, 270],
+          "description": "JPEG 를 바로 세우려면 시계 방향으로 돌려야 하는 각도. 브라우저가 canvas 에 바로 세워 그린 뒤 인코딩하면 0 이다"
+        },
+        "byte_count": { "type": "integer", "minimum": 1, "maximum": 262144, "description": "바로 뒤 바이너리 메시지(JPEG) 크기. 최대 256KiB" }
+      }
+    },
+    "AudioHeader": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "stream_id", "sequence", "capture_ms", "sample_rate", "channels", "byte_count"],
+      "description": "녹화 중 조각 STT 용 음성(DECISIONS 12-07). 바로 뒤 바이너리는 PCM signed 16-bit little-endian. 1초 안팎씩 보낸다. byte_count 는 짝수. capture_ms 가 앞 조각 끝보다 뒤면 그 사이는 무음으로 채우고, 앞이면 겹친 부분을 버린다. 녹화 5분(300000ms)을 넘는 음성은 버린다",
+      "properties": {
+        "type": { "const": "audio" },
+        "stream_id": { "type": "string", "format": "uuid" },
+        "sequence": { "type": "integer", "minimum": 0, "description": "음성 조각 순번(프레임 순번과 따로 센다)" },
+        "capture_ms": { "type": "integer", "minimum": 0, "description": "이 조각 첫 샘플의 녹화 시작 기준 밀리초" },
+        "sample_rate": { "const": 16000 },
+        "channels": { "const": 1 },
+        "byte_count": { "type": "integer", "minimum": 2, "maximum": 131072 }
+      }
+    },
+    "End": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type"],
+      "properties": { "type": { "const": "end" } }
+    }
+  }
+}

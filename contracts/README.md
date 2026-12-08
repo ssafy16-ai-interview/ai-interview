@@ -8,6 +8,6 @@
 | `events/analysis-result.schema.json` | 단계별 결과 (exchange `interview.results`) | ai-worker, vision → api |
 | `openapi/internal.yaml` | `ObservationBatch` 등 `/internal/**` | vision → api |
 | `openapi/public.yaml` | `/api/v1` 공개 API | api ↔ frontend |
-| `realtime/video-frame.schema.json` | WebSocket 프레임 header | frontend → vision |
+| `realtime/video-frame.schema.json` | WebSocket `/ws/video` 메시지(auth·frame·audio·end)와 입장권 형식 | frontend → vision |
 
 모든 메시지에 `schema_version`을 둔다. 영상 바이너리는 넣지 않고 S3 키·DB 참조를 보낸다.

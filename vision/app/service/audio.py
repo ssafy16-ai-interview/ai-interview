@@ -1,0 +1,121 @@
+"""녹화 중 음성 → 20초 조각 STT → 전사 구간 (DECISIONS 12-07 「녹화 중 20초 조각 전사」).
+
+음성 형식: contracts/realtime/video-frame.schema.json 의 AudioHeader + PCM s16le 16kHz mono 바이너리.
+검사·시간 맞춤(accept_header·accept_pcm)은 가볍고, 전사(feed·finish)는 무거워 따로 부른다.
+그래서 WebSocket 은 받기를 멈추지 않고, 전사는 스트림마다 작업자 하나가 차례로 한다(app/main.py).
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import numpy as np
+
+from app.service.session import FrameError
+from app.stt.chunker import ChunkedTranscriber, Segment, TranscribeFn
+
+SAMPLE_RATE = 16000
+MAX_AUDIO_BYTES = 128 * 1024
+MAX_AUDIO_MS = 300_000  # 녹화 최대 5분. transcript_spans.end_ms 제약과 같다
+MAX_SAMPLES = MAX_AUDIO_MS * SAMPLE_RATE // 1000
+
+# docs/research/perf-01-load.md: small int8 CPU, 4스레드. 버전은 받는 모델 커밋으로 고정한다
+MODEL_SIZE = "small"
+MODEL_REVISION = "536b0662742c02347bc0e980a01041f333bce120"
+MODEL_VERSION = "faster-whisper-small-int8@536b066"
+
+
+class AudioStream:
+    def __init__(self, stream_id: str, transcribe: TranscribeFn):
+        self.stream_id = stream_id
+        self._transcriber = ChunkedTranscriber(transcribe, rate=SAMPLE_RATE)
+        self._pending: dict | None = None
+        self._last_sequence = -1
+        self.position = 0  # 지금까지 받은(빈틈 채움 포함) 표본 수 = 다음 표본의 녹화 기준 위치
+        self.truncated = False  # 5분을 넘어 버린 음성이 있다
+        self.segments: list[Segment] = []
+
+    def accept_header(self, h: dict) -> None:
+        if h.get("stream_id") != self.stream_id:
+            raise FrameError("STREAM_MISMATCH", "입장권의 stream_id 와 다르다")
+        for k in ("sequence", "capture_ms", "byte_count"):
+            if not isinstance(h.get(k), int) or isinstance(h.get(k), bool) or h[k] < 0:
+                raise FrameError("BAD_HEADER", f"{k} 는 0 이상 정수")
+        if h.get("sample_rate") != SAMPLE_RATE or h.get("channels") != 1:
+            raise FrameError("BAD_HEADER", "음성은 16000Hz mono")
+        if h["byte_count"] > MAX_AUDIO_BYTES:
+            raise FrameError("FRAME_TOO_LARGE", "음성 조각은 128KiB 이하")
+        if h["byte_count"] < 2 or h["byte_count"] % 2:
+            raise FrameError("BAD_HEADER", "byte_count 는 2 이상 짝수(16비트 표본)")
+        if h["sequence"] <= self._last_sequence:
+            raise FrameError("OUT_OF_ORDER", "음성 sequence 가 줄었거나 같다")
+        self._pending = h
+
+    def accept_pcm(self, data: bytes) -> np.ndarray:
+        """헤더와 맞는지 보고, 녹화 기준 시각에 맞춘 float32 표본을 돌려준다(빈 배열일 수 있다)."""
+        h = self._pending
+        if h is None:
+            raise FrameError("NO_HEADER", "헤더 없이 음성이 왔다")
+        self._pending = None
+        if len(data) != h["byte_count"]:
+            raise FrameError("SIZE_MISMATCH", "byte_count 와 실제 크기가 다르다")
+        self._last_sequence = h["sequence"]
+        samples = np.frombuffer(data, dtype="<i2").astype(np.float32) / 32768.0
+        start = h["capture_ms"] * SAMPLE_RATE // 1000
+        if start > self.position:
+            # 빠진 조각(네트워크·탭 전환)은 무음으로 채워 뒤 문장의 시각이 밀리지 않게 한다
+            samples = np.concatenate([np.zeros(start - self.position, dtype=np.float32), samples])
+        elif start < self.position:
+            samples = samples[self.position - start:]  # 이미 받은 시간과 겹친 부분
+        room = MAX_SAMPLES - self.position
+        if len(samples) > room:
+            samples = samples[:max(room, 0)]
+            self.truncated = True
+        self.position += len(samples)
+        return samples
+
+    def feed(self, samples: np.ndarray) -> None:
+        if len(samples):
+            self.segments += self._transcriber.feed(samples)
+
+    def finish(self) -> list[Segment]:
+        self.segments += self._transcriber.finish()
+        return self.segments
+
+    @property
+    def received_ms(self) -> int:
+        return self.position * 1000 // SAMPLE_RATE
+
+
+def transcript_payload(segments: list[Segment], stream_id: str, input_revision: int,
+                       model_version: str = MODEL_VERSION, received_ms: int = MAX_AUDIO_MS) -> dict:
+    """전사 구간 → SttTranscriptRequest(internal.yaml). DB 제약(0 ≤ start < end ≤ 300000, 빈 문장 없음)에 맞춘다.
+    Whisper 는 마지막 문장 끝을 받은 음성보다 조금 뒤로 찍기도 해서 received_ms 로 자른다."""
+    limit = min(received_ms, MAX_AUDIO_MS)
+    spans = []
+    for s in sorted(segments, key=lambda s: (s.start_ms, s.end_ms)):
+        text = s.text.strip()
+        start = max(0, s.start_ms)
+        end = min(max(s.end_ms, start + 1), limit)
+        if not text or start >= end:
+            continue
+        spans.append({"sequence": len(spans), "start_ms": start, "end_ms": end, "text": text})
+    return {"schema_version": "1", "input_revision": input_revision, "stream_id": stream_id,
+            "model_version": model_version, "spans": spans}
+
+
+class WhisperEngine:
+    """faster-whisper 한 벌을 모든 스트림이 나눠 쓴다. num_workers 만큼 동시에 전사할 수 있다."""
+
+    def __init__(self, model_dir: Path | None, cpu_threads: int = 4, num_workers: int = 2):
+        from faster_whisper import WhisperModel
+        # model_dir 이 있으면(Docker) 빌드 때 받은 파일만 쓴다. 없으면 기본 캐시에서 찾고 없으면 받는다
+        self.model = WhisperModel(MODEL_SIZE, device="cpu", compute_type="int8", cpu_threads=cpu_threads,
+                                  num_workers=num_workers, revision=MODEL_REVISION,
+                                  download_root=str(model_dir) if model_dir else None,
+                                  local_files_only=model_dir is not None)
+
+    def __call__(self, audio: np.ndarray) -> list[tuple[float, float, str]]:
+        segments, _ = self.model.transcribe(audio, language="ko", beam_size=1, vad_filter=True,
+                                            condition_on_previous_text=False)
+        return [(s.start, s.end, s.text) for s in segments]  # 제너레이터라 여기서 실제로 전사한다

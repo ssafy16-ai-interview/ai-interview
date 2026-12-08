@@ -41,6 +41,8 @@ RABBITMQ_PASSWORD=$(openssl rand -hex 24)
 JWT_SIGNING_KEY=$(openssl rand -base64 32 | tr '+/' '-_' | tr -d '=\n')
 GCE_SITE_ADDRESS=interview.example.com
 AUTH_COOKIE_SECURE=true
+VISION_TICKET_SECRET=$(openssl rand -hex 32)
+INTERNAL_API_TOKEN=$(openssl rand -hex 32)
 EOF
 fi
 ```
@@ -61,7 +63,7 @@ Caddy는 도메인으로 접속하면 TLS 인증서를 관리한다. API는 Cadd
 - 팀 도메인에서는 `https://실제-도메인/healthz`에서 `UP`을 확인한 뒤 사이트를 연다.
 - 루프백 검증에서는 PC 터미널에서 `gcloud compute ssh ai-interview-dev --zone 실제-영역 -- -N -L 18088:127.0.0.1:18088`로 SSH 터널을 열고 `http://127.0.0.1:18088`에서 확인한다. [gcloud compute ssh](https://cloud.google.com/sdk/gcloud/reference/compute/ssh)
 - 실계정으로 회원가입 후 로그인해 면접을 시작하고, 답변을 종료한다. 기본 질문과 촬영 시작·종료 시각은 DB에 기록되고 예시 피드백이 열린다.
-- AI Worker의 기동만 확인할 경우 같은 두 Compose 파일을 쓰고 `--profile ai up -d --build --wait`를 실행한다. 미디어 분석 파이프라인은 별도 연동 대상이다.
+- AI Worker의 기동만 확인할 경우 같은 두 Compose 파일을 쓰고 `--profile ai up -d --build --wait`를 실행한다. 같은 `ai` 프로필로 vision-api 도 뜨고 Caddy 가 `/ws/video` 를 넘긴다. vision 상태는 `"${compose[@]}" exec vision python -c "import urllib.request;print(urllib.request.urlopen('http://127.0.0.1:8000/health').read())"` 로 본다. api 쪽 입장권 발급과 `/internal` Bearer 확인이 붙어야 실제 촬영과 연결된다.
 
 ```bash
 "${compose[@]}" logs --tail=60 gateway api

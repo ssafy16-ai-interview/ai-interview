@@ -25,6 +25,9 @@ services:
       RABBITMQ_USER: ${RABBITMQ_USER:-interview}
       RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?Set RABBITMQ_PASSWORD in .env}
       JWT_SIGNING_KEY: ${JWT_SIGNING_KEY:?Set JWT_SIGNING_KEY in .env}
+      # vision 연동(입장권 발급·/internal 인증). 비어 있으면 api 는 아직 쓰지 않는다
+      VISION_TICKET_SECRET: ${VISION_TICKET_SECRET:-}
+      INTERNAL_API_TOKEN: ${INTERNAL_API_TOKEN:-}
       AUTH_COOKIE_SECURE: ${AUTH_COOKIE_SECURE:-true}
       SERVER_FORWARD_HEADERS_STRATEGY: framework
     depends_on:
@@ -64,6 +67,20 @@ services:
       rabbitmq:
         condition: service_healthy
       mysql:
+        condition: service_healthy
+    restart: unless-stopped
+
+  vision:
+    profiles: [ai]
+    build:
+      context: ../../vision
+      dockerfile: Dockerfile
+    environment:
+      VISION_TICKET_SECRET: ${VISION_TICKET_SECRET:-}
+      API_BASE_URL: http://api:8080
+      INTERNAL_API_TOKEN: ${INTERNAL_API_TOKEN:-}
+    depends_on:
+      api:
         condition: service_healthy
     restart: unless-stopped
 
