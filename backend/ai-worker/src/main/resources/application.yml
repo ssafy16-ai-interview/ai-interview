@@ -12,9 +12,29 @@ spring:
       - org.springframework.ai.model.openai.autoconfigure.OpenAiModerationAutoConfiguration
   ai:
     model:
-      chat: none
+      # 실제 평가를 켤 때 CHAT_PROVIDER=openai(GMS 는 OpenAI 호환)
+      chat: ${CHAT_PROVIDER:none}
       embedding: none
+    openai:
+      api-key: ${OPENAI_API_KEY:}
+      base-url: ${OPENAI_BASE_URL:https://api.openai.com/v1}
+      chat:
+        options:
+          model: ${CHAT_MODEL:gpt-4.1-mini}
+  # api 와 같은 MySQL. worker 는 analysis_jobs claim 과 transcript_* 읽기만 한다
+  datasource:
+    url: ${MYSQL_URL:jdbc:mysql://localhost:3306/interview}
+    username: ${MYSQL_USER:}
+    password: ${MYSQL_PASSWORD:}
   rabbitmq:
     host: ${RABBITMQ_HOST:localhost}
     username: ${RABBITMQ_USER:guest}
     password: ${RABBITMQ_PASSWORD:guest}
+    listener:
+      simple:
+        # api 보다 먼저 떠서 큐가 아직 없어도 죽지 않고 다시 붙는다
+        missing-queues-fatal: false
+
+worker:
+  evaluate:
+    enabled: ${WORKER_EVALUATE_ENABLED:false}

@@ -51,8 +51,19 @@ services:
       RABBITMQ_HOST: rabbitmq
       RABBITMQ_USER: ${RABBITMQ_USER:-interview}
       RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?Set RABBITMQ_PASSWORD in .env}
+      # 실제 언어 평가: analysis_jobs claim·확정 전사 읽기(MySQL) + LLM 호출
+      WORKER_EVALUATE_ENABLED: 'true'
+      MYSQL_URL: jdbc:mysql://mysql:3306/${MYSQL_DATABASE:-interview}?connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true
+      MYSQL_USER: ${MYSQL_USER:-interview}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?Set MYSQL_PASSWORD in .env}
+      CHAT_PROVIDER: openai
+      OPENAI_API_KEY: ${OPENAI_API_KEY:?Set OPENAI_API_KEY in .env}
+      OPENAI_BASE_URL: ${OPENAI_BASE_URL:-https://gms.ssafy.io/gmsapi/api.openai.com/v1}
+      CHAT_MODEL: ${CHAT_MODEL:-gpt-4.1-mini}
     depends_on:
       rabbitmq:
+        condition: service_healthy
+      mysql:
         condition: service_healthy
     restart: unless-stopped
 

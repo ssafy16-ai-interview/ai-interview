@@ -19,7 +19,19 @@ RabbitMQ 4.1.6의 빈 `pipe01-test-*` vhost를 만들고 테스트용 접속 계
 bash backend/gradlew -p backend :api:test --tests '*AnalysisBrokerIntegrationTest' --tests '*StoredAnalysisResultTest'
 ```
 
-테스트는 합성 전사를 사용한다. `AnalysisBrokerIntegrationTest`는 AMQP 왕복·발행 실패·잘못된 결과의 실패 큐 전달을, `StoredAnalysisResultTest`는 결과 저장·중복·이전 lease·확정 전사 소유권 및 HTTP 조회를 검사한다. 별도 실제 Worker 리스너와 모델 호출, outbox 발행·자동 재시도는 후속이다.
+테스트는 합성 전사를 사용한다. `AnalysisBrokerIntegrationTest`는 AMQP 왕복·발행 실패·잘못된 결과의 실패 큐 전달을, `StoredAnalysisResultTest`는 결과 저장·중복·이전 lease·확정 전사 소유권 및 HTTP 조회를 검사한다. 자동 재시도는 후속이다.
+
+## 실제 Worker
+
+`backend/ai-worker`의 `EvaluateJobListener`가 `interview.evaluate`를 소비한다. `WORKER_EVALUATE_ENABLED=true`일 때만 켜지며 MySQL과 Chat 모델 설정이 필요하다.
+
+1. `analysis_jobs`를 `QUEUED → RUNNING`으로 claim하고 `attempt`·`lease_token`을 1 올린다. 이미 가져간 작업이나 기한이 지난 작업은 결과 없이 ACK한다.
+2. `payload_ref.transcript_revision_id`가 같은 라운드의 `FINAL` 전사일 때만 발화를 읽는다. 없으면 `TRANSCRIPT_NOT_FOUND` 실패 결과를 보낸다.
+3. LLM 평가 결과를 DB의 `attempt`·`lease_token`과 함께 `interview.results`로 발행한다. 발행에 실패하면 재큐잉하지 않고 실패 큐로 보낸다.
+
+같은 큐를 api의 Mock worker와 나눠 받지 않도록, 실제 Worker와 함께 띄울 때는 api에 `analysis.mock-worker.enabled=false`를 준다. GCE Compose는 Worker에 MySQL·GMS 설정을 넘긴다(`OPENAI_API_KEY`는 `.env`).
+
+2026-12-08 로컬 E2E(합성 영상·합성 전사, `mock-interview` 프로필): HTTP 업로드 → api 작업 발행 → Worker claim·`gpt-4.1-mini` 평가 → api 저장까지 왕복했다. 보고서는 약 30초 뒤 `PARTIAL`(언어 항목 5개, 비언어 대기)로 조회됐고 작업은 `SUCCEEDED`, 시도 1회였다. 단위 검사는 `:ai-worker:test --tests '*EvaluateJobListenerTest'`.
 
 ## 구현 근거
 

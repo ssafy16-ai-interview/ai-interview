@@ -68,7 +68,9 @@ class MockInterviewAnalysis {
         store.expire();
     }
 
-    @RabbitListener(queues = AnalysisBroker.EVALUATE, ackMode = "AUTO")
+    // 실제 ai-worker 와 같이 띄울 때 analysis.mock-worker.enabled=false 로 끈다(같은 큐를 나눠 받지 않게)
+    @RabbitListener(queues = AnalysisBroker.EVALUATE, ackMode = "AUTO",
+        autoStartup = "${analysis.mock-worker.enabled:true}")
     public void evaluate(Message message) {
         ObjectNode job;
         try {
