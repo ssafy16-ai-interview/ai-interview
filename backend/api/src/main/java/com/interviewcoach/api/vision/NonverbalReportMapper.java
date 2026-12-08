@@ -1,0 +1,91 @@
+package com.interviewcoach.api.vision;
+
+import java.util.List;
+import org.apache.ibatis.annotations.Insert;
+import org.apache.ibatis.annotations.Mapper;
+import org.apache.ibatis.annotations.Param;
+import org.apache.ibatis.annotations.Select;
+import org.apache.ibatis.annotations.Update;
+
+@Mapper
+interface NonverbalReportMapper {
+    record Partial(String id, int version, int revision, String snapshot) {}
+    record Card(String id, String category, String observation, String explanation, String suggestion, int priority) {}
+    record Candidate(String id, String text, String rationale) {}
+
+    /** 언어 부분 보고서가 나왔고(PARTIAL_READY) 비언어 관측도 끝난(OBSERVED) 라운드. */
+    @Select("""
+        SELECT id FROM rounds
+        WHERE status='PARTIAL_READY' AND JSON_UNQUOTE(JSON_EXTRACT(stage_status,'$.nonverbal'))='OBSERVED'
+        ORDER BY ended_at, id LIMIT 10
+        """)
+    List<String> pending();
+
+    @Select("""
+        SELECT p.id, p.version, p.input_revision, p.input_snapshot
+        FROM rounds r JOIN reports p ON p.round_id=r.id AND p.input_revision=r.input_revision
+        WHERE r.id=#{round} AND r.status='PARTIAL_READY'
+          AND JSON_UNQUOTE(JSON_EXTRACT(r.stage_status,'$.nonverbal'))='OBSERVED'
+          AND p.status='PARTIAL'
+          AND p.version=(SELECT MAX(v.version) FROM reports v WHERE v.round_id=r.id)
+        FOR UPDATE
+        """)
+    Partial lockPartial(String round);
+
+    @Select("""
+        SELECT d.metric_key, COUNT(e.id), COALESCE(SUM(e.end_ms-e.start_ms),0), COALESCE(MIN(e.start_ms),0),
+               COALESCE(q.valid_duration_ms,0), COALESCE(q.coverage_ratio,0)
+        FROM metric_definitions d
+        LEFT JOIN observation_quality q ON q.metric_id=d.id AND q.round_id=#{round} AND q.observation_revision=#{revision}
+        LEFT JOIN behavior_events e ON e.metric_id=d.id AND e.round_id=#{round} AND e.observation_revision=#{revision}
+        WHERE d.definition_version='nonverbal-v1'
+        GROUP BY d.metric_key, q.valid_duration_ms, q.coverage_ratio
+        ORDER BY d.metric_key
+        """)
+    List<NonverbalCards.Stat> stats(@Param("round") String round, @Param("revision") int revision);
+
+    @Insert("""
+        INSERT INTO reports (id, round_id, transcript_revision_id, version, input_revision, status, summary, strengths,
+                             limitations, input_snapshot, model_version, prompt_version, rubric_version, observation_revision)
+        SELECT #{id}, round_id, transcript_revision_id, version+1, input_revision, 'READY', summary, strengths,
+               JSON_ARRAY('VIDEO_EVIDENCE_UNAVAILABLE','NONVERBAL_CRITERIA_UNVALIDATED'), #{snapshot},
+               model_version, prompt_version, rubric_version, input_revision
+        FROM reports WHERE id=#{from}
+        """)
+    void insertReady(@Param("id") String id, @Param("from") String from, @Param("snapshot") String snapshot);
+
+    @Select("""
+        SELECT id, category, observation, explanation, suggestion, priority FROM feedback_items
+        WHERE report_id=#{report} ORDER BY priority
+        """)
+    List<Card> cards(String report);
+
+    @Insert("""
+        INSERT INTO feedback_items (id, report_id, category, observation, explanation, suggestion, priority)
+        VALUES (#{id}, #{report}, #{category}, #{observation}, #{explanation}, #{suggestion}, #{priority})
+        """)
+    void insertCard(@Param("id") String id, @Param("report") String report, @Param("category") String category,
+                    @Param("observation") String observation, @Param("explanation") String explanation,
+                    @Param("suggestion") String suggestion, @Param("priority") int priority);
+
+    @Select("SELECT id, text, rationale FROM followup_candidates WHERE report_id=#{report} AND status='AVAILABLE'")
+    List<Candidate> candidates(String report);
+
+    @Insert("""
+        INSERT INTO followup_candidates (id, report_id, text, rationale) VALUES (#{id}, #{report}, #{text}, #{rationale})
+        """)
+    void insertCandidate(@Param("id") String id, @Param("report") String report,
+                         @Param("text") String text, @Param("rationale") String rationale);
+
+    @Insert("""
+        INSERT INTO followup_sources (candidate_id, transcript_span_id)
+        SELECT #{to}, transcript_span_id FROM followup_sources WHERE candidate_id=#{from}
+        """)
+    void copySources(@Param("from") String from, @Param("to") String to);
+
+    @Update("""
+        UPDATE rounds SET status='READY', stage_status=JSON_SET(stage_status,'$.nonverbal','SUCCEEDED')
+        WHERE id=#{round}
+        """)
+    void markReady(String round);
+}

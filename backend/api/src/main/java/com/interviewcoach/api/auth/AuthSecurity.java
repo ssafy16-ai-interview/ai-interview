@@ -53,6 +53,7 @@ class AuthSecurity {
         var routes = PathPatternRequestMatcher.withDefaults();
         var startCapture = routes.matcher(HttpMethod.POST, "/api/v1/rounds/{roundId}/start");
         var endCapture = routes.matcher(HttpMethod.POST, "/api/v1/rounds/{roundId}/end-capture");
+        var visionTicket = routes.matcher(HttpMethod.POST, "/api/v1/rounds/{roundId}/vision-ticket");
         var beginUpload = routes.matcher(HttpMethod.POST, "/api/v1/rounds/{roundId}/uploads");
         var uploadChunk = routes.matcher(HttpMethod.PUT, "/api/v1/uploads/{mediaId}/chunks/{sequence}");
         var completeUpload = routes.matcher(HttpMethod.POST, "/api/v1/uploads/{mediaId}/complete");
@@ -76,7 +77,7 @@ class AuthSecurity {
             .csrf(config -> config.csrfTokenRepository(csrf).ignoringRequestMatchers(
                 routes.matcher(HttpMethod.POST, "/api/v1/sessions"),
                 routes.matcher(HttpMethod.POST, "/api/v1/rounds/{roundId}/cancel"), startCapture, endCapture,
-                beginUpload, uploadChunk, completeUpload, addRound, finishSession, saveNotes, deleteSession,
+                visionTicket, beginUpload, uploadChunk, completeUpload, addRound, finishSession, saveNotes, deleteSession,
                 updateProfile, deleteAccount, updateConsent, createConversation, sendMessage))
             .exceptionHandling(config -> config
                 .authenticationEntryPoint(authenticationRequired)
@@ -110,7 +111,8 @@ class AuthSecurity {
                     routes.matcher(HttpMethod.GET, "/api/v1/media/{mediaId}/playback"),
                     routes.matcher(HttpMethod.GET, "/api/v1/media/{mediaId}/content"),
                     beginUpload, uploadChunk, completeUpload,
-                    routes.matcher(HttpMethod.POST, "/api/v1/rounds/{roundId}/cancel"), startCapture, endCapture).authenticated()
+                    routes.matcher(HttpMethod.POST, "/api/v1/rounds/{roundId}/cancel"), startCapture, endCapture,
+                    visionTicket).authenticated()
                 .anyRequest().denyAll())
             .build();
     }

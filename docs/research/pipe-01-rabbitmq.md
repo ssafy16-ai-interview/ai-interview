@@ -33,6 +33,21 @@ bash backend/gradlew -p backend :api:test --tests '*AnalysisBrokerIntegrationTes
 
 2026-12-08 로컬 E2E(합성 영상·합성 전사, `mock-interview` 프로필): HTTP 업로드 → api 작업 발행 → Worker claim·`gpt-4.1-mini` 평가 → api 저장까지 왕복했다. 보고서는 약 30초 뒤 `PARTIAL`(언어 항목 5개, 비언어 대기)로 조회됐고 작업은 `SUCCEEDED`, 시도 1회였다. 단위 검사는 `:ai-worker:test --tests '*EvaluateJobListenerTest'`.
 
+## vision 연결 (실제 촬영 → 보고서)
+
+1. **입장권**: 촬영 중(`RECORDING`) 라운드에서 `POST /api/v1/rounds/{id}/vision-ticket`. api가 `VISION_TICKET_SECRET`으로 서명한 입장권과 `stream_id`를 준다(유효 10분). 브라우저는 `/ws/video`에 연결해 첫 메시지로 `{"type":"auth","ticket"}`를 보낸다.
+2. **관찰 배치**: vision이 녹화 종료 후 `POST /internal/v1/rounds/{id}/observations`. `behavior_events`(후보 `CANDIDATE`)·`observation_quality`·`observation_batches`에 저장한다. 품질이 실린 마지막 배치를 받으면 `stage_status.nonverbal=OBSERVED`.
+3. **조각 STT 전사**: vision이 `POST /internal/v1/rounds/{id}/transcripts`. `FINAL` 전사로 저장하고, 원본 영상 저장이 끝났으면 `LLM_EVALUATE` 작업을 outbox에 넣는다(영상이 늦으면 영상 저장 때 넣는다). 말이 없으면 언어 평가를 `SKIPPED`로 둔다.
+4. **보고서 조립**: 언어 부분 보고서(`PARTIAL`)와 `OBSERVED`가 모두 되면 2초 안에 `READY` 판을 새로 게시한다. 언어 카드·꼬리질문 후보를 옮기고 `NonverbalCards`(C-3, 기준 [임시])로 비언어 카드를 붙인다.
+
+- `/internal`은 별도 보안 체인에서 받고 `INTERNAL_API_TOKEN`을 상수 시간으로 비교한다. 토큰이 비어 있거나 32자 미만이면 모두 401이다. Caddy는 `/internal`을 밖으로 넘기지 않는다.
+- 행동 이벤트는 아직 검증 전(`CANDIDATE`)이라 보고서 증빙(`evidence`)에 연결하지 않고, 보고서 제한에 `NONVERBAL_CRITERIA_UNVALIDATED`를 넣는다.
+
+2026-12-08 로컬 E2E. 영상은 공개 데이터 vcd2 60초를 5fps로 보냈고, 전사는 합성 문장이다.
+- 흐름: 입장권 → vision WS 300프레임 → 관찰 배치 1개·행동 1건·품질 9개 → 전사 201(재전송 `duplicate=true`, 토큰 없음 401, 낡은 입력 409) → worker 평가 → `READY`(언어 3·비언어 2) → 꼬리질문 `eligible=true`.
+- Mock 프로필(로컬 영상 저장)과 기본 프로필(GCE와 같은 설정, 영상 저장 완료 상태만 SQL로 만듦) 둘 다 확인했다.
+- 기본 프로필 실행에서는 GMS 응답이 약 110초 걸려 2분 목표에 근접했다. 작업 발행은 1초 안에 됐다.
+
 ## 구현 근거
 
 2026-12-07 확인. 저장소 고정 버전은 Spring Boot 4.1.3, Spring AMQP 4.1.3이다.

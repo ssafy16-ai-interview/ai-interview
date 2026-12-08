@@ -32,7 +32,8 @@ class MockInterviewAnalysis {
     @EventListener
     public void onOriginalStored(OriginalVideoStored original) {
         var round = store.finalizing(original.roundId());
-        if (round == null) return;
+        // vision 조각 STT 전사가 들어온 라운드는 합성 전사 대신 실제 전사로 평가한다(EvaluationQueue)
+        if (round == null || store.hasSttTranscript(original.roundId()) > 0) return;
         var transcript = UUID.randomUUID();
         var job = new AnalysisJobPublisher.EvaluationJob(UUID.randomUUID(), UUID.randomUUID(),
             UUID.fromString(original.roundId()), round.revision(), 0, 0, transcript, round.question(),

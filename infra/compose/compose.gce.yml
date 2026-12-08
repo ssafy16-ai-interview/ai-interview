@@ -25,11 +25,13 @@ services:
       RABBITMQ_USER: ${RABBITMQ_USER:-interview}
       RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?Set RABBITMQ_PASSWORD in .env}
       JWT_SIGNING_KEY: ${JWT_SIGNING_KEY:?Set JWT_SIGNING_KEY in .env}
-      # vision 연동(입장권 발급·/internal 인증). 비어 있으면 api 는 아직 쓰지 않는다
+      # vision 연동(입장권 발급·/internal 인증, vision 서비스와 같은 값). 비어 있으면 입장권 503, /internal 401
       VISION_TICKET_SECRET: ${VISION_TICKET_SECRET:-}
       INTERNAL_API_TOKEN: ${INTERNAL_API_TOKEN:-}
       AUTH_COOKIE_SECURE: ${AUTH_COOKIE_SECURE:-true}
       SERVER_FORWARD_HEADERS_STRATEGY: framework
+      # ai-worker 평가 결과를 받아 언어 보고서로 저장한다
+      ANALYSIS_RABBIT_RESULTSLISTENERENABLED: 'true'
     depends_on:
       mysql:
         condition: service_healthy

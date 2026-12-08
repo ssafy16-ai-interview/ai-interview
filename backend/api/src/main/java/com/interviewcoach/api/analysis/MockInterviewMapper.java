@@ -18,6 +18,12 @@ interface MockInterviewMapper {
         """)
     RoundInput finalizing(String id);
 
+    @Select("""
+        SELECT COUNT(*) FROM transcript_revisions
+        WHERE round_id=#{round} AND source='STT' AND status='FINAL' AND model_version<>'mock-local'
+        """)
+    int hasSttTranscript(String round);
+
     @Insert("INSERT INTO transcript_revisions (id, round_id, source, model_version) VALUES (#{id}, #{round}, 'STT', 'mock-local')")
     void openTranscript(@Param("id") String id, @Param("round") String round);
 
