@@ -14,8 +14,9 @@ from starlette.websockets import WebSocketDisconnect  # noqa: E402
 
 from app.main import Settings, create_app  # noqa: E402
 from app.service import ticket  # noqa: E402
-from app.service.api_client import ObservationSendError, post_batches  # noqa: E402
+from app.service.api_client import ObservationSendError, post_batches, post_transcript  # noqa: E402
 from tests.test_nonverbal_observe import row  # noqa: E402
+from tests.test_audio_stream import audio_header, pcm  # noqa: E402
 from tests.test_stream_session import ROUND, SECRET, STREAM, header  # noqa: E402
 
 
@@ -34,9 +35,14 @@ class FakeAnalyzer:
         self.closed = True
 
 
+def fake_transcribe(chunk):
+    return [(0.0, len(chunk) / 16000, "말")]
+
+
 class VisionApiTest(unittest.TestCase):
     def setUp(self):
         self.sent = []
+        self.transcripts = []
         self.analyzers = []
         self.models = tempfile.TemporaryDirectory()
         self.settings = Settings(SECRET, None, None, Path(self.models.name), auth_timeout_s=1.0)
@@ -44,12 +50,20 @@ class VisionApiTest(unittest.TestCase):
     def tearDown(self):
         self.models.cleanup()
 
-    def client(self, sender=None):
+    def client(self, sender=None, stt=None):
         def make():
             a = FakeAnalyzer()
             self.analyzers.append(a)
             return a
-        return TestClient(create_app(self.settings, make, sender or (lambda r, b: self.sent.append((r, b)))))
+        return TestClient(create_app(self.settings, make, sender or (lambda r, b: self.sent.append((r, b))),
+                                     stt or (lambda: fake_transcribe),
+                                     lambda r, t: self.transcripts.append((r, t))))
+
+    def send_audio(self, ws, seconds, start_seq=0):
+        for i in range(seconds):
+            data = pcm(1)
+            ws.send_json(audio_header(start_seq + i, i * 1000, data))
+            ws.send_bytes(data)
 
     def stream(self, ws, frames):
         ws.send_json({"type": "auth", "ticket": good_ticket()})
@@ -71,7 +85,7 @@ class VisionApiTest(unittest.TestCase):
 
         def broken():
             raise OSError("libEGL.so.1: cannot open shared object file")
-        c = TestClient(create_app(self.settings, broken, lambda r, b: None))
+        c = TestClient(create_app(self.settings, broken, lambda r, b: None, lambda: fake_transcribe))
         h = c.get("/health")
         self.assertEqual((h.status_code, h.json()["analyzer"]), (503, False))
         with c.websocket_connect("/ws/video") as ws:
@@ -122,6 +136,59 @@ class VisionApiTest(unittest.TestCase):
                 time.sleep(0.01)
         self.assertEqual(len(self.sent), 1)
 
+    def test_frames_and_audio_interleaved_send_transcript(self):
+        with self.client().websocket_connect("/ws/video") as ws:
+            ws.send_json({"type": "auth", "ticket": good_ticket()})
+            self.assertEqual(ws.receive_json(), {"type": "ready"})
+            for i in range(25):  # 1초마다 프레임 10장 + 음성 1초
+                for k in range(10):
+                    ws.send_text(header(i * 10 + k, i * 1000 + k * 100))
+                    ws.send_bytes(b"jpeg")
+                data = pcm(1)
+                ws.send_json(audio_header(i, i * 1000, data))
+                ws.send_bytes(data)
+            ws.send_json({"type": "end"})
+            done = ws.receive_json()
+        self.assertEqual(done["type"], "done")
+        self.assertEqual(done["transcript_spans"], 2)  # 20초 조각 + 남은 조각
+        (round_id, t), = self.transcripts
+        self.assertEqual((round_id, t["stream_id"], t["input_revision"]), (ROUND, STREAM, 1))
+        self.assertEqual([s["sequence"] for s in t["spans"]], [0, 1])
+        self.assertEqual(len(self.sent), 1)
+
+    def test_no_audio_sends_no_transcript(self):
+        with self.client().websocket_connect("/ws/video") as ws:
+            self.stream(ws, 3)
+            ws.send_json({"type": "end"})
+            self.assertNotIn("transcript_spans", ws.receive_json())
+        self.assertEqual(self.transcripts, [])
+
+    def test_stt_unavailable_keeps_video(self):
+        def broken():
+            raise OSError("model missing")
+        with self.client(stt=broken).websocket_connect("/ws/video") as ws:
+            self.stream(ws, 3)
+            self.send_audio(ws, 2)
+            self.assertEqual(ws.receive_json(), {"type": "error", "code": "STT_UNAVAILABLE"})
+            ws.send_json({"type": "end"})
+            self.assertEqual(ws.receive_json(), {"type": "done", "batches": 1})
+        self.assertEqual(len(self.sent), 1)
+        self.assertEqual(self.transcripts, [])
+
+    def test_stt_failure_mid_stream_drops_partial_transcript(self):
+        def flaky(chunk):
+            raise RuntimeError("ctranslate2 crashed")
+        with self.client(stt=lambda: flaky).websocket_connect("/ws/video") as ws:
+            ws.send_json({"type": "auth", "ticket": good_ticket()})
+            ws.receive_json()
+            self.send_audio(ws, 21)  # 20초가 차면 첫 조각 전사 → 실패(end 뒤에 날 수도 있다)
+            ws.send_json({"type": "end"})
+            msgs = [ws.receive_json(), ws.receive_json()]
+        self.assertIn({"type": "error", "code": "STT_UNAVAILABLE"}, msgs)
+        self.assertEqual(msgs[-1]["type"], "done")
+        self.assertNotIn("transcript_spans", msgs[-1])
+        self.assertEqual(self.transcripts, [])
+
     def test_send_failure_is_reported(self):
         def fail(r, b):
             raise ObservationSendError("api down")
@@ -137,7 +204,7 @@ class FakeApi(BaseHTTPRequestHandler):
 
     def do_POST(self):  # noqa: N802
         body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
-        FakeApi.seen.append((self.path, self.headers.get("Authorization"), body["batch_sequence"]))
+        FakeApi.seen.append((self.path, self.headers.get("Authorization"), body.get("batch_sequence")))
         status, payload = FakeApi.replies.pop(0)
         self.send_response(status)
         self.send_header("Content-Type", "application/json")
@@ -180,6 +247,17 @@ class PostBatchesTest(unittest.TestCase):
     def test_stale_revision_stops_remaining_batches(self):
         FakeApi.replies = [(409, {"code": "REVISION_CONFLICT", "message": "old"})]
         self.assertEqual(post_batches(self.url, None, ROUND, self.batches(3)), [409])
+        self.assertEqual(len(FakeApi.seen), 1)
+
+    def test_posts_transcript(self):
+        FakeApi.replies = [(503, {}), (201, {"transcript_revision_id": ROUND, "duplicate": False})]
+        payload = {"stream_id": STREAM, "spans": []}
+        self.assertEqual(post_transcript(self.url, "t0k", ROUND, payload, sleep=lambda s: None), 201)
+        self.assertEqual(FakeApi.seen[-1], (f"/internal/v1/rounds/{ROUND}/transcripts", "Bearer t0k", None))
+
+    def test_transcript_conflict_is_returned_not_retried(self):
+        FakeApi.replies = [(409, {"code": "REVISION_CONFLICT", "message": "old"})]
+        self.assertEqual(post_transcript(self.url, None, ROUND, {"spans": []}), 409)
         self.assertEqual(len(FakeApi.seen), 1)
 
 

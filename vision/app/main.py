@@ -1,14 +1,15 @@
-"""vision-api: 녹화 중 프레임을 WebSocket 으로 받아 바로 추론하고, 녹화가 끝나면 관찰 배치를 api 로 보낸다.
+"""vision-api: 녹화 중 프레임·음성을 WebSocket 으로 받아 바로 추론·전사하고, 녹화가 끝나면 결과를 api 로 보낸다.
 
 실행: vision 폴더에서 `uvicorn app.main:app --host 0.0.0.0 --port 8000`
+메시지 형식: contracts/realtime/video-frame.schema.json
 
-메시지 순서(브라우저 → vision):
-1. {"type": "auth", "ticket": "..."}   연결 후 5초 안. 입장권은 api 가 발급([제안] app/service/ticket.py)
-2. {"type": "frame", ...헤더} 다음에 JPEG 바이너리 — 반복 (PREDEV 「프레임 전송」)
+브라우저 → vision:
+1. {"type": "auth", "ticket": "..."}   연결 후 5초 안. 입장권은 api 가 발급(app/service/ticket.py)
+2. {"type": "frame", ...} 다음에 JPEG 바이너리, {"type": "audio", ...} 다음에 PCM 바이너리 — 섞여서 반복
 3. {"type": "end"}                      녹화 종료
-vision → 브라우저: {"type": "ready"}, 잘못된 프레임마다 {"type": "error", "code"}, 마지막에 {"type": "done", "batches": n}
-
-음성(STT)은 방식이 정해진 뒤 붙인다(docs/research/perf-01-load.md).
+vision → 브라우저: {"type": "ready"}, 잘못된 메시지마다 {"type": "error", "code"},
+마지막에 {"type": "done", "batches": n, "transcript_spans": k(음성을 받았을 때만)}
+vision → api: 관찰 배치(/observations) 다음에 전사(/transcripts). STT 는 녹화 중 20초 조각(DECISIONS 12-07).
 """
 
 from __future__ import annotations
@@ -17,6 +18,7 @@ import asyncio
 import json
 import logging
 import os
+import threading
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable
@@ -26,13 +28,15 @@ from fastapi.responses import JSONResponse
 from starlette.concurrency import run_in_threadpool
 
 from app.service import ticket
-from app.service.api_client import post_batches
+from app.service.api_client import post_batches, post_transcript
+from app.service.audio import AudioStream, transcript_payload
 from app.service.session import Analyze, FrameError, StreamSession
+from app.stt.chunker import TranscribeFn
 
 log = logging.getLogger("vision")
 
 POLICY_VIOLATION = 1008
-MAX_FRAME_ERRORS = 50  # 잘못된 프레임이 이만큼 오면 끊는다(고장 난 클라이언트가 계속 보내는 것 방지)
+MAX_FRAME_ERRORS = 50  # 잘못된 메시지가 이만큼 오면 끊는다(고장 난 클라이언트가 계속 보내는 것 방지)
 
 
 @dataclass(frozen=True)
@@ -42,14 +46,21 @@ class Settings:
     internal_token: str | None
     model_dir: Path
     auth_timeout_s: float = 5.0
+    stt_model_dir: Path | None = None
+    stt_cpu_threads: int = 4
+    stt_workers: int = 2
 
     @staticmethod
     def from_env() -> "Settings":
+        stt_dir = os.environ.get("STT_MODEL_DIR")
         return Settings(
             ticket_secret=os.environ.get("VISION_TICKET_SECRET", "").encode("utf-8"),
             api_base_url=os.environ.get("API_BASE_URL") or None,
             internal_token=os.environ.get("INTERNAL_API_TOKEN") or None,
             model_dir=Path(os.environ.get("VISION_MODEL_DIR", Path(__file__).resolve().parents[1] / "models")),
+            stt_model_dir=Path(stt_dir) if stt_dir else None,
+            stt_cpu_threads=int(os.environ.get("STT_CPU_THREADS", "4")),
+            stt_workers=int(os.environ.get("STT_WORKERS", "2")),
         )
 
 
@@ -60,45 +71,63 @@ def _default_analyzer(settings: Settings) -> Callable[[], Analyze]:
     return make
 
 
-def _default_sender(settings: Settings) -> Callable[[str, list[dict]], None]:
-    def send(round_id: str, batches: list[dict]) -> None:
+def _default_stt(settings: Settings) -> Callable[[], TranscribeFn]:
+    """Whisper 모델은 무거워(약 0.5GB) 처음 쓸 때 한 번만 올리고 모든 스트림이 나눠 쓴다."""
+    lock = threading.Lock()
+    engine: list[TranscribeFn] = []
+
+    def get() -> TranscribeFn:
+        with lock:
+            if not engine:
+                from app.service.audio import WhisperEngine
+                engine.append(WhisperEngine(settings.stt_model_dir, settings.stt_cpu_threads, settings.stt_workers))
+            return engine[0]
+    return get
+
+
+def _api_or_skip(settings: Settings, what: str, send: Callable[..., object]) -> Callable[[str, object], None]:
+    def call(round_id: str, body) -> None:
         if not settings.api_base_url:
-            log.warning("API_BASE_URL 이 없어 관찰 배치 %d개를 보내지 않았다 round=%s", len(batches), round_id)
+            log.warning("API_BASE_URL 이 없어 보내지 않았다: %s round=%s", what, round_id)
             return
-        post_batches(settings.api_base_url, settings.internal_token, round_id, batches)
-    return send
+        send(settings.api_base_url, settings.internal_token, round_id, body)
+    return call
 
 
 def create_app(settings: Settings | None = None, analyzer_factory: Callable[[], Analyze] | None = None,
-               sender: Callable[[str, list[dict]], None] | None = None) -> FastAPI:
+               sender: Callable[[str, list[dict]], None] | None = None,
+               stt_factory: Callable[[], TranscribeFn] | None = None,
+               transcript_sender: Callable[[str, dict], None] | None = None) -> FastAPI:
     settings = settings or Settings.from_env()
     analyzer_factory = analyzer_factory or _default_analyzer(settings)
-    sender = sender or _default_sender(settings)
+    sender = sender or _api_or_skip(settings, "관찰 배치", post_batches)
+    stt_factory = stt_factory or _default_stt(settings)
+    transcript_sender = transcript_sender or _api_or_skip(settings, "전사", post_transcript)
     app = FastAPI(title="vision-api", docs_url=None, redoc_url=None)
     probe: dict[str, bool] = {}
 
-    def analyzer_ok() -> bool:
-        """추론기를 한 번 만들어 본다. 모델 파일이 있어도 시스템 라이브러리가 없으면 여기서 실패한다."""
-        if "ok" not in probe:
+    def probe_once(key: str, make: Callable[[], object]) -> bool:
+        """한 번 만들어 본다. 모델 파일이 있어도 시스템 라이브러리가 없으면 여기서 실패한다."""
+        if key not in probe:
             try:
-                a = analyzer_factory()
-                close = getattr(a, "close", None)
-                if close:
-                    close()
-                probe["ok"] = True
+                made = make()
+                if key == "analyzer" and getattr(made, "close", None):
+                    made.close()  # 추론기는 스트림마다 새로 만든다. STT 엔진은 공유라 닫지 않는다
+                probe[key] = True
             except Exception:  # noqa: BLE001 - 원인은 로그로 남기고 health 로 알린다
-                log.exception("추론기를 만들 수 없다")
-                probe["ok"] = False
-        return probe["ok"]
+                log.exception("%s 를 만들 수 없다", key)
+                probe[key] = False
+        return probe[key]
 
     @app.get("/health")
     def health():
         from app.service.analyzer import models_present
         models = models_present(settings.model_dir)
-        analyzer = models and analyzer_ok()
-        ready = bool(settings.ticket_secret) and analyzer
-        return JSONResponse({"status": "ok" if ready else "not_ready", "models": models,
-                             "analyzer": analyzer, "ticket_secret": bool(settings.ticket_secret)},
+        analyzer = models and probe_once("analyzer", analyzer_factory)
+        stt = probe_once("stt", stt_factory)
+        ready = bool(settings.ticket_secret) and analyzer and stt
+        return JSONResponse({"status": "ok" if ready else "not_ready", "models": models, "analyzer": analyzer,
+                             "stt": stt, "ticket_secret": bool(settings.ticket_secret)},
                             status_code=200 if ready else 503)
 
     @app.websocket("/ws/video")
@@ -123,8 +152,10 @@ def create_app(settings: Settings | None = None, analyzer_factory: Callable[[], 
             return
         session = StreamSession(str(claims["round_id"]), str(claims["stream_id"]),
                                 claims["input_revision"], analyzer)
+        stt = _SttWorker(session.stream_id, stt_factory)
         connected = True
         errors = 0
+        expect: str | None = None  # 다음 바이너리가 frame 인지 audio 인지(바로 앞 헤더)
         await ws.send_json({"type": "ready"})
         try:
             while True:
@@ -134,44 +165,138 @@ def create_app(settings: Settings | None = None, analyzer_factory: Callable[[], 
                     break
                 try:
                     if msg.get("text") is not None:
-                        if _is_end(msg["text"]):
+                        kind = _message_type(msg["text"])
+                        if kind == "end":
                             break
-                        session.accept_header(msg["text"])
+                        expect = None
+                        if kind == "audio":
+                            await stt.accept_header(json.loads(msg["text"]))
+                        else:
+                            session.accept_header(msg["text"])  # frame 이 아니면 BAD_HEADER
+                        expect = kind
                     elif msg.get("bytes") is not None:
-                        await run_in_threadpool(session.accept_jpeg, msg["bytes"])
+                        kind, expect = expect, None
+                        if kind == "audio":
+                            stt.accept_pcm(msg["bytes"])
+                        else:
+                            await run_in_threadpool(session.accept_jpeg, msg["bytes"])
                 except FrameError as e:
                     errors += 1
                     await ws.send_json({"type": "error", "code": e.code})
                     if errors >= MAX_FRAME_ERRORS:
                         break
+                for code in stt.new_errors():
+                    await ws.send_json({"type": "error", "code": code})
         except WebSocketDisconnect:
             connected = False
         finally:
             close = getattr(analyzer, "close", None)
             if close:
                 close()
-        # 녹화가 끊겨도 받은 만큼은 판정해서 보낸다(관측 구간은 quality 에 남는다)
-        batches = await run_in_threadpool(session.finish)
+        # 녹화가 끊겨도 받은 만큼은 판정·전사해서 보낸다(관측 구간은 quality 에 남는다)
+        batches, transcript = await asyncio.gather(run_in_threadpool(session.finish),
+                                                   stt.finish(session.input_revision))
+        if connected:
+            for code in stt.new_errors():  # 마지막 메시지 뒤에 난 전사 실패도 done 전에 알린다
+                await ws.send_json({"type": "error", "code": code})
         try:
             await run_in_threadpool(sender, session.round_id, batches)
+            if transcript is not None:
+                await run_in_threadpool(transcript_sender, session.round_id, transcript)
         except Exception:  # noqa: BLE001 - 전송 실패는 기록하고 클라이언트에 알린다
-            log.exception("관찰 배치 전송 실패 round=%s", session.round_id)
+            log.exception("결과 전송 실패 round=%s", session.round_id)
             if connected:
                 await ws.send_json({"type": "error", "code": "SEND_FAILED"})
                 await _close(ws, 1011)
             return
         if connected:
-            await ws.send_json({"type": "done", "batches": len(batches)})
+            done = {"type": "done", "batches": len(batches)}
+            if transcript is not None:
+                done["transcript_spans"] = len(transcript["spans"])
+            await ws.send_json(done)
             await _close(ws, 1000)
 
     return app
 
 
-def _is_end(text: str) -> bool:
+class _SttWorker:
+    """스트림 하나의 음성: 검사는 바로, 전사는 작업자 하나가 받은 순서대로(받기를 막지 않는다)."""
+
+    def __init__(self, stream_id: str, factory: Callable[[], TranscribeFn]):
+        self.stream_id = stream_id
+        self.factory = factory
+        self.audio: AudioStream | None = None
+        # 전사기를 못 만들었거나 전사 중 오류 → 전사는 보내지 않는다(일부가 빠진 전사로 평가하면 왜곡된다)
+        self.failed = False
+        self._queue: asyncio.Queue = asyncio.Queue()
+        self._task: asyncio.Task | None = None
+        self._errors: list[str] = []
+        self._reported_long = False
+
+    async def accept_header(self, header: dict) -> None:
+        if self.audio is None and not self.failed:
+            try:
+                transcribe = await run_in_threadpool(self.factory)
+            except Exception:  # noqa: BLE001 - 영상 분석은 계속한다
+                log.exception("STT 를 만들 수 없다")
+                self._fail()
+                return
+            self.audio = AudioStream(self.stream_id, transcribe)
+            self._task = asyncio.create_task(self._run())
+        if self.audio is not None:
+            self.audio.accept_header(header)
+
+    def accept_pcm(self, data: bytes) -> None:
+        if self.audio is None:
+            if self.failed:
+                return  # 이미 STT_UNAVAILABLE 을 알렸다
+            raise FrameError("NO_HEADER", "헤더 없이 음성이 왔다")
+        samples = self.audio.accept_pcm(data)
+        if self.audio.truncated and not self._reported_long:
+            self._reported_long = True
+            self._errors.append("AUDIO_TOO_LONG")
+        if len(samples) and not self.failed:
+            self._queue.put_nowait(samples)
+
+    def new_errors(self) -> list[str]:
+        out, self._errors = self._errors, []
+        return out
+
+    async def finish(self, input_revision: int) -> dict | None:
+        if self._task is not None:
+            self._queue.put_nowait(None)
+            await self._task
+        if self.audio is None or self.failed:
+            if not self.failed:
+                log.warning("음성을 받지 못해 전사를 보내지 않는다 stream=%s", self.stream_id)
+            return None
+        try:
+            segments = await run_in_threadpool(self.audio.finish)
+        except Exception:  # noqa: BLE001 - 영상 결과는 그대로 보낸다
+            log.exception("마지막 조각 전사 실패 stream=%s", self.stream_id)
+            return None
+        return transcript_payload(segments, self.stream_id, input_revision, received_ms=self.audio.received_ms)
+
+    async def _run(self) -> None:
+        while (samples := await self._queue.get()) is not None:
+            if self.failed:
+                continue
+            try:
+                await run_in_threadpool(self.audio.feed, samples)
+            except Exception:  # noqa: BLE001 - 남은 음성은 버리고 영상은 계속
+                log.exception("조각 전사 실패 stream=%s", self.stream_id)
+                self._fail()
+
+    def _fail(self) -> None:
+        self.failed = True
+        self._errors.append("STT_UNAVAILABLE")
+
+
+def _message_type(text: str) -> str | None:
     try:
-        return json.loads(text).get("type") == "end"
+        return json.loads(text).get("type")
     except (ValueError, AttributeError):
-        return False
+        return None
 
 
 async def _close(ws: WebSocket, code: int) -> None:
