@@ -1,5 +1,7 @@
 package com.interviewcoach.worker.feedback;
 
+import com.interviewcoach.common.speech.SpeechMetrics;
+
 import com.interviewcoach.worker.feedback.LanguageFeedback.Card;
 import com.interviewcoach.worker.feedback.LanguageFeedback.Followup;
 import com.interviewcoach.worker.feedback.LanguageFeedback.RubricResult;

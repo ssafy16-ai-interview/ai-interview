@@ -1,5 +1,7 @@
 package com.interviewcoach.worker.feedback;
 
+import com.interviewcoach.common.speech.SpeechMetrics;
+
 import org.junit.jupiter.api.Test;
 import org.springframework.ai.chat.messages.AssistantMessage;
 import org.springframework.ai.chat.model.ChatModel;

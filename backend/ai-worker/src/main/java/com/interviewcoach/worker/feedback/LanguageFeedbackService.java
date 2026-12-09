@@ -1,5 +1,7 @@
 package com.interviewcoach.worker.feedback;
 
+import com.interviewcoach.common.speech.SpeechMetrics;
+
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.chat.prompt.ChatOptions;

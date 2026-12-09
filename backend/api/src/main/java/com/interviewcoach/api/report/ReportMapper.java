@@ -1,5 +1,6 @@
 package com.interviewcoach.api.report;
 
+import com.interviewcoach.common.speech.SpeechMetrics;
 import java.util.List;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
@@ -12,7 +13,10 @@ interface ReportMapper {
     record Report(String id, int version, int revision, String status, String summary, String strengths,
                   String limitations, String model, String prompt, String rubric) {}
     record Card(String id, String category, String observation, String explanation, String suggestion) {}
-    record Span(String span_id, int sequence, int start_ms, int end_ms, String text) {}
+    record Span(String span_id, int sequence, int start_ms, int end_ms, String text) implements SpeechMetrics.Span {
+        @Override public int startMs() { return start_ms; }
+        @Override public int endMs() { return end_ms; }
+    }
     record Transcript(String id, int revision) {}
 
     @Select("""

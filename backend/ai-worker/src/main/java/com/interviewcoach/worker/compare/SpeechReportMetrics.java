@@ -1,6 +1,6 @@
 package com.interviewcoach.worker.compare;
 
-import com.interviewcoach.worker.feedback.SpeechMetrics;
+import com.interviewcoach.common.speech.SpeechMetrics;
 
 import java.util.List;
 

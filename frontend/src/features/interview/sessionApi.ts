@@ -46,6 +46,12 @@ export interface ServerReport {
   items: { id: string; category: string; observation: string; explanation: string; suggestion: string }[]
   versions?: { model: string }
 }
+export interface SpeechMetrics {
+  speaking_ms: number
+  syllables_per_min: number
+  filler_count: number
+  long_silence_count: number
+}
 export interface CreatedSession { session: ServerSession; root_round: ServerRound }
 export type CaptureMime = 'video/webm' | 'video/mp4'
 export interface VisionTicket { ticket: string; stream_id: string; ws_path: string }
@@ -98,7 +104,10 @@ export const sessionApi = {
   list: (filters: URLSearchParams) => request<{ items: SessionSummary[]; next_cursor: string | null }>(`/sessions?${filters}`),
   roundStatus: (id: string) => request<RoundStatus>(`/rounds/${encodeURIComponent(id)}/status`),
   report: (id: string) => request<ServerReport>(`/rounds/${encodeURIComponent(id)}/report`),
-  transcript: (id: string) => request<{ spans: { span_id: string; text: string }[] }>(`/rounds/${encodeURIComponent(id)}/transcript`),
+  transcript: (id: string) => request<{
+    spans: { span_id: string; text: string }[]
+    speech_metrics?: SpeechMetrics | null
+  }>(`/rounds/${encodeURIComponent(id)}/transcript`),
   followup: (id: string) => request<FollowupStatus>(`/rounds/${encodeURIComponent(id)}/followup-status`),
   addRound: (session: string, input: NewRoundInput, key: string) => request<ServerRound>(`/sessions/${encodeURIComponent(session)}/rounds`, {
     method: 'POST', headers: { 'Content-Type': 'application/json', 'Idempotency-Key': key }, body: JSON.stringify(input),

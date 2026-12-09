@@ -3,7 +3,7 @@ package com.interviewcoach.worker.messaging;
 import com.interviewcoach.worker.feedback.LanguageFeedback;
 import com.interviewcoach.worker.feedback.LanguageFeedback.Verdict;
 import com.interviewcoach.worker.feedback.RubricKey;
-import com.interviewcoach.worker.feedback.SpeechMetrics;
+import com.interviewcoach.common.speech.SpeechMetrics;
 import com.interviewcoach.worker.feedback.TranscriptSpan;
 import com.interviewcoach.worker.messaging.AnalysisMessages.AnalysisJob;
 import com.interviewcoach.worker.messaging.AnalysisMessages.AnalysisResult;

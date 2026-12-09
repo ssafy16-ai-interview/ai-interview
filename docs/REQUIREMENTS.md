@@ -23,7 +23,7 @@
 | MEDIA-02 | FE/AI | 환경 점검·촬영·실시간 전송 | FE-04, MEDIA-01, AI-01 | 승규(FE)·진영(vision 수신) | 진행 중 (GCE·GCS에서 120초 MP4 전체 보고서 27.1~33.8초, 30초 목표 4회 중 1회) | `visionAudio.test.mjs`, [MP4 검증](research/media-02-mp4.md), C-13·C-26·C-27 |
 | PIPE-01 | BE/AI | RabbitMQ 비동기 분석 | ENV-01, CORE-01 | 승규(api)·진영(worker) | 진행 중 (로컬 Mock 프로필에서 영상 확정·outbox 발행·결과 저장 연결. 실제 Worker 수신·확정 전사 조회와 운영 재시도 후속) | `AnalysisBrokerIntegrationTest`, `StoredAnalysisResultTest`, `MockInterviewIntegrationTest`, C-18 |
 | AI-03 | BE/AI | Spring AI 언어 피드백 | AI-01, PIPE-01 | 진영 | 진행 중 (ai-worker 언어 피드백 첫 구현: 판정·근거 ID 검증·꼬리질문 선택·말하기 지표, 단위 테스트 10개, GMS 1회 확인. 메시지 수신·저장 연결 남음) | `backend/ai-worker/.../feedback/`, `LanguageFeedbackServiceTest`·`FeedbackValidatorTest`·`SpeechMetricsTest` |
-| REPORT-01 | BE | 보고서 조립·상태·SSE | AI-02, AI-03, MEDIA-01 | 승규 | 진행 중 (본인 라운드 상태·언어 부분 보고서·전사 조회. 행동·영상 증빙 조립, SSE와 서버 처리 제한은 후속) | `ReportController`, `StoredAnalysisResultTest` |
+| REPORT-01 | BE | 보고서 조립·상태·SSE | AI-02, AI-03, MEDIA-01 | 승규 | 진행 중 (본인 라운드 상태·보고서·전사 조회, 확정 전사 기반 말하기 지표 표시. SSE는 후속) | `ReportController`, `StoredAnalysisResultTest`, C-28 |
 | FE-02 | FE | 분석·보고서·증빙 UI | REPORT-01, FE-01 | 승규 | 진행 중 (실계정 보고서·답변 전문·본인 영상 재생, 비언어 탭 준비·결과·제공 불가 상태 표시. 비언어 증빙 데이터 연결 후속) | `ServerRoundReport.vue` |
 | FLOW-01 | BE/FE/AI | 꼬리질문 2회·재답변·마치기 | FE-02, AI-03 | 승규(흐름·화면)·진영(꼬리질문 생성, ai-worker) | 진행 중 (서버 후보 미리보기·선택, 횟수 제한, 생성 응답 재사용·완료. 로컬 Mock HTTP 경로 검증) | `SessionFlow`, `MockInterviewIntegrationTest`, C-19 |
 | HISTORY-01 | BE/FE | 홈·면접 기록·기간 필터 | CORE-01, REPORT-01 | 승규 | 구현 (홈 최근 기록, 본인 세션 목록·상세, 상태·기간 필터, 커서, 보고서 링크, 제목·메모 서버 편집, 같은 기본 질문 녹화 시간 비교) | `SessionHistory`, `MockInterviewIntegrationTest`, `ServerInterviewHistory.vue`, C-20·C-24 |
