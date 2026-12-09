@@ -17,6 +17,21 @@ interface SessionDeletionMapper {
         """)
     String lockOwned(@Param("id") String id, @Param("user") String user);
 
+    record ExpiredSession(String id, String user) {}
+
+    @Select("""
+        SELECT id,user_id FROM sessions WHERE deleted_at IS NULL AND status NOT IN ('DELETING','DELETED')
+          AND expires_at <= UTC_TIMESTAMP(6)
+        ORDER BY expires_at,id LIMIT 50
+        """)
+    List<ExpiredSession> expiredSessions();
+
+    @Select("""
+        SELECT id FROM sessions WHERE id=#{id} AND user_id=#{user} AND deleted_at IS NULL
+          AND status NOT IN ('DELETING','DELETED') AND expires_at <= UTC_TIMESTAMP(6) FOR UPDATE
+        """)
+    String lockExpired(@Param("id") String id, @Param("user") String user);
+
     @Select("""
         SELECT id,status,progress FROM deletion_jobs
         WHERE target_type='SESSION' AND target_id=#{session} AND user_id=#{user}

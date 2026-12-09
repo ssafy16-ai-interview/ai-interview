@@ -5,7 +5,7 @@
 ## 버킷을 만든 뒤 연결하기
 
 1. Google Cloud 프로젝트에서 Cloud Storage와 IAM Service Account Credentials API를 사용할 수 있게 한다. 비공개 범용 버킷을 만들고 공개 액세스 차단과 균일한 버킷 수준 액세스를 적용한다. 앱에 넣을 값은 버킷 이름이다.
-2. Compute Engine의 API 서버에 적용할 서비스 계정을 만든 뒤 VM에 연결한다. 버킷 범위에서 객체 생성·읽기 권한을 부여하고, 재생 주소를 서명하도록 해당 계정에 `iam.serviceAccounts.signBlob` 권한을 부여한다. VM에서 Google API에 접근할 수 있는 범위도 설정한다. 운영 실행 시 Spring은 VM 메타데이터에서 단기 액세스 토큰을 얻는다.
+2. Compute Engine의 API 서버에 적용할 서비스 계정을 만든 뒤 VM에 연결한다. 버킷 범위에서 `storage.objects.create`, `storage.objects.get`, `storage.objects.delete` 권한을 부여하고, 재생 주소를 서명하도록 해당 계정에 `iam.serviceAccounts.signBlob` 권한을 부여한다. VM에서 Google API에 접근할 수 있는 범위도 설정한다. 운영 실행 시 Spring은 VM 메타데이터에서 단기 액세스 토큰을 얻는다.
 3. API 실행 설정에 Spring 속성 `media.gcs.bucket`과 `media.gcs.signer`를 넣는다. 서명자 값은 앞서 권한을 받은 서비스 계정 이메일이다. GCE Compose는 로컬 오버라이드 파일로 API 컨테이너에 다음 설정을 전달할 수 있다.
 
    ```yaml
@@ -17,16 +17,19 @@
 
    기존 GCE Compose 명령의 파일 목록 끝에 `-f <로컬 오버라이드 파일>`을 추가한다. 별도 Windows 개발 환경에서 실제 버킷을 테스트할 때는 두 속성에 더해 `media.gcs.access-token`으로 권한 있는 단기 OAuth 토큰을 일시적으로 전달할 수 있다. 토큰은 저장소와 로그에 남기지 않는다.
 
-4. 버킷 수명 주기에 `tmp/chunks/` 조각 만료와 `originals/` 원본 만료를 구성한다. DB의 재생 기한을 적용하는 것과 GCS의 물리 삭제는 별개로 검증한다.
+4. 앱은 만료 처리를 실행하고, 버킷 수명 주기는 업로드 성공 직후 DB 저장이 실패하는 등 앱에서 추적하지 못한 객체도 정리한다. `tmp/chunks/`와 `originals/`의 보관 기간을 앱 정책에 맞춘다. Soft Delete나 버전 관리가 켜져 있으면 일반 삭제 후에도 복구본 또는 이전 버전이 남을 수 있으므로 운영 보관 정책과 맞는지 별도로 검증한다. [Cloud Storage Soft Delete](https://docs.cloud.google.com/storage/docs/soft-delete)
 5. 실계정으로 짧은 답변을 녹화해 재생 버튼을 연다. 버킷에서 `originals/` 객체, MySQL에서 `media_assets`의 `READY` 행, 다른 계정으로 요청 시 404를 확인한다. 재생 주소 유효 시간은 최대 5분이다.
 
 ## 로컬에서 검증한 범위
 
 `MediaServiceTest`와 `MediaUploadIntegrationTest`는 합성 데이터만 사용한다. HTTP 대역과 실제 MySQL을 사용해 전송 응답 유실 후 재시도, 청크 중복, 원본 DB 기록 및 소유권 확인 뒤 V4 서명 요청을 검사했다. Edge의 가상 카메라와 합성 API 응답으로 답변 종료, 저장 실패 후 재시도, 완료 화면에서 재생 주소 요청을 확인했다. 실제 GCS 버킷과 권한이 준비되면 실제 객체 생성과 브라우저 재생을 검증해야 한다.
 
+12-09에는 같은 HTTP 대역으로 GCS 삭제 호출, 저장소 오류 후 재시도, 만료 영상의 재생 차단과 세션 유지, 세션 삭제 접수 후 객체·DB 정리를 검증했다. 삭제 응답 204와 이미 없는 객체의 404는 완료로 처리한다. 삭제 시 사용자 접근은 먼저 차단하며, 이미 발급된 서명 URL은 객체 삭제 완료 또는 URL 만료까지 유효할 수 있다.
+
 ## 공식 API 확인
 
 2026-12-07 확인. Java 21 HTTP 클라이언트와 Cloud Storage JSON API v1, IAM Credentials v1을 사용한다.
 
 - 원본과 청크를 생성할 때 GCS 조건부 생성과 전송 체크섬을 적용한다. [Objects insert](https://cloud.google.com/storage/docs/json_api/v1/objects/insert) · [체크섬 검증](https://cloud.google.com/storage/docs/data-validation)
+- 객체 제거는 2026-12-09 확인한 Cloud Storage JSON API v1 `Objects: delete`를 사용한다. [공식 API 문서](https://docs.cloud.google.com/storage/docs/json_api/v1/objects/delete)
 - VM 단기 자격 증명으로 API를 호출하고 IAM에 V4 서명을 위임한다. [Compute Engine 자격 증명](https://cloud.google.com/compute/docs/access/authenticate-workloads) · [GCS V4 서명](https://cloud.google.com/storage/docs/access-control/signing-urls-manually) · [IAM signBlob](https://cloud.google.com/iam/docs/reference/credentials/rest/v1/projects.serviceAccounts/signBlob)

@@ -62,7 +62,8 @@ class LocalVideoStorage implements VideoStorage {
         return resource;
     }
 
-    void remove(String key) throws IOException {
+    @Override
+    public void remove(String key) throws IOException {
         Files.deleteIfExists(object(key));
     }
 

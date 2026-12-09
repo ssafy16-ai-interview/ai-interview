@@ -32,6 +32,15 @@ public class SessionDeletion {
         var previous = store.forSession(session, user);
         if (previous != null) return accepted(previous.id());
         if (store.lockOwned(session, user) == null) throw missing();
+        return enqueue(user, session);
+    }
+
+    @Transactional
+    public void expire(String user, String session) {
+        if (users.lockUser(user) != null && store.lockExpired(session, user) != null) enqueue(user, session);
+    }
+
+    private Accepted enqueue(String user, String session) {
         String job = UUID.randomUUID().toString();
         store.markDeleting(session);
         store.cancelActive(session);

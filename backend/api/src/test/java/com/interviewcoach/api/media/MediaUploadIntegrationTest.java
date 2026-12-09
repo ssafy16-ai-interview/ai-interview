@@ -1,5 +1,6 @@
 package com.interviewcoach.api.media;
 
+import com.interviewcoach.api.session.SessionDeletion;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 import java.io.IOException;
@@ -14,6 +15,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.SecureRandom;
 import java.time.Instant;
+import java.time.Duration;
 import java.util.Base64;
 import java.util.HexFormat;
 import java.util.Map;
@@ -44,6 +46,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 class MediaUploadIntegrationTest {
@@ -53,9 +56,12 @@ class MediaUploadIntegrationTest {
     private static final Map<String, Stored> OBJECTS = new ConcurrentHashMap<>();
     private static final AtomicBoolean LOSE_CHUNK_REPLY = new AtomicBoolean(true);
     private static final AtomicReference<String> SIGNED = new AtomicReference<>();
+    private static final AtomicBoolean FAIL_DELETE = new AtomicBoolean();
     private static HttpServer server;
 
     @Autowired JdbcTemplate sql;
+    @Autowired MediaRetention retention;
+    @Autowired SessionDeletion deletion;
     @LocalServerPort int port;
     private final String owner = id();
     private final String stranger = id();
@@ -89,6 +95,8 @@ class MediaUploadIntegrationTest {
 
     @AfterEach
     void cleanup() {
+        sql.update("DELETE t FROM deletion_tombstones t JOIN deletion_jobs j ON j.id=t.deletion_job_id WHERE j.target_id=?", session);
+        sql.update("DELETE FROM deletion_jobs WHERE target_id=?", session);
         sql.update("DELETE c FROM upload_chunks c JOIN media_assets a ON c.media_id = a.id WHERE a.round_id = ?", round);
         sql.update("DELETE FROM media_assets WHERE round_id = ?", round);
         sql.update("DELETE FROM consent_records WHERE user_id = ?", owner);
@@ -96,6 +104,25 @@ class MediaUploadIntegrationTest {
         sql.update("DELETE FROM sessions WHERE id = ?", session);
         sql.update("DELETE FROM auth_token_families WHERE user_id IN (?, ?)", owner, stranger);
         sql.update("DELETE FROM users WHERE id IN (?, ?)", owner, stranger);
+    }
+
+    @Test
+    void repeatedExpiryQueuesOneSessionDeletion() {
+        account(owner);
+        sql.update("""
+            INSERT INTO sessions(id,user_id,settings_snapshot,policy_version,created_at,expires_at)
+            VALUES (?,?,JSON_OBJECT(),'test',UTC_TIMESTAMP(6)-INTERVAL 366 DAY,UTC_TIMESTAMP(6)-INTERVAL 1 DAY)
+            """, session, owner);
+
+        deletion.expire(owner, session);
+        deletion.expire(owner, session);
+        assertThat(sql.queryForObject("SELECT COUNT(*) FROM deletion_jobs WHERE target_id=?", Integer.class, session))
+            .isEqualTo(1);
+        await().atMost(Duration.ofSeconds(15)).untilAsserted(() -> {
+            assertThat(sql.queryForObject("SELECT status FROM deletion_jobs WHERE target_id=?", String.class, session))
+                .isEqualTo("SUCCEEDED");
+            assertThat(sql.queryForObject("SELECT COUNT(*) FROM sessions WHERE id=?", Integer.class, session)).isZero();
+        });
     }
 
     @Test
@@ -150,6 +177,40 @@ class MediaUploadIntegrationTest {
             assertThat(data(signed).path("url").asString()).startsWith("https://storage.googleapis.com/test-bucket/" + original + "?")
                 .contains("X-Goog-Expires=300", "X-Goog-Signature=010203");
             assertThat(SIGNED.get()).startsWith("GOOG4-RSA-SHA256\n").contains("/auto/storage/goog4_request\n");
+
+            sql.update("""
+                UPDATE media_assets SET created_at=UTC_TIMESTAMP(6)-INTERVAL 31 DAY,
+                    expires_at=UTC_TIMESTAMP(6)-INTERVAL 1 DAY WHERE id=?
+                """, media);
+            sql.update("""
+                UPDATE upload_chunks SET received_at=UTC_TIMESTAMP(6)-INTERVAL 2 DAY,
+                    expires_at=UTC_TIMESTAMP(6)-INTERVAL 1 DAY WHERE media_id=?
+                """, media);
+            FAIL_DELETE.set(true);
+            retention.expireMedia();
+            assertThat(OBJECTS).containsKey(original);
+            assertThat(request(client, playback, ownerToken, "GET", null, null).statusCode()).isEqualTo(410);
+            retention.expireMedia();
+            retention.expireMedia();
+            assertThat(OBJECTS).doesNotContainKeys(original, "tmp/chunks/" + media + "/0-" + sha);
+            assertThat(sql.queryForObject("SELECT status FROM media_assets WHERE id=?", String.class, media)).isEqualTo("EXPIRED");
+            assertThat(request(client, "/sessions/" + session, ownerToken, "GET", null, null).statusCode()).isEqualTo(200);
+
+            String asset = id();
+            String audio = "derived/" + asset;
+            OBJECTS.put(audio, new Stored(bytes, "audio/webm", ""));
+            sql.update("""
+                INSERT INTO media_assets(id,round_id,kind,mime_type,object_key,status,size_bytes,duration_ms,checksum)
+                VALUES(?,?,'AUDIO','audio/webm',?,'READY',?,750,?)
+                """, asset, round, audio, bytes.length, sha);
+            assertThat(request(client, "/sessions/" + session, ownerToken, "DELETE", null, null).statusCode()).isEqualTo(202);
+            assertThat(request(client, "/sessions/" + session, ownerToken, "GET", null, null).statusCode()).isEqualTo(404);
+            await().atMost(Duration.ofSeconds(15)).untilAsserted(() -> {
+                assertThat(sql.queryForObject("SELECT status FROM deletion_jobs WHERE target_id=?", String.class, session))
+                    .isEqualTo("SUCCEEDED");
+                assertThat(OBJECTS).doesNotContainKey(audio);
+                assertThat(sql.queryForObject("SELECT COUNT(*) FROM sessions WHERE id=?", Integer.class, session)).isZero();
+            });
         }
     }
 
@@ -185,6 +246,11 @@ class MediaUploadIntegrationTest {
                 else info(exchange, key, stored);
             } else {
                 String key = path.substring(path.indexOf("/o/") + 3);
+                if ("DELETE".equals(exchange.getRequestMethod())) {
+                    if (FAIL_DELETE.getAndSet(false)) reply(exchange, 503, new byte[0]);
+                    else reply(exchange, OBJECTS.remove(key) == null ? 404 : 204, new byte[0]);
+                    return;
+                }
                 Stored stored = OBJECTS.get(key);
                 if (stored == null) reply(exchange, 404, new byte[0]);
                 else if ("alt=media".equals(exchange.getRequestURI().getQuery())) reply(exchange, 200, stored.body());
@@ -220,6 +286,7 @@ class MediaUploadIntegrationTest {
             .header("Authorization", "Bearer " + token);
         if (body != null) request.header("Content-Type", sha == null ? "application/json" : "application/octet-stream");
         if (sha != null) request.header("X-Content-SHA256", sha);
+        if ("DELETE".equals(method)) request.header("Idempotency-Key", "media-purge-test");
         return client.send(request.method(method, body == null ? HttpRequest.BodyPublishers.noBody() : HttpRequest.BodyPublishers.ofByteArray(body))
             .build(), HttpResponse.BodyHandlers.ofString());
     }

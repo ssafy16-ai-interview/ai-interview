@@ -142,6 +142,13 @@ class MediaStorage implements VideoStorage {
         return storage.resolve("/storage/v1/b/" + encode(bucket) + "/o/" + encode(key));
     }
 
+    @Override
+    public void remove(String key) {
+        requireConfigured();
+        int status = send(authenticated(object(key)).DELETE().build(), HttpResponse.BodyHandlers.discarding()).statusCode();
+        if (status != 204 && status != 404) throw unavailable();
+    }
+
     private HttpRequest.Builder authenticated(URI uri) {
         return HttpRequest.newBuilder(uri).timeout(REQUEST_TIMEOUT).header("Authorization", "Bearer " + token());
     }
