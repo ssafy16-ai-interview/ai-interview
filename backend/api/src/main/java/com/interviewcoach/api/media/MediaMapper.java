@@ -15,6 +15,23 @@ interface MediaMapper {
                  Integer duration, String manifestHash, Integer expectedChunks, LocalDateTime expiresAt,
                  LocalDateTime uploadExpiresAt, int answerLimit, String roundStatus) {}
     record Chunk(int sequence, String key, String checksum, int byteCount) {}
+    record AnalysisOriginal(String key, long size) {}
+
+    @Select("""
+        SELECT a.object_key AS `key`, a.size_bytes AS size
+        FROM media_assets a JOIN rounds r ON r.id = a.round_id
+        JOIN sessions s ON s.id = r.session_id AND s.user_id = r.user_id
+        JOIN users u ON u.id = r.user_id AND u.status = 'ACTIVE'
+        WHERE a.id = #{media} AND r.id = #{round} AND r.input_revision = #{revision}
+            AND r.status IN ('FINALIZING','ANALYZING','PARTIAL_READY') AND s.status = 'ACTIVE'
+            AND s.deleted_at IS NULL AND s.expires_at > UTC_TIMESTAMP(6)
+            AND a.status = 'READY' AND a.kind = 'ORIGINAL_VIDEO' AND a.mime_type = 'video/mp4'
+            AND a.deleted_at IS NULL AND a.expires_at > UTC_TIMESTAMP(6)
+            AND (SELECT accepted FROM consent_records WHERE user_id = r.user_id AND purpose = 'RECORDING_STORAGE'
+                ORDER BY recorded_at DESC, id DESC LIMIT 1) = TRUE
+        """)
+    AnalysisOriginal analysisOriginal(@Param("round") String round, @Param("media") String media,
+                                      @Param("revision") int revision);
 
     @Select("SELECT id FROM users WHERE id = #{user} AND status = 'ACTIVE' FOR UPDATE")
     String lockUser(@Param("user") String user);

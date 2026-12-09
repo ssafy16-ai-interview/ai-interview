@@ -23,6 +23,7 @@ class InternalSecurity {
             .requestCache(AbstractHttpConfigurer::disable)
             .logout(AbstractHttpConfigurer::disable)
             .authorizeHttpRequests(requests -> requests
+                .requestMatchers(org.springframework.http.HttpMethod.GET, "/internal/v1/rounds/*/originals/*").permitAll()
                 .requestMatchers(org.springframework.http.HttpMethod.POST, "/internal/v1/rounds/*/observations",
                     "/internal/v1/rounds/*/transcripts").permitAll()
                 .anyRequest().denyAll())

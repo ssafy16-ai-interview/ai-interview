@@ -7,7 +7,7 @@ info:
     `POST /internal/v1/rounds/{round_id}/observations` 이다.
     - 외부 gateway 는 `/internal/**` 를 차단한다. 서비스 인증만 받는다.
     - 이 API 는 "후보 관측"만 받는다. 검증 완료(verification)는 받지 않는다(VISION_VERIFY 결과를 Java 가 커밋).
-    - 영상 바이너리·랜드마크 원본 좌표는 보내지 않는다. 원시 특징은 vision 이 S3 에 쓰고
+    - 관찰·전사 요청에는 영상 바이너리·랜드마크 원본 좌표를 넣지 않는다. 원시 특징은 vision 이 S3 에 쓰고
       observation_batches.object_key 로 참조한다(V1 C5).
     - 노션 원문에 없는 것은 description 에 "제안" 으로 표시했다. 승규 확인 후 확정한다.
 servers:
@@ -15,6 +15,35 @@ servers:
 security:
   - internalBearer: []
 paths:
+  /internal/v1/rounds/{round_id}/originals/{media_id}:
+    get:
+      operationId: getStoredMp4
+      summary: "[제안] 저장이 완료된 원본 MP4를 vision에 제공한다"
+      parameters:
+        - name: round_id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: media_id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: revision
+          in: query
+          required: true
+          schema: { type: integer, minimum: 1 }
+      responses:
+        '200':
+          description: 저장된 MP4 본문과 Content-Length (최대 200 MiB).
+          content:
+            video/mp4:
+              schema: { type: string, format: binary }
+        '401':
+          description: 서비스 토큰이 없거나 틀림
+        '404':
+          description: 라운드·리비전과 일치하며 읽을 수 있는 원본이 없음
+        '503':
+          description: 저장소에 연결할 수 없음
   /internal/v1/rounds/{round_id}/observations:
     post:
       operationId: postObservationBatch
@@ -62,7 +91,7 @@ paths:
       operationId: postSttTranscript
       summary: "[제안] 녹화 중 조각 STT 결과(한 스트림 전체)를 받는다"
       description: |
-        - vision 이 녹화 중 20초 조각으로 전사하고(DECISIONS 12-07), 녹화가 끝나면 관찰 배치 다음에 한 번 보낸다.
+        - 실시간 녹화 중에는 20초 조각으로 전사한다. 기존 MP4는 파일을 디코드해 전사를 한 번 보낸다. 언어 평가는 파일의 관찰 배치보다 먼저 시작할 수 있다.
         - api 는 transcript_revisions(source=STT, status=FINAL, model_version) + transcript_spans 로 저장하고
           LLM_EVALUATE 작업을 만든다. ai-worker 는 이 전사를 api 내부 API 로 읽는다(PREDEV (B)).
         - 멱등: 같은 (round_id, stream_id) 를 다시 보내면 처음 만든 전사 버전을 duplicate=true 로 돌려준다.

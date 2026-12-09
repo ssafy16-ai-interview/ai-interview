@@ -11,7 +11,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 /**
  * 조각 STT 전사(vision → /internal/.../transcripts)와 원본 영상이 모두 준비되면 LLM_EVALUATE 작업을
- * outbox 에 넣고, 1초마다 RabbitMQ 로 보낸다. 둘 중 늦게 끝난 쪽이 {@link #enqueueIfReady} 를 부른다.
+ * outbox 에 넣고, 0.5초마다 RabbitMQ 로 보낸다. 둘 중 늦게 끝난 쪽이 {@link #enqueueIfReady} 를 부른다.
  * Mock 프로필의 합성 전사 흐름(MockInterviewAnalysis)은 STT 전사가 있으면 물러난다.
  */
 @Component
@@ -48,7 +48,7 @@ public class EvaluationQueue {
         store.enqueue(job.eventId().toString(), job.jobId().toString(), roundId, json.writeValueAsString(wire));
     }
 
-    @Scheduled(fixedDelay = 1000)
+    @Scheduled(fixedDelay = 500)
     @Transactional
     public void dispatch() {
         var event = store.nextOutbox();

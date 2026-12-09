@@ -59,6 +59,8 @@ bash scripts/check.sh
 - MEDIA-02: 실계정 첫 질문의 촬영 시작 API는 `RECORDING`과 `started_at`을, 수동 종료와 시간 만료가 쓰는 임시 종료 API는 `FINALIZING`과 `ended_at`을 저장한다. 이후 MEDIA-01 영상 업로드를 시도한다. 시작·종료 재시도는 저장한 시각을 유지한다. 설정에서 이전 촬영을 명시적으로 정리하면 다음 면접을 시작할 수 있다.
 - MEDIA-02 실계정 촬영은 입장권으로 같은 출처의 Vision WebSocket에 접속하고 JPEG와 16kHz PCM을 보낸다. 답변 종료 시 남은 PCM과 종료 메시지를 전송하고, 원본은 기존 업로드 API에 별도로 저장한다. 로컬 합성 모드에서는 Vision 전송을 건너뛴다.
 - MEDIA-02 검증: MySQL 통합 테스트에서 본인 소유권, 역순 호출·지원하지 않는 형식 거부, 상태와 두 시각의 DB 일치, 재시도 및 정리 후 신규 면접을 확인했다. Edge 가상 장치로 시작·종료 응답을 각각 유실시켜 재시도 결과를 확인했고, 종료 성공 후 화면 이동과 브라우저 시계를 앞당긴 제한 시간 자동 종료를 검증했다.
+- MEDIA-02 실시간 촬영: 실제 계정에서 같은 출처의 `/ws/video`로 10fps JPEG와 16kHz 모노 PCM을 보낸다. 기본 120초, 설정 범위 30~300초다. 프론트는 종료 시 남은 PCM을 보낸 뒤 `end`를 보내고 원본 업로드를 진행한다. 로컬 Vite는 기본 포트 8000의 vision으로 프록시하며 실제 서버 분석·보고서 검증은 [측정 기록](research/media-02-browser.md)을 참고한다.
+- MEDIA-02 기존 MP4: 면접 설정에서 답변 파일을 선택한다. 인증된 vision이 GCS에서 확정한 원본을 읽고 음성과 영상을 병렬로 분석한다. 서울 GCE와 실제 GCS·GMS를 사용한 120초 파일의 최적화 전후 측정과 모델 정확도 비교는 [MP4 검증 기록](research/media-02-mp4.md)에 있다.
 - MEDIA-01은 이메일 실계정 답변 종료 후 GCS 청크 업로드를 요청하고 원본을 검증해 `media_assets`에 저장한다. 완료 화면에서 본인 재생 주소를 요청할 수 있다. 실제 버킷·IAM·브라우저의 원격 재생과 물리 삭제는 미검증이다. 정식 분석 발행, 저장 영상의 면접 기록 내 서버 탐색, 촬영한 탭을 닫은 후 미완료 업로드 복구는 후속이다. [GCS 설정 및 검증](research/media-01-gcs.md)
 - DEPLOY-01의 단일 VM Compose에서 Caddy는 Vue 정적 빌드를 제공하고 `/api/*`와 `/ws/video`를 각각 API와 Vision으로 전달한다. `ai` 프로필은 Worker와 Vision을 켠다. 실제 GCP VM 배포는 미검증이다.
 - 12-09 DEPLOY-01·MEDIA-02 검증: Edge 합성 장치에서 API 입장권과 Vision WebSocket 대역으로 JPEG 22장, PCM 3개, 종료 메시지 전송을 확인했다. 로컬 MySQL·RabbitMQ에서 녹화 원본의 업로드·재생도 확인했다. Vite 로컬 프록시 기본 Vision 주소는 `ws://127.0.0.1:8000`이다. 실제 GCE·GCS 연결 정보와 검증 절차는 [GCE 배포 문서](deploy-gce.md)에 있다.

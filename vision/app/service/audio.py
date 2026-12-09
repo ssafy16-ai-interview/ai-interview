@@ -7,6 +7,7 @@
 
 from __future__ import annotations
 
+from functools import cached_property
 from pathlib import Path
 
 import numpy as np
@@ -23,6 +24,11 @@ MAX_SAMPLES = MAX_AUDIO_MS * SAMPLE_RATE // 1000
 MODEL_SIZE = "small"
 MODEL_REVISION = "536b0662742c02347bc0e980a01041f333bce120"
 MODEL_VERSION = "faster-whisper-small-int8@536b066"
+RECORDED_MODEL_REVISION = "ebe41f70d5b6dfa9166e2c581c45c9c0cfc57b66"
+RECORDED_MODEL_VERSION = "faster-whisper-base-batch-int8@ebe41f7"
+SHORT_RECORDING_MODEL_REVISION = "d90ca5fe260221311c53c58e660288d3deb8d356"
+SHORT_RECORDING_MODEL_VERSION = "faster-whisper-tiny-batch-int8@d90ca5f"
+SHORT_RECORDING_MAX_SAMPLES = 120_100 * SAMPLE_RATE // 1000  # 2 minutes plus AAC padding
 
 
 class AudioStream:
@@ -109,6 +115,8 @@ class WhisperEngine:
 
     def __init__(self, model_dir: Path | None, cpu_threads: int = 4, num_workers: int = 2):
         from faster_whisper import WhisperModel
+        self._model_dir = model_dir
+        self._cpu_threads = cpu_threads
         # model_dir 이 있으면(Docker) 빌드 때 받은 파일만 쓴다. 없으면 기본 캐시에서 찾고 없으면 받는다
         self.model = WhisperModel(MODEL_SIZE, device="cpu", compute_type="int8", cpu_threads=cpu_threads,
                                   num_workers=num_workers, revision=MODEL_REVISION,
@@ -119,3 +127,29 @@ class WhisperEngine:
         segments, _ = self.model.transcribe(audio, language="ko", beam_size=1, vad_filter=True,
                                             condition_on_previous_text=False)
         return [(s.start, s.end, s.text) for s in segments]  # 제너레이터라 여기서 실제로 전사한다
+
+    def _recorded_pipeline(self, size: str, revision: str, threads: int):
+        from faster_whisper import BatchedInferencePipeline, WhisperModel
+
+        model = WhisperModel(size, device="cpu", compute_type="int8", cpu_threads=threads,
+                             num_workers=1, revision=revision,
+                             download_root=str(self._model_dir) if self._model_dir else None,
+                             local_files_only=self._model_dir is not None)
+        return BatchedInferencePipeline(model)
+
+    @cached_property
+    def recorded_model(self):
+        return self._recorded_pipeline("base", RECORDED_MODEL_REVISION, self._cpu_threads)
+
+    @cached_property
+    def short_recording_model(self):
+        return self._recorded_pipeline("tiny", SHORT_RECORDING_MODEL_REVISION, min(3, self._cpu_threads))
+
+    def transcribe_recording(self, audio: np.ndarray) -> tuple[list[tuple[float, float, str]], str]:
+        # The whole waveform is available. Keep segment timestamps and decode independent windows in one batch.
+        short = audio.size <= SHORT_RECORDING_MAX_SAMPLES
+        pipeline = self.short_recording_model if short else self.recorded_model
+        version = SHORT_RECORDING_MODEL_VERSION if short else RECORDED_MODEL_VERSION
+        segments, _ = pipeline.transcribe(audio, language="ko", beam_size=1, vad_filter=True,
+                                         without_timestamps=False, batch_size=8)
+        return [(s.start, s.end, s.text) for s in segments], version

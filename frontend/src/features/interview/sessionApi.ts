@@ -114,8 +114,9 @@ export const sessionApi = {
   endCapture: (id: string) => request<{ round_id: string; status: 'FINALIZING'; started_at: string; ended_at: string; input_revision: number }>(
     `/rounds/${encodeURIComponent(id)}/end-capture`, { method: 'POST' },
   ),
-  visionTicket: (id: string, signal: AbortSignal) => request<VisionTicket>(
-    `/rounds/${encodeURIComponent(id)}/vision-ticket`, { method: 'POST', signal },
+  visionTicket: (id: string, signal: AbortSignal, mediaId?: string) => request<VisionTicket>(
+    `/rounds/${encodeURIComponent(id)}/vision-ticket${mediaId ? `?media_id=${encodeURIComponent(mediaId)}` : ''}`,
+    { method: 'POST', cache: 'no-store', signal },
   ),
   cancelRoot: (id: string) => request<{ round_id: string; status: string }>(`/rounds/${encodeURIComponent(id)}/cancel`, { method: 'POST' }),
 }

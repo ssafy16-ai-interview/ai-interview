@@ -34,6 +34,17 @@ const cancelled = computed(() => status.value?.status === 'CANCELLED')
 const waitingTooLong = computed(() => (status.value?.elapsed_since_finish_ms ?? 0) >= 120_000)
 const backLink = computed(() => ({ name: 'history-session', params: { sessionId: route.params.sessionId }, query: route.query }))
 
+watch(report, current => {
+  if (!current || !status.value) return
+  const prefix = `interview:${status.value.round_id}`
+  const uploadStarted = `${prefix}:upload-started`
+  const start = performance.getEntriesByName(uploadStarted, 'mark').length ? uploadStarted : `${prefix}:ended`
+  const measure = `${prefix}:${current.status.toLowerCase()}-visible`
+  if (performance.getEntriesByName(start, 'mark').length && !performance.getEntriesByName(measure, 'measure').length) {
+    performance.measure(measure, start)
+  }
+}, { flush: 'post' })
+
 function feedbackLink(nonverbal: boolean) {
   return { name: 'history-round', params: route.params, query: { ...route.query, feedback: nonverbal ? 'nonverbal' : undefined } }
 }
@@ -161,7 +172,7 @@ watch(() => [route.params.sessionId, route.params.roundNumber, refresh.value], a
         }
         if (active && !failed.value && !cancelled.value && !['CREATED', 'RECORDING'].includes(snapshot.status)
           && snapshot.elapsed_since_finish_ms < 300_000) {
-          timer = window.setTimeout(() => { void update() }, 3000)
+          timer = window.setTimeout(() => { void update() }, route.query.media ? 500 : 3000)
         }
       } catch {
         if (!active) return

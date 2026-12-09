@@ -45,6 +45,9 @@ class MediaPipeAnalyzer:
         img = cv2.imdecode(np.frombuffer(jpeg, np.uint8), cv2.IMREAD_COLOR)
         if img is None:
             raise FrameError("BAD_JPEG", "JPEG 를 풀 수 없다")
+        return self.analyze_image(img, rotation_deg, capture_ms)
+
+    def analyze_image(self, img: np.ndarray, rotation_deg: int, capture_ms: int) -> dict:
         if rotation_deg in _ROTATE:
             img = cv2.rotate(img, _ROTATE[rotation_deg])
         rgb = cv2.cvtColor(img, cv2.COLOR_BGR2RGB)

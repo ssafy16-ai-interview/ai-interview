@@ -41,7 +41,7 @@ ai-interview/
 ```text
 frontend/
 ├── package.json
-├── vite.config.ts
+├── vite.config.js                   # 로컬 /api HTTP 및 /ws/video WebSocket 프록시
 ├── tsconfig.json
 ├── .env.example
 ├── public/
