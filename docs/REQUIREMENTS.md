@@ -33,7 +33,7 @@
 | DATA-01 | BE | 삭제·철회·보관 만료 | AUTH-01, MEDIA-01, RAG-01 | 승규 | 진행 중 (본인 세션·계정 삭제, 영상·조각·세션 자동 만료, GCS 삭제 API 연동. 실제 버킷의 보관 정책 검증 후속) | `SessionDeletion`, `SessionPurge`, `MediaRetention`, `MediaUploadIntegrationTest`, C-23·C-25 |
 | QA-01 | 공통 | 핵심 흐름 통합 검증 | FE-02, FLOW-01, HISTORY-01, COMPARE-01, CHAT-01, DATA-01 | 둘 다 | 미착수 | |
 | PERF-01 | 공통 | 동시성·2분 목표 검증 | AI-01, QA-01 | 둘 다 | 미착수 | |
-| DEPLOY-01 | 공통 | Compute Engine 배포·운영 인수 | ENV-01, QA-01, PERF-01 | 둘 다 | 진행 중 (단일 VM 실행 구성, 실제 VM 검증과 영상 파이프라인 후속) | `infra/compose/compose.gce.yml`, C-15 |
+| DEPLOY-01 | 공통 | Compute Engine 배포·운영 인수 | ENV-01, QA-01, PERF-01 | 둘 다 | 진행 중 (단일 VM에서 Vue·API·Vision·Worker와 GCS 설정 전달 확인, 실제 GCE·GCS 종단 검증 후속) | `infra/compose/compose.gce.yml`, `docs/deploy-gce.md`, C-15 |
 
 ## 제출 요건
 
