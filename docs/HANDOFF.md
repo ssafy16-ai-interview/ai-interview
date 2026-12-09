@@ -62,6 +62,7 @@ bash scripts/check.sh
 - MEDIA-02 실시간 촬영: 실제 계정에서 같은 출처의 `/ws/video`로 10fps JPEG와 16kHz 모노 PCM을 보낸다. 기본 120초, 설정 범위 30~300초다. 프론트는 종료 시 남은 PCM을 보낸 뒤 `end`를 보내고 원본 업로드를 진행한다. 로컬 Vite는 기본 포트 8000의 vision으로 프록시하며 실제 서버 분석·보고서 검증은 [측정 기록](research/media-02-browser.md)을 참고한다.
 - MEDIA-02 기존 MP4: 면접 설정에서 답변 파일을 선택한다. 인증된 vision이 GCS에서 확정한 원본을 읽고 음성과 영상을 병렬로 분석한다. 서울 GCE와 실제 GCS·GMS를 사용한 120초 파일의 최적화 전후 측정과 모델 정확도 비교는 [MP4 검증 기록](research/media-02-mp4.md)에 있다.
 - REPORT-01 언어 보고서는 확정 전사의 발화 시간, 말 속도, 군말, 3초 이상 침묵을 표시한다. Worker와 전사 조회 API가 `backend/common`의 계산식을 함께 사용한다. 비언어 탭은 서버가 제공한 관측 품질 안내도 보여준다.
+- 12-09 운영 MP4 검증: 26초 합성 인물 영상에서 시선 벗어남·고개 돌림·얼굴 쪽 손 이동 카드 3종을 확인했다. 팀 촬영본의 120초 편집 영상은 GCS 저장 5.218초, 영상 관측 31.238초를 기록했다. GMS 키 만료로 언어 평가가 실패해 전체 보고서 시간은 남아 있다. 새 키 반영 후 같은 입력으로 재측정한다. [실측 결과와 현재 증빙 동작](research/media-02-mp4.md)
 - MEDIA-01은 이메일 실계정 답변 종료 후 GCS 청크 업로드를 요청하고 원본을 검증해 `media_assets`에 저장한다. 완료 화면에서 본인 재생 주소를 요청할 수 있다. 실제 버킷·IAM·브라우저의 원격 재생과 물리 삭제는 미검증이다. 정식 분석 발행, 저장 영상의 면접 기록 내 서버 탐색, 촬영한 탭을 닫은 후 미완료 업로드 복구는 후속이다. [GCS 설정 및 검증](research/media-01-gcs.md)
 - DEPLOY-01의 단일 VM Compose에서 Caddy는 Vue 정적 빌드를 제공하고 `/api/*`와 `/ws/video`를 각각 API와 Vision으로 전달한다. `ai` 프로필은 Worker와 Vision을 켠다. 실제 GCP VM 배포는 미검증이다.
 - 12-09 DEPLOY-01·MEDIA-02 검증: Edge 합성 장치에서 API 입장권과 Vision WebSocket 대역으로 JPEG 22장, PCM 3개, 종료 메시지 전송을 확인했다. 로컬 MySQL·RabbitMQ에서 녹화 원본의 업로드·재생도 확인했다. Vite 로컬 프록시 기본 Vision 주소는 `ws://127.0.0.1:8000`이다. 실제 GCE·GCS 연결 정보와 검증 절차는 [GCE 배포 문서](deploy-gce.md)에 있다.
