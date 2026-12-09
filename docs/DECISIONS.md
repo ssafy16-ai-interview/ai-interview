@@ -35,5 +35,6 @@
 | 2026-12-07 | `/internal/*` 는 고정 Bearer 토큰(`INTERNAL_API_TOKEN`)으로 인증한다 | 같은 VM·내부망 서비스끼리 가장 단순한 방식. 외부 노출은 Caddy 가 `/api/*`·`/ws/video` 만 넘겨 막는다 | mTLS, 서비스별 JWT | `contracts/openapi/internal.yaml` |
 | 2026-12-07 | 프레임 `rotation_deg` 는 "JPEG 를 바로 세우려면 시계 방향으로 돌릴 각도"이고, canvas 에 바로 그려 인코딩하면 0 이다. 관찰 배치의 10초 범위는 이벤트 start_ms 기준이며 이벤트 길이는 제한하지 않는다. 품질(quality)은 마지막 배치에만 싣는다 | 같은 필드를 FE·vision·api 가 다르게 읽지 않게 하기 위해 | 기기 방향 그대로 전달, 이벤트를 10초 경계에서 자르기 | 같은 계약 파일, `vision/app/service/session.py` |
 | 2026-12-07 | 조각 STT 용 음성은 같은 `/ws/video` 에 audio 헤더 + PCM s16le 16kHz mono 바이너리로 보낸다(순번은 프레임과 따로) | 연결·입장권을 하나로 유지하고, 브라우저에서 인코딩 없이 보낼 수 있어서 | 음성 전용 WebSocket, Opus 인코딩 | 같은 계약 파일. vision 수신 구현은 후속 |
+| 2026-12-09 | DATA-01은 기존 삭제 큐에 세션 만료를 등록하고 영상·업로드 조각 만료는 별도로 처리한다 | 영상 보관 기간이 끝나도 텍스트 결과는 보존해야 한다 | 전체 세션 데이터를 한 번에 만료 | `MediaUploadIntegrationTest` |
 
 - 2026-12-07 (FLOW-01) 꼬리질문 발행 원본을 가장 최근 라운드로 제한한다. 취소한 꼬리질문도 사용 횟수와 라운드 순서를 유지한다.

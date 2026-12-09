@@ -2,15 +2,16 @@ package com.interviewcoach.api.media;
 
 import java.io.IOException;
 import java.util.List;
-import org.springframework.context.annotation.Profile;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
 
 @Component
-@Profile("mock-interview")
-class LocalSessionPurge {
+class SessionPurge {
+    private static final Logger log = LoggerFactory.getLogger(SessionPurge.class);
     private static final List<String> REMOVE_SESSION_DATA = List.of(
         "DELETE FROM session_baselines WHERE session_id=?",
         """
@@ -42,31 +43,32 @@ class LocalSessionPurge {
         "DELETE o FROM observation_quality o JOIN rounds r ON r.id=o.round_id WHERE r.session_id=?",
         "DELETE b FROM behavior_events b JOIN rounds r ON r.id=b.round_id WHERE r.session_id=?",
         "DELETE c FROM upload_chunks c JOIN media_assets a ON a.id=c.media_id JOIN rounds r ON r.id=a.round_id WHERE r.session_id=?",
-        "DELETE a FROM media_assets a JOIN rounds r ON r.id=a.round_id WHERE r.session_id=?",
         "DELETE FROM idempotency_keys WHERE response_body->>'$.session.id'=?"
     );
     private final JdbcTemplate db;
     private final TransactionTemplate transaction;
-    private final LocalVideoStorage files;
+    private final VideoStorage files;
+    private final boolean localStorage;
 
-    LocalSessionPurge(JdbcTemplate db, TransactionTemplate transaction, LocalVideoStorage files) {
+    SessionPurge(JdbcTemplate db, TransactionTemplate transaction, VideoStorage files) {
         this.db = db;
         this.transaction = transaction;
         this.files = files;
+        this.localStorage = files instanceof LocalVideoStorage;
     }
 
     record Target(String id, String session, int attempt) {}
     record AccountTarget(String id, String user, int attempt) {}
 
-    @Scheduled(fixedDelay = 1500)
+    @Scheduled(fixedDelay = 1500, scheduler = "mediaMaintenanceScheduler")
     void process() {
         var candidates = db.query("""
             SELECT j.id,j.session_id,j.attempt FROM deletion_jobs j
             WHERE j.target_type='SESSION' AND j.status='QUEUED' AND j.next_attempt_at <= UTC_TIMESTAMP(6)
               AND NOT EXISTS (SELECT 1 FROM rounds r JOIN media_assets m ON m.round_id=r.id
-                WHERE r.session_id=j.session_id AND NOT (r.capture_config->>'$.object_storage' <=> 'mock-local'))
+                WHERE r.session_id=j.session_id AND (r.capture_config->>'$.object_storage' <=> 'mock-local') <> ?)
             ORDER BY j.requested_at,j.id LIMIT 1
-            """, (row, n) -> new Target(row.getString(1), row.getString(2), row.getInt(3)));
+            """, (row, n) -> new Target(row.getString(1), row.getString(2), row.getInt(3)), localStorage);
         if (candidates.isEmpty()) return;
         Target target = candidates.getFirst();
         try {
@@ -79,6 +81,7 @@ class LocalSessionPurge {
                 purge(target);
             });
         } catch (RuntimeException unable) {
+            log.warn("Session purge failed (attempt {})", target.attempt() + 1);
             db.update("""
                 UPDATE deletion_jobs SET status=?, attempt=attempt+1,
                     next_attempt_at=UTC_TIMESTAMP(6)+INTERVAL 10 SECOND
@@ -87,7 +90,7 @@ class LocalSessionPurge {
         }
     }
 
-    @Scheduled(fixedDelay = 2000)
+    @Scheduled(fixedDelay = 2000, scheduler = "mediaMaintenanceScheduler")
     void purgeAccount() {
         var candidates = db.query("""
             SELECT j.id,j.user_id,j.attempt FROM deletion_jobs j JOIN users u ON u.id=j.user_id
@@ -128,6 +131,7 @@ class LocalSessionPurge {
                     """, target.id());
             });
         } catch (RuntimeException unable) {
+            log.warn("Account purge failed (attempt {})", target.attempt() + 1);
             db.update("""
                 UPDATE deletion_jobs SET status=?,attempt=attempt+1,next_attempt_at=UTC_TIMESTAMP(6)+INTERVAL 10 SECOND
                 WHERE id=? AND status='QUEUED' AND attempt=?
@@ -145,12 +149,19 @@ class LocalSessionPurge {
         try {
             for (String path : paths) files.remove(path);
         } catch (IOException unable) {
-            throw new IllegalStateException("Cannot remove local interview files", unable);
+            throw new IllegalStateException("Cannot remove interview files", unable);
         }
     }
 
     private void purge(Target target) {
         REMOVE_SESSION_DATA.forEach(statement -> db.update(statement, target.session()));
+        while (db.update("""
+            DELETE a FROM media_assets a JOIN rounds r ON r.id=a.round_id
+              LEFT JOIN media_assets child ON child.source_media_id=a.id AND child.round_id=a.round_id
+            WHERE r.session_id=? AND child.id IS NULL
+            """, target.session()) > 0) {
+            // Delete derived assets before their source rows without dropping evidence storage constraints.
+        }
         db.queryForList("""
             SELECT m.id FROM chat_messages m JOIN chat_conversations c ON c.id=m.conversation_id
               JOIN reports p ON p.id=c.context_report_id JOIN rounds r ON r.id=p.round_id

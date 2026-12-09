@@ -48,6 +48,7 @@ export interface ServerReport {
 }
 export interface CreatedSession { session: ServerSession; root_round: ServerRound }
 export type CaptureMime = 'video/webm' | 'video/mp4'
+export interface VisionTicket { ticket: string; stream_id: string; ws_path: string }
 export interface SessionInput {
   question: { source: 'CUSTOM'; text: string; category: 'GENERAL' | 'EXPERIENCE' }
   job_role?: string
@@ -112,6 +113,9 @@ export const sessionApi = {
   ),
   endCapture: (id: string) => request<{ round_id: string; status: 'FINALIZING'; started_at: string; ended_at: string; input_revision: number }>(
     `/rounds/${encodeURIComponent(id)}/end-capture`, { method: 'POST' },
+  ),
+  visionTicket: (id: string, signal: AbortSignal) => request<VisionTicket>(
+    `/rounds/${encodeURIComponent(id)}/vision-ticket`, { method: 'POST', signal },
   ),
   cancelRoot: (id: string) => request<{ round_id: string; status: string }>(`/rounds/${encodeURIComponent(id)}/cancel`, { method: 'POST' }),
 }

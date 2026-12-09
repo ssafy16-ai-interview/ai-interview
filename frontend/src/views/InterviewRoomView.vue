@@ -10,6 +10,7 @@ import {
 } from '../features/interview/practice'
 import { sessionApi, type CaptureMime } from '../features/interview/sessionApi'
 import { uploadAnswerVideo } from '../features/interview/videoUpload'
+import { prepareVision } from '../features/interview/visionCapture'
 
 const practice = useInterviewPractice()
 const router = useRouter()
@@ -20,6 +21,8 @@ const secondsLeft = ref(answerLimit)
 const hidePreview = ref(false)
 const phase = ref<'starting' | 'recording' | 'ending' | 'uploading' | 'upload-error' | 'start-error' | 'end-error' | 'device-error'>('starting')
 const captureError = ref('')
+const visionWarning = ref(false)
+const visionEnabled = Boolean(roundId) && import.meta.env.VITE_MOCK_INTERVIEW !== 'true'
 const uploadProgress = ref(0)
 const recordingStopped = computed(() => ['ending', 'end-error', 'uploading', 'upload-error'].includes(phase.value))
 const elapsed = computed(() => formatTime(answerLimit - secondsLeft.value))
@@ -32,6 +35,7 @@ let selectedMime: CaptureMime | undefined
 let pendingRecording: Blob | null = null
 let captureEnded = false
 const uploadController = new AbortController()
+let vision: Awaited<ReturnType<typeof prepareVision>> | undefined
 let disposed = false
 
 function stopClock() {
@@ -50,10 +54,12 @@ async function complete() {
   phase.value = 'ending'
   captureError.value = ''
   stopClock()
+  const stoppedVision = vision?.stopSampling()
   if (stopRecording) {
     pendingRecording = await stopRecording()
     stopRecording = undefined
   }
+  await stoppedVision
   if (disposed) return
   practice.stopDevices()
   try {
@@ -61,6 +67,7 @@ async function complete() {
       await sessionApi.endCapture(roundId)
       captureEnded = true
     }
+    vision?.finish()
   } catch (error) {
     if (disposed) return
     captureError.value = error instanceof EmailAuthError ? error.message : '답변 종료를 저장하지 못했어요. 다시 시도해 주세요.'
@@ -100,12 +107,15 @@ async function complete() {
 async function beginCapture() {
   phase.value = 'starting'
   captureError.value = ''
+  visionWarning.value = false
   let recorder: MediaRecorder
+  let stream: MediaStream
   const mimeType = roundId ? captureTypes.find(type => MediaRecorder.isTypeSupported(type)) : undefined
   selectedMime = mimeType
   try {
-    const stream = practice.recordingStream()
-    if (!stream || (roundId && !mimeType)) throw new Error('Capture unavailable')
+    const availableStream = practice.recordingStream()
+    if (!availableStream || (roundId && !mimeType)) throw new Error('Capture unavailable')
+    stream = availableStream
     recorder = new MediaRecorder(stream, mimeType ? { mimeType } : undefined)
   } catch {
     failDevice()
@@ -114,9 +124,15 @@ async function beginCapture() {
   if (roundId && mimeType) {
     try {
       await sessionApi.startCapture(roundId, mimeType)
+      if (visionEnabled) {
+        const ticket = await sessionApi.visionTicket(roundId, uploadController.signal)
+        vision = await prepareVision(stream, ticket, uploadController.signal, () => {
+          if (!disposed) visionWarning.value = true
+        })
+      }
     } catch (error) {
       if (disposed) return
-      captureError.value = error instanceof EmailAuthError ? error.message : '촬영 시작을 저장하지 못했어요. 다시 시도해 주세요.'
+      captureError.value = error instanceof EmailAuthError ? error.message : '실시간 분석에 연결하지 못했어요. 다시 시도해 주세요.'
       phase.value = 'start-error'
       return
     }
@@ -125,12 +141,15 @@ async function beginCapture() {
   try {
     if (!practice.devicesReady) throw new Error('Capture interrupted')
     stopRecording = recordAnswer(recorder)
+    const startedAt = performance.now()
+    vision?.start(startedAt)
+    deadline = startedAt + answerLimit * 1000
   } catch {
+    vision?.abort()
     failDevice()
     return
   }
   phase.value = 'recording'
-  deadline = performance.now() + answerLimit * 1000
   interval = window.setInterval(() => {
     secondsLeft.value = remainingSeconds(deadline, performance.now())
     if (secondsLeft.value === 0) void complete()
@@ -148,6 +167,7 @@ onMounted(() => { void beginCapture() })
 onUnmounted(() => {
   disposed = true
   uploadController.abort()
+  vision?.abort()
   stopClock()
   void stopRecording?.()
 })
@@ -181,6 +201,7 @@ onUnmounted(() => {
           </AppButton>
         </div>
         <p v-if="captureError" class="form-error" role="alert">{{ captureError }}</p>
+        <p v-if="visionWarning" class="muted" role="status">실시간 분석에서 일부 데이터가 누락됐어요. 답변 영상은 저장할 수 있어요.</p>
         <progress v-if="phase === 'uploading'" :value="uploadProgress" max="100" aria-label="영상 조각 전송 진행률"></progress>
         <p v-else-if="!practice.devicesReady && phase === 'recording'" class="form-error" role="alert">카메라나 마이크 연결이 끊겼어요.</p>
         <p class="muted">남은 시간이 다 되면 답변을 자동으로 종료해요.</p>

@@ -11,4 +11,5 @@ interface VideoStorage {
     void putOriginal(String key, String mime, Path file, long crc32c) throws IOException;
     InputStream openChunk(String key) throws IOException;
     String playbackUrl(String key, Duration lifetime);
+    void remove(String key) throws IOException;
 }
