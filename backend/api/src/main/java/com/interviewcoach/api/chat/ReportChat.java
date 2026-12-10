@@ -8,7 +8,6 @@ import java.util.HexFormat;
 import java.util.List;
 import java.util.UUID;
 import java.util.regex.Pattern;
-import org.springframework.context.annotation.Profile;
 import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -27,8 +26,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 @RestController
 @RequestMapping("/api/v1/chat")
-@Profile("mock-interview")
-class MockReportChat {
+class ReportChat {
     private static final Pattern KEY = Pattern.compile("[A-Za-z0-9._:-]{1,128}");
     private static final String OWNED = """
         FROM chat_conversations c JOIN reports p ON p.id=c.context_report_id JOIN rounds r ON r.id=p.round_id
@@ -39,20 +37,24 @@ class MockReportChat {
         """;
     private final JdbcTemplate db;
     private final JsonMapper json;
+    private final ReportChatEvidence evidence;
 
-    MockReportChat(JdbcTemplate db, JsonMapper json) {
+    ReportChat(JdbcTemplate db, JsonMapper json, ReportChatEvidence evidence) {
         this.db = db;
         this.json = json;
+        this.evidence = evidence;
     }
 
     record Create(String context_report_id, String title) {}
     record Conversation(String id, String title, String context_report_id, String status) {}
     record Input(String content) {}
-    record Message(String id, int sequence_no, String role, String content, String status, String response_mode) {}
+    record Message(String id, int sequence_no, String role, String content, String status, String response_mode,
+                   String model_version) {}
     record Accepted(String user_message_id, String assistant_message_id, String status_url, String events_url) {}
-    record Citation(String id, String source_type, String report_id, String excerpt) {}
+    record Citation(String id, String source_type, String report_id, String excerpt, String title) {}
     record Page<T>(List<T> items, String next_cursor) {}
     record Receipt(String hash, String body) {}
+    record ReportContext(String summary, String model) {}
 
     @GetMapping("/conversations")
     ResponseEntity<ApiResponses.Success<Page<Conversation>>> conversations(@AuthenticationPrincipal Jwt jwt,
@@ -99,9 +101,9 @@ class MockReportChat {
         if (cursor < 0) throw error(400,"INVALID_QUERY","조회 위치를 확인해 주세요.");
         String chat = conversation(jwt.getSubject(), id).id();
         var rows = db.query("""
-            SELECT id,sequence_no,role,content,status,response_mode FROM chat_messages
+            SELECT id,sequence_no,role,content,status,response_mode,model_version FROM chat_messages
             WHERE conversation_id=? AND sequence_no>? ORDER BY sequence_no LIMIT 101
-            """, MockReportChat::message, chat, cursor);
+            """, ReportChat::message, chat, cursor);
         var page = rows.stream().limit(100).toList();
         return ApiResponses.success(200, new Page<>(page, rows.size() > 100 ? Integer.toString(page.getLast().sequence_no()) : null));
     }
@@ -123,24 +125,31 @@ class MockReportChat {
         var cached = cached(user, scope, key, hash, Accepted.class);
         if (cached != null) return ApiResponses.success(202, cached);
         int seq = db.queryForObject("SELECT COALESCE(MAX(sequence_no),0) FROM chat_messages WHERE conversation_id=?", Integer.class, id);
-        if (seq >= 100) throw error(429,"RATE_LIMITED","이 모의 대화에서 보낼 수 있는 질문 수를 모두 사용했어요.");
+        if (seq >= 100) throw error(429,"RATE_LIMITED","이 대화에서 보낼 수 있는 질문 수를 모두 사용했어요.");
         String userMessage = id();
         String assistant = id();
-        String summary = ownedReport(user, chat.context_report_id());
-        String excerpt = summary.substring(0, summary.offsetByCodePoints(0, Math.min(240, summary.codePointCount(0,summary.length()))));
+        String reportId = chat.context_report_id();
+        var report = ownedReport(user, reportId);
+        var answer = "mock-local".equals(report.model()) ? mockAnswer(reportId, report.summary())
+            : evidence.find(reportId, report.summary(), question);
         db.update("""
             INSERT INTO chat_messages(id,conversation_id,sequence_no,role,content,status,finished_at)
             VALUES(?,?,?,'USER',?,'COMPLETED',UTC_TIMESTAMP(6))
             """, userMessage,id,seq+1,question);
         db.update("""
             INSERT INTO chat_messages(id,conversation_id,sequence_no,role,reply_to_message_id,content,status,
-                response_mode,model_version,prompt_version,finished_at)
-            VALUES(?,?,?,'ASSISTANT',?,?,'COMPLETED','REPORT_ONLY','mock-local','mock-v1',UTC_TIMESTAMP(6))
-            """, assistant,id,seq+2,userMessage,"모의 응답입니다. 저장된 보고서 요약을 함께 확인해 보세요. " + excerpt);
-        db.update("""
-            INSERT INTO chat_citations(id,message_id,ordinal_no,source_type,report_id,excerpt)
-            VALUES(?,?,1,'REPORT',?,?)
-            """, id(),assistant,chat.context_report_id(),excerpt);
+                response_mode,model_version,finished_at)
+            VALUES(?,?,?,'ASSISTANT',?,?,'COMPLETED',?,?,UTC_TIMESTAMP(6))
+            """, assistant,id,seq+2,userMessage,answer.text(),answer.mode(),answer.version());
+        int ordinal = 0;
+        for (var source : answer.sources()) {
+            db.update("""
+                INSERT INTO chat_citations(id,message_id,ordinal_no,source_type,chunk_id,report_id,feedback_item_id,excerpt)
+                VALUES(?,?,?,?,?,?,?,?)
+                """, id(),assistant,++ordinal,source.type(),source.type().equals("KNOWLEDGE") ? source.id() : null,
+                source.type().equals("REPORT") ? source.id() : null,
+                source.type().equals("FEEDBACK") ? source.id() : null,source.excerpt());
+        }
         var result = new Accepted(userMessage, assistant, "/api/v1/chat/messages/" + assistant, null);
         receipt(user, scope, key, hash, result, 202);
         return ApiResponses.success(202, result);
@@ -155,26 +164,31 @@ class MockReportChat {
     ResponseEntity<ApiResponses.Success<List<Citation>>> citations(@AuthenticationPrincipal Jwt jwt, @PathVariable String id) {
         var message = ownedMessage(jwt.getSubject(), id);
         var citations = db.query("""
-            SELECT id,source_type,report_id,excerpt FROM chat_citations WHERE message_id=? ORDER BY ordinal_no
-            """, (r, n) -> new Citation(r.getString(1),r.getString(2),r.getString(3),r.getString(4)), message.id());
+            SELECT c.id,c.source_type,c.report_id,c.excerpt,
+                COALESCE(k.section_title,f.observation,'보고서 요약') AS title
+            FROM chat_citations c LEFT JOIN knowledge_chunks k ON k.id=c.chunk_id
+            LEFT JOIN feedback_items f ON f.id=c.feedback_item_id
+            WHERE c.message_id=? ORDER BY c.ordinal_no
+            """, (r, n) -> new Citation(r.getString(1),r.getString(2),r.getString(3),r.getString(4),r.getString(5)), message.id());
         return ApiResponses.success(200, citations);
     }
 
     private Message ownedMessage(String user, String id) {
         var rows = db.query("""
-            SELECT m.id,m.sequence_no,m.role,m.content,m.status,m.response_mode
+            SELECT m.id,m.sequence_no,m.role,m.content,m.status,m.response_mode,m.model_version
             FROM chat_messages m JOIN chat_conversations c ON c.id=m.conversation_id
             JOIN reports p ON p.id=c.context_report_id JOIN rounds r ON r.id=p.round_id JOIN sessions s ON s.id=r.session_id
             WHERE m.id=? AND c.user_id=? AND c.status='ACTIVE' AND c.deleted_at IS NULL
               AND c.expires_at>UTC_TIMESTAMP(6) AND s.user_id=c.user_id
               AND s.deleted_at IS NULL AND s.status NOT IN ('DELETING','DELETED') AND s.expires_at>UTC_TIMESTAMP(6)
-            """, MockReportChat::message, validId(id),user);
+            """, ReportChat::message, validId(id),user);
         if (rows.isEmpty()) throw missing();
         return rows.getFirst();
     }
 
     private static Message message(java.sql.ResultSet row, int index) throws java.sql.SQLException {
-        return new Message(row.getString(1),row.getInt(2),row.getString(3),row.getString(4),row.getString(5),row.getString(6));
+        return new Message(row.getString(1),row.getInt(2),row.getString(3),row.getString(4),row.getString(5),row.getString(6),
+            row.getString(7));
     }
 
     private Conversation conversation(String user, String id) {
@@ -184,14 +198,21 @@ class MockReportChat {
         return rows.getFirst();
     }
 
-    private String ownedReport(String user, String report) {
-        var rows = db.queryForList("""
-            SELECT p.summary FROM reports p JOIN rounds r ON r.id=p.round_id JOIN sessions s ON s.id=r.session_id
+    private ReportContext ownedReport(String user, String report) {
+        var rows = db.query("""
+            SELECT p.summary,p.model_version FROM reports p JOIN rounds r ON r.id=p.round_id JOIN sessions s ON s.id=r.session_id
             WHERE p.id=? AND s.user_id=? AND s.deleted_at IS NULL AND s.expires_at>UTC_TIMESTAMP(6)
                 AND s.status NOT IN ('DELETING','DELETED')
-            """, String.class, report,user);
+            """, (r, n) -> new ReportContext(r.getString(1), r.getString(2)), report,user);
         if (rows.isEmpty()) throw missing();
         return rows.getFirst();
+    }
+
+    private static ReportChatEvidence.Answer mockAnswer(String report, String summary) {
+        String excerpt = summary.substring(0, summary.offsetByCodePoints(0, Math.min(240, summary.codePointCount(0,summary.length()))));
+        var source = new ReportChatEvidence.Source("REPORT", report, "보고서 요약", excerpt);
+        return new ReportChatEvidence.Answer("모의 응답입니다. 저장된 보고서 요약을 함께 확인해 보세요. " + excerpt,
+            "REPORT_ONLY", "mock-local", List.of(source));
     }
 
     private void lock(String user) {

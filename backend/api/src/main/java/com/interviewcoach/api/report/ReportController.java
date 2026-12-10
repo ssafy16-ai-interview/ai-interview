@@ -2,6 +2,8 @@ package com.interviewcoach.api.report;
 
 import com.interviewcoach.api.ApiResponses;
 import com.interviewcoach.common.speech.SpeechMetrics;
+import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.http.CacheControl;
@@ -38,7 +40,9 @@ class ReportController {
     record Card(String id, String category, String observation, String explanation, String suggestion,
                 List<JsonNode> evidence) {}
     record Versions(String model, String prompt, String rubric) {}
-    record Transcript(int revision, List<ReportMapper.Span> spans, SpeechSummary speech_metrics) {}
+    record Transcript(int revision, List<ReportMapper.Span> spans, SpeechSummary speech_metrics,
+                      PreviousAnswerComparison previous_answer_comparison) {}
+    record PreviousAnswerComparison(String session_id, int sequence_no, Instant ended_at, SpeechSummary speech_metrics) {}
     record SpeechSummary(int speaking_ms, double syllables_per_min, int filler_count, int long_silence_count) {
         static SpeechSummary from(List<ReportMapper.Span> spans) {
             var metrics = SpeechMetrics.of(spans);
@@ -81,7 +85,12 @@ class ReportController {
         var transcript = revision == null ? store.reportTranscript(id, row.reportId()) : store.transcript(id, revision);
         if (transcript == null) throw notFound();
         var spans = store.spans(transcript.id());
-        return ApiResponses.success(200, new Transcript(transcript.revision(), spans, SpeechSummary.from(spans)));
+        var metrics = SpeechSummary.from(spans);
+        var previous = revision == null && metrics != null ? store.previousAnswer(id, jwt.getSubject()) : null;
+        var previousMetrics = previous == null ? null : SpeechSummary.from(store.spans(previous.transcriptId()));
+        var comparison = previousMetrics == null ? null : new PreviousAnswerComparison(previous.sessionId(),
+            previous.sequence(), previous.endedAt().toInstant(ZoneOffset.UTC), previousMetrics);
+        return ApiResponses.success(200, new Transcript(transcript.revision(), spans, metrics, comparison));
     }
 
     private ReportMapper.Status ownedRound(Jwt jwt, String id) {

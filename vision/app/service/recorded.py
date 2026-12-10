@@ -12,6 +12,7 @@ from app.stt.chunker import Segment, TranscribeFn
 
 MAX_FILE_BYTES = 200 * 1024 * 1024
 FRAME_MS = 200
+MAX_FRAME_SIDE = 480
 
 
 class InvalidRecording(ValueError):
@@ -125,7 +126,7 @@ def observe_file(path: Path, claims: dict, analyze: Analyze) -> list[dict]:
             if capture_ms + FRAME_MS > MAX_AUDIO_MS:
                 break
             next_ms = (capture_ms // FRAME_MS + 1) * FRAME_MS
-            scale = min(1, 640 / max(frame.width, frame.height))
+            scale = min(1, MAX_FRAME_SIDE / max(frame.width, frame.height))
             width, height = max(1, round(frame.width * scale)), max(1, round(frame.height * scale))
             image = frame.reformat(width=width, height=height, format="bgr24").to_ndarray()
             rotation = (-getattr(frame, "rotation", 0)) % 360
