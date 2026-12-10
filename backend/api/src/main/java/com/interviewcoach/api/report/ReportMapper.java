@@ -1,6 +1,7 @@
 package com.interviewcoach.api.report;
 
 import com.interviewcoach.common.speech.SpeechMetrics;
+import java.time.LocalDateTime;
 import java.util.List;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
@@ -18,6 +19,7 @@ interface ReportMapper {
         @Override public int endMs() { return end_ms; }
     }
     record Transcript(String id, int revision) {}
+    record PreviousAnswer(String sessionId, int sequence, LocalDateTime endedAt, String transcriptId) {}
 
     @Select("""
         SELECT r.id, r.status, r.input_revision, r.stage_status,
@@ -61,6 +63,26 @@ interface ReportMapper {
         WHERE round_id = #{round} AND revision_no = #{revision} AND status = 'FINAL'
         """)
     Transcript transcript(@Param("round") String round, @Param("revision") int revision);
+
+    @Select("""
+        SELECT previous.id AS session_id, old_answer.sequence_no, previous.ended_at, t.id AS transcript_id
+        FROM rounds answer JOIN sessions current_session ON current_session.id=answer.session_id
+        JOIN sessions previous ON previous.user_id=current_session.user_id
+          AND previous.status='COMPLETED' AND previous.ended_at<=current_session.created_at
+          AND previous.id<>current_session.id AND previous.deleted_at IS NULL
+          AND previous.expires_at>UTC_TIMESTAMP(6)
+        JOIN rounds old_answer ON old_answer.session_id=previous.id AND old_answer.user_id=previous.user_id
+          AND old_answer.kind='ROOT' AND BINARY old_answer.question_snapshot=BINARY answer.question_snapshot
+          AND old_answer.question_category=answer.question_category
+        JOIN reports p ON p.id=(SELECT candidate.id FROM reports candidate
+            WHERE candidate.round_id=old_answer.id AND candidate.input_revision=old_answer.input_revision
+            ORDER BY candidate.version DESC LIMIT 1)
+        JOIN transcript_revisions t ON t.id=p.transcript_revision_id AND t.status='FINAL'
+        WHERE answer.id=#{round} AND answer.user_id=#{owner} AND current_session.user_id=#{owner}
+          AND answer.kind='ROOT' AND p.model_version<>'mock-local'
+        ORDER BY previous.ended_at DESC, previous.id DESC, old_answer.sequence_no DESC LIMIT 1
+        """)
+    PreviousAnswer previousAnswer(@Param("round") String round, @Param("owner") String owner);
 
     @Select("""
         SELECT id, sequence, start_ms, end_ms, text FROM transcript_spans

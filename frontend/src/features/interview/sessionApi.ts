@@ -52,6 +52,12 @@ export interface SpeechMetrics {
   filler_count: number
   long_silence_count: number
 }
+export interface PreviousAnswerComparison {
+  session_id: string
+  sequence_no: number
+  ended_at: string
+  speech_metrics: SpeechMetrics
+}
 export interface CreatedSession { session: ServerSession; root_round: ServerRound }
 export type CaptureMime = 'video/webm' | 'video/mp4'
 export interface VisionTicket { ticket: string; stream_id: string; ws_path: string }
@@ -107,6 +113,7 @@ export const sessionApi = {
   transcript: (id: string) => request<{
     spans: { span_id: string; text: string }[]
     speech_metrics?: SpeechMetrics | null
+    previous_answer_comparison?: PreviousAnswerComparison | null
   }>(`/rounds/${encodeURIComponent(id)}/transcript`),
   followup: (id: string) => request<FollowupStatus>(`/rounds/${encodeURIComponent(id)}/followup-status`),
   addRound: (session: string, input: NewRoundInput, key: string) => request<ServerRound>(`/sessions/${encodeURIComponent(session)}/rounds`, {

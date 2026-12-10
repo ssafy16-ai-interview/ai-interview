@@ -72,7 +72,7 @@ class ApiApplicationTest {
 
         assertThat(jdbc.queryForList(
             "SELECT version FROM flyway_schema_history WHERE success AND version IS NOT NULL ORDER BY installed_rank",
-            String.class)).containsExactly("1", "2", "3", "4", "5", "6", "7");
+            String.class)).containsExactly("1", "2", "3", "4", "5", "6", "7", "8");
     }
 
     @Test

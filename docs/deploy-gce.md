@@ -49,7 +49,9 @@ fi
 
 도메인 없이 본인 PC에서 먼저 확인하려면 `.env`에서 `GCE_SITE_ADDRESS=http://127.0.0.1`, `AUTH_COOKIE_SECURE=false`로 변경하고 `GCE_BIND_ADDRESS=127.0.0.1`, `GCE_HTTP_PORT=18088`을 추가한다.
 
-실제 분석을 켜려면 VM에 서비스 계정을 연결하고, 버킷 권한과 재생 주소 서명 권한을 부여한다. VM의 `.env`에 `MEDIA_GCS_BUCKET`으로 비공개 버킷 이름, `MEDIA_GCS_SIGNER`로 서비스 계정 이메일, `OPENAI_API_KEY`로 팀의 분석 API 키를 입력한다. [버킷 권한 및 삭제 정책](research/media-01-gcs.md)
+실제 분석을 켜려면 VM에 서비스 계정을 연결하고, 버킷 권한과 재생 주소 서명 권한을 부여한다. VM의 `.env`에 `MEDIA_GCS_BUCKET`으로 비공개 버킷 이름과 `MEDIA_GCS_SIGNER`로 서비스 계정 이메일을 입력한다. [버킷 권한 및 삭제 정책](research/media-01-gcs.md)
+
+Claude로 언어 평가를 실행하려면 VM의 `.env`에 `CHAT_PROVIDER=anthropic`, `ANTHROPIC_API_KEY`, `ANTHROPIC_CHAT_MODEL=claude-haiku-4-5-20251001`을 설정하고 `ai-worker`를 다시 시작한다. SSAFY GMS는 `CHAT_PROVIDER=openai`, `OPENAI_API_KEY`, `OPENAI_BASE_URL`, `CHAT_MODEL`을 사용한다. 언어 평가 입력은 질문, 전사 텍스트, 말하기 지표이며 원본 영상과 관측 프레임은 영상 분석 경로에서 처리한다.
 
 저장소 루트에서 VM 전용 설정 파일 `.env.gce-storage.yml`을 만든다. 이 파일은 Git 무시 대상이다.
 

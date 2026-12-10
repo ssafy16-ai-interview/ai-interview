@@ -3,8 +3,8 @@ import { computed, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import AppButton from './AppButton.vue'
 import AppDialog from './AppDialog.vue'
-import MockReportChat from './MockReportChat.vue'
-import { openPlayback, sessionApi, type FollowupStatus, type NewRoundInput, type RoundStatus, type ServerReport, type SpeechMetrics } from '../features/interview/sessionApi'
+import ReportChat from './ReportChat.vue'
+import { openPlayback, sessionApi, type FollowupStatus, type NewRoundInput, type PreviousAnswerComparison, type RoundStatus, type ServerReport, type SpeechMetrics } from '../features/interview/sessionApi'
 
 const props = defineProps<{ nonverbal?: boolean }>()
 const route = useRoute()
@@ -14,7 +14,21 @@ const report = ref<ServerReport>()
 const status = ref<RoundStatus>()
 const transcript = ref('')
 const speechMetrics = ref<SpeechMetrics | null>(null)
+const previousAnswer = ref<PreviousAnswerComparison | null>(null)
 const speechNumber = new Intl.NumberFormat('ko-KR', { maximumFractionDigits: 1 })
+const differenceNumber = new Intl.NumberFormat('ko-KR', { maximumFractionDigits: 1, signDisplay: 'exceptZero' })
+const answerDate = new Intl.DateTimeFormat('ko-KR', { dateStyle: 'medium' })
+const comparisonRows = computed(() => {
+  const current = speechMetrics.value
+  const previous = previousAnswer.value?.speech_metrics
+  if (!current || !previous) return []
+  return [
+    { label: '발화 시간', previous: previous.speaking_ms / 1000, current: current.speaking_ms / 1000, unit: '초' },
+    { label: '말 속도', previous: previous.syllables_per_min, current: current.syllables_per_min, unit: '음절/분' },
+    { label: '군말', previous: previous.filler_count, current: current.filler_count, unit: '회' },
+    { label: '3초 이상 침묵', previous: previous.long_silence_count, current: current.long_silence_count, unit: '회' },
+  ]
+})
 const waiting = ref(true)
 const error = ref('')
 const refresh = ref(0)
@@ -139,6 +153,7 @@ watch(() => [route.params.sessionId, route.params.roundNumber, refresh.value], a
   question.value = ''
   transcript.value = ''
   speechMetrics.value = null
+  previousAnswer.value = null
   followupStatus.value = undefined
   activeSession.value = false
   actionError.value = ''
@@ -170,11 +185,13 @@ watch(() => [route.params.sessionId, route.params.roundNumber, refresh.value], a
               if (active) {
                 transcript.value = answer.spans.map(span => span.text).join('\n')
                 speechMetrics.value = answer.speech_metrics ?? null
+                previousAnswer.value = answer.previous_answer_comparison ?? null
               }
             } catch {
               if (active) {
                 transcript.value = ''
                 speechMetrics.value = null
+                previousAnswer.value = null
               }
             }
           }
@@ -233,6 +250,29 @@ watch(() => [route.params.sessionId, route.params.roundNumber, refresh.value], a
           </dl>
           <p class="muted">전사에서 인식한 발화 구간 기준이며, 침묵은 발화 사이에서 셉니다.</p>
         </section>
+        <section v-if="speechMetrics && !mockReport" class="panel" aria-labelledby="previous-answer-heading">
+          <h2 id="previous-answer-heading">이전 답변 비교</h2>
+          <template v-if="previousAnswer && comparisonRows.length">
+            <p>같은 질문에 답한 {{ answerDate.format(new Date(previousAnswer.ended_at)) }} 기록과 비교했어요.</p>
+            <div class="comparison-table">
+              <table>
+                <thead><tr><th scope="col">지표</th><th scope="col">이전</th><th scope="col">이번</th><th scope="col">차이</th></tr></thead>
+                <tbody>
+                  <tr v-for="row in comparisonRows" :key="row.label">
+                    <th scope="row">{{ row.label }}</th>
+                    <td>{{ speechNumber.format(row.previous) }}{{ row.unit }}</td>
+                    <td>{{ speechNumber.format(row.current) }}{{ row.unit }}</td>
+                    <td>{{ differenceNumber.format(row.current - row.previous) }}{{ row.unit }}</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <AppButton variant="secondary" :to="{ name: 'history-round', params: { sessionId: previousAnswer.session_id, roundNumber: previousAnswer.sequence_no } }">
+              이전 보고서 열기
+            </AppButton>
+          </template>
+          <p v-else class="muted">비교할 수 있는 같은 질문의 이전 기록이 아직 없어요.</p>
+        </section>
         <section v-if="transcript" class="panel"><h2>답변 전문</h2><p class="answer-transcript">{{ transcript }}</p></section>
         <section class="panel"><h2>종합 피드백</h2><p>{{ report.summary }}</p></section>
         <section v-if="report.strengths.length" class="panel">
@@ -256,7 +296,7 @@ watch(() => [route.params.sessionId, route.params.roundNumber, refresh.value], a
           <AppButton v-if="waitingTooLong" variant="secondary" @click="refresh++">상태 새로고침</AppButton>
         </template>
       </section>
-      <MockReportChat v-if="report && mockReport && !props.nonverbal" :key="report.report_id" :report-id="report.report_id" />
+      <ReportChat v-if="report && !props.nonverbal" :key="report.report_id" :report-id="report.report_id" />
       <section v-if="mediaId" class="panel report-feedback">
         <h2>저장된 답변 영상</h2>
         <video v-if="replay" :key="replay.url" :src="replay.url" class="report-video" controls playsinline
@@ -297,5 +337,21 @@ watch(() => [route.params.sessionId, route.params.roundNumber, refresh.value], a
   margin: .35rem 0 0;
   font-size: 1.25rem;
   font-weight: 700;
+}
+
+.comparison-table {
+  overflow-x: auto;
+  margin: 1rem 0;
+}
+
+.comparison-table table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.comparison-table :is(th, td) {
+  padding: .5rem;
+  text-align: left;
+  white-space: nowrap;
 }
 </style>

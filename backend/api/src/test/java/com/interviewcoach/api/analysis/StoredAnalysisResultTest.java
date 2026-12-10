@@ -44,6 +44,8 @@ class StoredAnalysisResultTest {
     private final String otherUser = id();
     private final String session = id();
     private final String olderSession = id();
+    private final String olderRound = id();
+    private final String olderTranscript = id();
     private final String round = id();
     private final String job = id();
     private final String transcript = id();
@@ -99,6 +101,18 @@ class StoredAnalysisResultTest {
 
     @AfterEach
     void clean() {
+        sql.update("""
+            DELETE c FROM chat_citations c JOIN chat_messages m ON m.id=c.message_id
+            JOIN chat_conversations t ON t.id=m.conversation_id WHERE t.user_id=?
+            """, user);
+        sql.update("""
+            DELETE m FROM chat_messages m JOIN chat_conversations t ON t.id=m.conversation_id
+            WHERE t.user_id=? AND m.role='ASSISTANT'
+            """, user);
+        sql.update("DELETE m FROM chat_messages m JOIN chat_conversations t ON t.id=m.conversation_id WHERE t.user_id=?", user);
+        sql.update("DELETE FROM chat_conversations WHERE user_id=?", user);
+        sql.update("DELETE FROM idempotency_keys WHERE user_id=?", user);
+        sql.update("DELETE FROM consent_records WHERE user_id=?", user);
         sql.update("DELETE FROM processed_events WHERE round_id = ?", round);
         sql.update("""
             DELETE f FROM followup_sources f JOIN followup_candidates c ON f.candidate_id = c.id
@@ -107,14 +121,76 @@ class StoredAnalysisResultTest {
         sql.update("DELETE c FROM followup_candidates c JOIN reports r ON c.report_id = r.id WHERE r.round_id = ?", round);
         sql.update("DELETE f FROM feedback_items f JOIN reports r ON f.report_id = r.id WHERE r.round_id = ?", round);
         sql.update("DELETE FROM analysis_jobs WHERE round_id = ?", round);
-        sql.update("DELETE FROM reports WHERE round_id = ?", round);
-        sql.update("DELETE FROM transcript_spans WHERE transcript_revision_id = ?", transcript);
-        sql.update("DELETE FROM transcript_revisions WHERE round_id = ?", round);
-        sql.update("DELETE FROM rounds WHERE id = ?", round);
+        sql.update("DELETE FROM reports WHERE round_id IN (?,?)", round, olderRound);
+        sql.update("DELETE FROM transcript_spans WHERE transcript_revision_id IN (?,?)", transcript, olderTranscript);
+        sql.update("DELETE FROM transcript_revisions WHERE round_id IN (?,?)", round, olderRound);
+        sql.update("DELETE FROM rounds WHERE id IN (?,?)", round, olderRound);
         sql.update("DELETE FROM sessions WHERE id = ?", session);
         sql.update("DELETE FROM sessions WHERE id = ?", olderSession);
         sql.update("DELETE FROM auth_token_families WHERE user_id IN (?, ?)", user, otherUser);
         sql.update("DELETE FROM users WHERE id IN (?, ?)", user, otherUser);
+    }
+
+    @Test
+    void comparesPreviousSameQuestionAndCitesSearchEvidenceOnAnOwnedReport() throws Exception {
+        sql.update("INSERT INTO users (id,provider,provider_subject) VALUES (?,'GOOGLE',?)", otherUser, otherUser);
+        sql.update("""
+            INSERT INTO sessions (id,user_id,settings_snapshot,policy_version,status,created_at,ended_at)
+            VALUES (?,?,JSON_OBJECT(),'test','COMPLETED',UTC_TIMESTAMP(6)-INTERVAL 2 HOUR,UTC_TIMESTAMP(6)-INTERVAL 1 HOUR)
+            """, olderSession,user);
+        sql.update("""
+            INSERT INTO rounds (id,session_id,user_id,sequence_no,kind,status,question_snapshot,
+                question_category,rubric_snapshot,capture_config,stage_status)
+            SELECT ?,?,user_id,1,'ROOT','READY',question_snapshot,question_category,
+                rubric_snapshot,capture_config,stage_status FROM rounds WHERE id=?
+            """, olderRound,olderSession,round);
+        sql.update("INSERT INTO transcript_revisions (id,round_id,source) VALUES (?,?,'STT')", olderTranscript,olderRound);
+        sql.update("""
+            INSERT INTO transcript_spans (id,transcript_revision_id,sequence,start_ms,end_ms,text)
+            VALUES (?,?,0,0,2000,'먼저 문제를 정리했습니다.')
+            """, id(),olderTranscript);
+        sql.update("UPDATE transcript_revisions SET status='FINAL',finalized_at=UTC_TIMESTAMP(6) WHERE id=?", olderTranscript);
+        sql.update("""
+            INSERT INTO reports (id,round_id,transcript_revision_id,status,summary,input_snapshot,
+                model_version,prompt_version,rubric_version)
+            VALUES (?,?,?,'READY','이전 답변',JSON_OBJECT(),'test-model','v1','v1')
+            """, id(),olderRound,olderTranscript);
+        receive(success(span));
+        String report = sql.queryForObject("SELECT id FROM reports WHERE round_id=?", String.class, round);
+        String owner = token(user);
+        String outsider = token(otherUser);
+        try (HttpClient client = HttpClient.newHttpClient()) {
+            String transcriptPath = "/rounds/" + round + "/transcript";
+            var answer = json.readTree(get(client, transcriptPath, owner).body()).path("data");
+            var previous = answer.path("previous_answer_comparison");
+            assertThat(previous.path("session_id").asString()).isEqualTo(olderSession);
+            assertThat(previous.path("speech_metrics").path("speaking_ms").asInt()).isEqualTo(2000);
+            assertThat(answer.path("speech_metrics").path("speaking_ms").asInt()).isEqualTo(100);
+            assertThat(get(client, transcriptPath, outsider).statusCode()).isEqualTo(404);
+
+            String conversations = "/chat/conversations";
+            String input = json.writeValueAsString(json.createObjectNode().put("context_report_id", report));
+            assertThat(post(client, conversations, owner, input).statusCode()).isEqualTo(422);
+            assertThat(post(client, "/consents", owner,
+                "{\"purpose\":\"CHAT_AI\",\"policy_version\":\"v2.0\",\"accepted\":true}").statusCode()).isEqualTo(201);
+            var created = post(client, conversations, owner, input);
+            assertThat(created.statusCode()).isEqualTo(201);
+            String thread = conversations + "/" + json.readTree(created.body()).path("data").path("id").asString() + "/messages";
+            var reply = post(client, thread, owner, "{\"content\":\"군말을 줄이려면 어떻게 하나요?\"}");
+            assertThat(reply.statusCode()).isEqualTo(202);
+            String message = "/chat/messages/" + json.readTree(reply.body()).path("data").path("assistant_message_id").asString();
+            var response = json.readTree(get(client, message, owner).body()).path("data");
+            assertThat(response.path("response_mode").asString()).isEqualTo("GROUNDED");
+            assertThat(response.path("model_version").asString()).isEqualTo("lexical-v1");
+            var citations = json.readTree(get(client, message + "/citations", owner).body()).path("data");
+            assertThat(citations.get(0).path("title").asString()).isEqualTo("군말");
+            assertThat(get(client, thread, outsider).statusCode()).isEqualTo(404);
+            assertThat(get(client, message + "/citations", outsider).statusCode()).isEqualTo(404);
+            var unknown = post(client, thread, owner, "{\"content\":\"토성 공전주기\"}");
+            String unknownId = json.readTree(unknown.body()).path("data").path("assistant_message_id").asString();
+            assertThat(json.readTree(get(client, "/chat/messages/" + unknownId, owner).body()).path("data")
+                .path("response_mode").asString()).isEqualTo("NO_EVIDENCE");
+        }
     }
 
     @Test
@@ -207,6 +283,13 @@ class StoredAnalysisResultTest {
     private HttpResponse<String> get(HttpClient client, String path, String token) throws Exception {
         var request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + "/api/v1" + path))
             .header("Authorization", "Bearer " + token).build();
+        return client.send(request, HttpResponse.BodyHandlers.ofString());
+    }
+
+    private HttpResponse<String> post(HttpClient client, String path, String token, String content) throws Exception {
+        var request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + "/api/v1" + path))
+            .header("Authorization", "Bearer " + token).header("Content-Type", "application/json")
+            .header("Idempotency-Key", id()).POST(HttpRequest.BodyPublishers.ofString(content)).build();
         return client.send(request, HttpResponse.BodyHandlers.ofString());
     }
 

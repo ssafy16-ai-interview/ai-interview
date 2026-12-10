@@ -5,13 +5,38 @@ import { sessionRequest } from '../features/interview/sessionApi'
 
 const props = defineProps<{ reportId: string }>()
 interface Conversation { id: string }
-interface Message { id: string; role: 'USER' | 'ASSISTANT'; content: string }
+interface Message {
+  id: string
+  role: 'USER' | 'ASSISTANT'
+  content: string
+  response_mode: string | null
+  model_version: string | null
+}
+interface Citation { id: string; source_type: string; title: string; excerpt: string }
 const conversation = ref<Conversation>()
 const messages = ref<Message[]>([])
 const question = ref('')
 const busy = ref(false)
 const error = ref('')
+const citations = ref<Record<string, Citation[]>>({})
+const openedSource = ref('')
+const citationError = ref('')
 let pending: { question: string; key: string } | undefined
+
+async function showSources(id: string) {
+  if (openedSource.value === id) {
+    openedSource.value = ''
+    return
+  }
+  openedSource.value = id
+  citationError.value = ''
+  if (citations.value[id]) return
+  try {
+    citations.value[id] = await sessionRequest<Citation[]>(`/chat/messages/${encodeURIComponent(id)}/citations`)
+  } catch {
+    if (openedSource.value === id) citationError.value = '인용 근거를 불러오지 못했어요.'
+  }
+}
 
 async function load() {
   if (!conversation.value) return
@@ -71,11 +96,26 @@ async function send() {
 <template>
   <section class="panel">
     <h2>보고서에 질문하기</h2>
-    <p class="muted">저장된 보고서에서 내용을 가져오는 모의 응답이에요.</p>
+    <p class="muted">저장된 보고서와 면접 가이드에서 질문과 관련된 문장을 찾아 보여드려요.</p>
     <ol v-if="messages.length" class="report-stack" aria-live="polite">
       <li v-for="message in messages" :key="message.id">
-        <strong>{{ message.role === 'USER' ? '내 질문' : '모의 답변' }}</strong>
+        <strong>{{ message.role === 'USER' ? '내 질문' : message.model_version === 'mock-local' ? '모의 답변' : '근거 검색 결과' }}</strong>
         <p class="answer-transcript">{{ message.content }}</p>
+        <template v-if="message.role === 'ASSISTANT' && message.response_mode !== 'NO_EVIDENCE'">
+          <AppButton variant="secondary" :aria-expanded="openedSource === message.id" @click="showSources(message.id)">
+            {{ openedSource === message.id ? '근거 접기' : '인용 근거 보기' }}
+          </AppButton>
+          <template v-if="openedSource === message.id">
+            <p v-if="citationError" role="alert">{{ citationError }}</p>
+            <ul v-else-if="citations[message.id]?.length">
+              <li v-for="source in citations[message.id]" :key="source.id">
+                <strong>{{ source.source_type === 'KNOWLEDGE' ? '면접 가이드' : '내 보고서' }} · {{ source.title }}</strong>
+                <blockquote>{{ source.excerpt }}</blockquote>
+              </li>
+            </ul>
+            <p v-else-if="!citations[message.id]" role="status">인용 근거를 불러오는 중이에요.</p>
+          </template>
+        </template>
       </li>
     </ol>
     <form class="form" @submit.prevent="send">
