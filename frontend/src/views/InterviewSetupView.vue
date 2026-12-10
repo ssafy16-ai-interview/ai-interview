@@ -7,7 +7,10 @@ import CameraPreview from '../components/CameraPreview.vue'
 import { EmailAuthError } from '../features/auth/emailApi'
 import { usePreviewAuth } from '../features/auth/preview'
 import { previewScenarios } from '../features/interview/capture'
-import { sessionApi, type ServerSession, type SessionInput } from '../features/interview/sessionApi'
+import { analyzeOriginal } from '../features/interview/liveVision'
+import { checkRecordedVideo } from '../features/interview/recordedVideo'
+import { sessionApi, type CreatedSession, type ServerSession, type SessionInput } from '../features/interview/sessionApi'
+import { uploadAnswerVideo } from '../features/interview/videoUpload'
 import {
   ANSWER_LIMIT_SECONDS, QUESTION_LIMIT, deviceLabels, deviceMessages, sampleQuestions, useInterviewPractice,
 } from '../features/interview/practice'
@@ -20,7 +23,7 @@ const auth = usePreviewAuth()
 const questionSource = ref<'sample' | 'custom'>('sample')
 const sample = ref<string>(sampleQuestions[0])
 const customQuestion = ref('')
-const answerLimit = ref(ANSWER_LIMIT_SECONDS)
+const answerLimit = ref(120)
 const validLimit = computed(() => Number.isInteger(answerLimit.value) && answerLimit.value >= 30 && answerLimit.value <= ANSWER_LIMIT_SECONDS)
 const busy = ref(false)
 const startError = ref('')
@@ -35,6 +38,20 @@ let disposed = false
 const recorderAvailable = typeof MediaRecorder !== 'undefined'
 const storesVideo = computed(() => !auth.isPreview && !props.retry && !props.followup)
 const mockVideo = import.meta.env.VITE_MOCK_INTERVIEW === 'true'
+const canUpload = computed(() => storesVideo.value && !mockVideo)
+const inputMode = ref<'camera' | 'file'>('camera')
+const uploadingFile = computed(() => canUpload.value && inputMode.value === 'file')
+const selectedFile = ref<File>()
+const selectedDuration = ref(0)
+const checkingFile = ref(false)
+const fileProgress = ref(0)
+const filePhase = ref('')
+const fileController = new AbortController()
+const fileSession = ref<CreatedSession>()
+let fileRequest = 0
+let fileStarted = false
+let fileEnded = false
+let mediaId: string | undefined
 const storageConsent = ref(false)
 const consentAccepted = computed(() => storesVideo.value ? storageConsent.value : practice.recordingConsent)
 function changeConsent(event: Event) {
@@ -47,7 +64,10 @@ const question = computed(() => props.retry ? practice.result?.question ?? '' : 
   ? practice.nextFollowup?.question ?? ''
   : (questionSource.value === 'sample' ? sample.value : customQuestion.value).trim())
 
-onBeforeUnmount(() => { disposed = true })
+onBeforeUnmount(() => {
+  disposed = true
+  fileController.abort()
+})
 onMounted(async () => {
   const id = route.query.session
   if (typeof id !== 'string' || typeof route.query.round !== 'string') return
@@ -122,13 +142,102 @@ async function startPractice() {
   }
 }
 
+async function chooseFile(event: Event) {
+  const file = (event.target as HTMLInputElement).files?.[0]
+  const request = ++fileRequest
+  selectedFile.value = undefined
+  selectedDuration.value = 0
+  startError.value = ''
+  checkingFile.value = Boolean(file)
+  if (!file) return
+  try {
+    const duration = await checkRecordedVideo(file)
+    if (request !== fileRequest || disposed) return
+    selectedDuration.value = duration
+    selectedFile.value = file
+  } catch (error) {
+    if (request === fileRequest && !disposed && error instanceof Error) startError.value = error.message
+  } finally {
+    if (request === fileRequest) checkingFile.value = false
+  }
+}
+
+async function startFilePractice() {
+  const file = selectedFile.value
+  if (busy.value || !file || !question.value || !consentAccepted.value) return
+  const startedAt = performance.now()
+  busy.value = true
+  startError.value = ''
+  filePhase.value = '면접 저장 중'
+  const input: SessionInput = {
+    question: { source: 'CUSTOM', text: question.value, category: questionSource.value === 'sample' ? 'EXPERIENCE' : 'GENERAL' },
+    job_role: practice.practiceRole || undefined,
+    answer_limit_sec: Math.max(30, Math.ceil(selectedDuration.value / 1000)),
+  }
+  const fingerprint = JSON.stringify(input)
+  if (!fileSession.value && lastInput !== fingerprint) {
+    requestKey = crypto.randomUUID()
+    lastInput = fingerprint
+  }
+  try {
+    fileSession.value ??= await sessionApi.create(input, requestKey)
+    const { session, root_round: round } = fileSession.value
+    const signal = fileController.signal
+    signal.throwIfAborted()
+    const mark = `interview:${round.id}:upload-started`
+    if (!performance.getEntriesByName(mark, 'mark').length) performance.mark(mark, { startTime: startedAt })
+    if (!fileStarted) {
+      await sessionApi.startCapture(round.id, 'video/mp4')
+      fileStarted = true
+    }
+    if (!fileEnded) {
+      await sessionApi.endCapture(round.id)
+      fileEnded = true
+    }
+    if (!mediaId) {
+      filePhase.value = 'MP4 업로드 중'
+      const saved = await uploadAnswerVideo(round.id, file, 'video/mp4', selectedDuration.value,
+        signal, value => { fileProgress.value = value }, 2)
+      mediaId = saved.media_id
+    }
+    filePhase.value = '영상과 음성 분석 중'
+    const snapshot = await sessionApi.roundStatus(round.id)
+    if (snapshot.status !== 'READY') {
+      const ticket = await sessionApi.visionTicket(round.id, AbortSignal.any([signal, AbortSignal.timeout(8000)]), mediaId)
+      await analyzeOriginal(ticket, AbortSignal.any([signal, AbortSignal.timeout(240_000)]))
+    }
+    if (!disposed) await router.replace({
+      name: 'history-round', params: { sessionId: session.id, roundNumber: round.sequence_no },
+      query: { media: mediaId },
+    })
+  } catch (error) {
+    if (!disposed && error instanceof EmailAuthError && error.code === 'ROUND_IN_PROGRESS'
+      && typeof error.details?.session_id === 'string') {
+      try {
+        pendingSession.value = await sessionApi.detail(error.details.session_id)
+      } catch {
+        // Keep the original error if the saved session cannot be opened.
+      }
+    }
+    if (!disposed) startError.value = error instanceof Error ? error.message : '영상을 분석하지 못했어요.'
+  } finally {
+    busy.value = false
+    filePhase.value = ''
+  }
+}
+
 async function cancelPending() {
-  if (busy.value || !pendingRoot.value) return
+  const round = pendingRoot.value ?? fileSession.value?.root_round
+  if (busy.value || !round) return
   busy.value = true
   startError.value = ''
   try {
-    await sessionApi.cancelRoot(pendingRoot.value.id)
+    await sessionApi.cancelRoot(round.id)
     pendingSession.value = null
+    fileSession.value = undefined
+    fileStarted = false
+    fileEnded = false
+    mediaId = undefined
     lastInput = ''
     confirmCancel.value = false
   } catch (error) {
@@ -173,7 +282,14 @@ async function cancelPending() {
             <span class="field-count">{{ customQuestion.length }} / {{ QUESTION_LIMIT }}</span>
           </label>
         </template>
-        <label v-if="!retry && !followup" class="field">
+        <label v-if="canUpload" class="field">
+          <span>답변 제출 방식</span>
+          <select v-model="inputMode" :disabled="busy || !!fileSession">
+            <option value="camera">카메라로 녹화</option>
+            <option value="file">기존 MP4 업로드</option>
+          </select>
+        </label>
+        <label v-if="!retry && !followup && !uploadingFile" class="field">
           <span>답변 시간 (초)</span>
           <input v-model.number="answerLimit" type="number" min="30" max="300" step="1" :disabled="busy">
         </label>
@@ -186,18 +302,29 @@ async function cancelPending() {
         <div class="setup-consent">
           <h3>촬영·처리 동의</h3>
           <p v-if="storesVideo && mockVideo" class="muted">답변 영상과 음성은 개발 서버에 저장됩니다. 분석에는 합성 답변과 모의 피드백을 사용합니다.</p>
+          <p v-else-if="uploadingFile" class="muted">선택한 영상과 음성을 피드백을 위해 분석하고, 언어 평가에는 전사 텍스트를 사용해요. 원본은 비공개 Google Cloud Storage에 저장되며 30일 동안 재생할 수 있어요.</p>
           <p v-else-if="storesVideo" class="muted">답변 영상과 음성은 비공개 Google Cloud Storage에 전송됩니다.
             촬영 중에는 서비스 분석 서버에서 영상과 음성을 처리하고, 언어 평가에는 전사 텍스트를 사용해요.
             저장한 영상은 30일 동안 재생할 수 있어요.</p>
           <p v-else class="muted">미리보기 영상과 음성은 현재 탭에서만 재생됩니다.</p>
           <label class="consent-choice"><input :checked="consentAccepted" type="checkbox"
-            @change="changeConsent"> {{ storesVideo
-              ? '답변을 녹화하고 위 저장소로 전송하는 데 동의합니다.'
+            :disabled="busy" @change="changeConsent"> {{ uploadingFile ? '선택한 영상의 저장과 분석에 동의합니다.' : storesVideo
+              ? '답변을 녹화하고 위와 같이 처리하는 데 동의합니다.'
               : '카메라와 마이크로 답변을 녹화하는 데 동의합니다.' }}</label>
         </div>
       </section>
 
-      <section class="panel setup-camera" aria-labelledby="device-check-heading">
+      <section v-if="uploadingFile" class="panel">
+        <h2>답변 영상</h2>
+        <label class="field">
+          <span>MP4 파일</span>
+          <input type="file" accept=".mp4,video/mp4" :disabled="busy || !!fileSession" @change="chooseFile">
+        </label>
+        <p class="muted">영상과 말소리가 들어 있는 5분 이하, 200MB 이하의 MP4를 선택해 주세요.</p>
+        <p v-if="checkingFile || filePhase" role="status">{{ checkingFile ? '영상 길이 확인 중' : filePhase }}</p>
+        <progress v-if="filePhase === 'MP4 업로드 중'" :value="fileProgress" max="100" aria-label="MP4 업로드 진행률"></progress>
+      </section>
+      <section v-else class="panel setup-camera" aria-labelledby="device-check-heading">
         <h2 id="device-check-heading">카메라·마이크 점검</h2>
         <CameraPreview :stream="practice.stream">
           <template #title>연습 전 미리보기</template>
@@ -233,9 +360,12 @@ async function cancelPending() {
     </section>
     <p v-if="startError && !confirmCancel" class="form-error" role="alert">{{ startError }}</p>
     <div class="actions completion-actions">
-      <AppButton v-if="!pendingSession" :disabled="busy || !question || !practice.devicesReady || !consentAccepted || !recorderAvailable || (!retry && !followup && !validLimit)" @click="startPractice">{{ busy ? '면접 저장 중' : retry ? '다시 답변 시작' : followup ? '꼬리질문 시작' : '면접 시작' }}</AppButton>
+      <AppButton v-if="!pendingSession && uploadingFile" :disabled="busy || checkingFile || !selectedFile || !question || !consentAccepted"
+        @click="startFilePractice">{{ fileSession && startError ? '다시 시도' : '업로드하고 분석' }}</AppButton>
+      <AppButton v-else-if="!pendingSession" :disabled="busy || !question || !practice.devicesReady || !consentAccepted || !recorderAvailable || (!retry && !followup && !validLimit)" @click="startPractice">{{ busy ? '면접 저장 중' : retry ? '다시 답변 시작' : followup ? '꼬리질문 시작' : '면접 시작' }}</AppButton>
       <AppButton v-if="followup || retry" :to="{ name: 'practice-result' }" variant="secondary">피드백으로 돌아가기</AppButton>
-      <AppButton v-else :to="{ name: 'practice-preparation' }" variant="secondary">사전정보로 돌아가기</AppButton>
+      <AppButton v-else-if="fileSession && startError && !busy" variant="secondary" @click="confirmCancel = true">MP4 제출 취소</AppButton>
+      <AppButton v-else :to="{ name: 'practice-preparation' }" :disabled="busy" variant="secondary">사전정보로 돌아가기</AppButton>
     </div>
     <AppDialog v-model="confirmCancel" title="이전 면접을 취소할까요?">
       <p>저장된 질문과 촬영 시각은 남고, 이전 면접은 취소 상태가 됩니다.</p>

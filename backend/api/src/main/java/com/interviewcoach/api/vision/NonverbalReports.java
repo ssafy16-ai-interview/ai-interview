@@ -14,7 +14,7 @@ import tools.jackson.databind.node.ObjectNode;
 /**
  * REPORT 조립: 언어 부분 보고서(PARTIAL)와 비언어 관측이 둘 다 끝난 라운드에 READY 판을 새로 게시한다.
  * 보고서는 고칠 수 없으므로(tr_report_immutable) 언어 카드·꼬리질문 후보를 새 판으로 옮기고 비언어 카드를 붙인다.
- * 어느 쪽이 먼저 끝나도 되도록 2초마다 대기 라운드를 확인한다.
+ * 어느 쪽이 먼저 끝나도 되도록 0.5초마다 대기 라운드를 확인한다.
  */
 @Component
 class NonverbalReports {
@@ -30,7 +30,7 @@ class NonverbalReports {
         this.json = json;
     }
 
-    @Scheduled(fixedDelay = 2000)
+    @Scheduled(fixedDelay = 500)
     void assemblePending() {
         for (String round : store.pending()) {
             try {

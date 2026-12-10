@@ -1,6 +1,7 @@
 package com.interviewcoach.api.report;
 
 import com.interviewcoach.api.ApiResponses;
+import com.interviewcoach.common.speech.SpeechMetrics;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.http.CacheControl;
@@ -37,7 +38,15 @@ class ReportController {
     record Card(String id, String category, String observation, String explanation, String suggestion,
                 List<JsonNode> evidence) {}
     record Versions(String model, String prompt, String rubric) {}
-    record Transcript(int revision, List<ReportMapper.Span> spans) {}
+    record Transcript(int revision, List<ReportMapper.Span> spans, SpeechSummary speech_metrics) {}
+    record SpeechSummary(int speaking_ms, double syllables_per_min, int filler_count, int long_silence_count) {
+        static SpeechSummary from(List<ReportMapper.Span> spans) {
+            var metrics = SpeechMetrics.of(spans);
+            if (metrics.syllablesPerMin() == null) return null;
+            return new SpeechSummary(metrics.speakingMs(), metrics.syllablesPerMin(),
+                metrics.fillerCount(), metrics.longSilences().size());
+        }
+    }
 
     @GetMapping("/{id}/status")
     ResponseEntity<ApiResponses.Success<RoundStatus>> status(@AuthenticationPrincipal Jwt jwt, @PathVariable String id) {
@@ -71,7 +80,8 @@ class ReportController {
         if (revision == null && row.reportId() == null) throw notFound();
         var transcript = revision == null ? store.reportTranscript(id, row.reportId()) : store.transcript(id, revision);
         if (transcript == null) throw notFound();
-        return ApiResponses.success(200, new Transcript(transcript.revision(), store.spans(transcript.id())));
+        var spans = store.spans(transcript.id());
+        return ApiResponses.success(200, new Transcript(transcript.revision(), spans, SpeechSummary.from(spans)));
     }
 
     private ReportMapper.Status ownedRound(Jwt jwt, String id) {

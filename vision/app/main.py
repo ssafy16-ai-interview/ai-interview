@@ -19,8 +19,10 @@ import json
 import logging
 import os
 import threading
+import tempfile
 from dataclasses import dataclass
 from pathlib import Path
+from time import perf_counter
 from typing import Callable
 
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
@@ -34,6 +36,7 @@ from app.service.session import Analyze, FrameError, StreamSession
 from app.stt.chunker import TranscribeFn
 
 log = logging.getLogger("vision")
+mp4_log = logging.getLogger("uvicorn.error").getChild("mp4")
 
 POLICY_VIOLATION = 1008
 MAX_FRAME_ERRORS = 50  # 잘못된 메시지가 이만큼 오면 끊는다(고장 난 클라이언트가 계속 보내는 것 방지)
@@ -85,19 +88,19 @@ def _default_stt(settings: Settings) -> Callable[[], TranscribeFn]:
     return get
 
 
-def _api_or_skip(settings: Settings, what: str, send: Callable[..., object]) -> Callable[[str, object], None]:
-    def call(round_id: str, body) -> None:
+def _api_or_skip(settings: Settings, what: str, send: Callable[..., object]) -> Callable[[str, object], object]:
+    def call(round_id: str, body) -> object:
         if not settings.api_base_url:
             log.warning("API_BASE_URL 이 없어 보내지 않았다: %s round=%s", what, round_id)
-            return
-        send(settings.api_base_url, settings.internal_token, round_id, body)
+            return None
+        return send(settings.api_base_url, settings.internal_token, round_id, body)
     return call
 
 
 def create_app(settings: Settings | None = None, analyzer_factory: Callable[[], Analyze] | None = None,
-               sender: Callable[[str, list[dict]], None] | None = None,
+               sender: Callable[[str, list[dict]], object] | None = None,
                stt_factory: Callable[[], TranscribeFn] | None = None,
-               transcript_sender: Callable[[str, dict], None] | None = None) -> FastAPI:
+               transcript_sender: Callable[[str, dict], object] | None = None) -> FastAPI:
     settings = settings or Settings.from_env()
     analyzer_factory = analyzer_factory or _default_analyzer(settings)
     sender = sender or _api_or_skip(settings, "관찰 배치", post_batches)
@@ -105,6 +108,74 @@ def create_app(settings: Settings | None = None, analyzer_factory: Callable[[], 
     transcript_sender = transcript_sender or _api_or_skip(settings, "전사", post_transcript)
     app = FastAPI(title="vision-api", docs_url=None, redoc_url=None)
     probe: dict[str, bool] = {}
+    file_slots = asyncio.Semaphore(1)
+
+    async def analyze_original(ws: WebSocket, claims: dict):
+        from app.service.recorded import InvalidRecording, check_original, observe_file, save_original, transcribe_file
+
+        async def reply(message: dict, code: int):
+            try:
+                await ws.send_json(message)
+                await _close(ws, code)
+            except (WebSocketDisconnect, RuntimeError):
+                # A browser may leave after the file has been submitted.
+                return
+
+        if not settings.api_base_url or not settings.internal_token:
+            await reply({"type": "error", "code": "ANALYZER_UNAVAILABLE"}, 1011)
+            return
+        if file_slots.locked():
+            await reply({"type": "error", "code": "ANALYZER_BUSY"}, 1013)
+            return
+
+        def observe(path):
+            started = perf_counter()
+            analyzer = analyzer_factory()
+            try:
+                batches = observe_file(path, claims, analyzer)
+                mp4_log.info("video observed round=%s seconds=%.3f", claims["round_id"], perf_counter() - started)
+                return batches
+            finally:
+                if close := getattr(analyzer, "close", None):
+                    close()
+
+        async with file_slots:
+            try:
+                await ws.send_json({"type": "ready"})
+                with tempfile.TemporaryDirectory(prefix="interview-mp4-") as directory:
+                    path = Path(directory) / "original.mp4"
+                    started = perf_counter()
+                    await run_in_threadpool(save_original, settings.api_base_url, settings.internal_token, claims, path)
+                    await run_in_threadpool(check_original, path)
+                    mp4_log.info("original loaded round=%s seconds=%.3f", claims["round_id"], perf_counter() - started)
+
+                    async def language():
+                        started = perf_counter()
+                        transcribe = await run_in_threadpool(stt_factory)
+                        payload = await run_in_threadpool(transcribe_file, path, claims, transcribe)
+                        status = await run_in_threadpool(transcript_sender, claims["round_id"], payload)
+                        if isinstance(status, int) and not 200 <= status < 300:
+                            raise RuntimeError("Transcript rejected")
+                        mp4_log.info("transcript sent round=%s seconds=%.3f", claims["round_id"],
+                                     perf_counter() - started)
+                        return len(payload["spans"])
+
+                    batches, span_count = await asyncio.gather(run_in_threadpool(observe, path), language(),
+                                                               return_exceptions=True)
+                    for outcome in (batches, span_count):
+                        if isinstance(outcome, BaseException):
+                            raise outcome
+                    statuses = await run_in_threadpool(sender, claims["round_id"], batches)
+                    if isinstance(statuses, list) and any(not 200 <= status < 300 for status in statuses):
+                        raise RuntimeError("Observations rejected")
+                await reply({"type": "done", "batches": len(batches), "transcript_spans": span_count}, 1000)
+            except WebSocketDisconnect:
+                return
+            except (InvalidRecording, ValueError):
+                await reply({"type": "error", "code": "INVALID_MP4"}, 1008)
+            except Exception as error:  # details may contain storage configuration
+                log.warning("MP4 analysis failed round=%s error=%s", claims["round_id"], type(error).__name__)
+                await reply({"type": "error", "code": "FILE_ANALYSIS_FAILED"}, 1011)
 
     def probe_once(key: str, make: Callable[[], object]) -> bool:
         """한 번 만들어 본다. 모델 파일이 있어도 시스템 라이브러리가 없으면 여기서 실패한다."""
@@ -141,6 +212,10 @@ def create_app(settings: Settings | None = None, analyzer_factory: Callable[[], 
         except (asyncio.TimeoutError, ticket.TicketError, ValueError, WebSocketDisconnect) as e:
             log.info("입장 거절: %s", type(e).__name__)
             await _close(ws, POLICY_VIOLATION)
+            return
+
+        if "media_id" in claims:
+            await analyze_original(ws, claims)
             return
 
         try:

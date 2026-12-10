@@ -4,7 +4,9 @@ plugins {
 
 subprojects {
     apply plugin: 'java'
-    apply plugin: 'org.springframework.boot'
+    if (name != 'common') {
+        apply plugin: 'org.springframework.boot'
+    }
 
     repositories {
         mavenCentral()

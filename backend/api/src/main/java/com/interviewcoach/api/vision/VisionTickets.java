@@ -1,6 +1,7 @@
 package com.interviewcoach.api.vision;
 
 import com.interviewcoach.api.ApiResponses;
+import com.interviewcoach.api.media.AnalysisVideoSource;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.time.Instant;
@@ -16,6 +17,7 @@ import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -34,25 +36,37 @@ class VisionTickets {
     private final VisionMapper store;
     private final JsonMapper json;
     private final byte[] secret;
+    private final AnalysisVideoSource originals;
 
-    VisionTickets(VisionMapper store, JsonMapper json, @Value("${VISION_TICKET_SECRET:}") String secret) {
+    VisionTickets(VisionMapper store, JsonMapper json, AnalysisVideoSource originals,
+                  @Value("${VISION_TICKET_SECRET:}") String secret) {
         this.store = store;
         this.json = json;
         this.secret = secret.getBytes(StandardCharsets.UTF_8);
+        this.originals = originals;
     }
 
     @PostMapping("/{id}/vision-ticket")
-    ResponseEntity<?> issue(@AuthenticationPrincipal Jwt jwt, @PathVariable String id) {
+    ResponseEntity<?> issue(@AuthenticationPrincipal Jwt jwt, @PathVariable String id,
+                            @RequestParam(name = "media_id", required = false) String media) {
         if (secret.length == 0) {
             return error(503, "VISION_UNAVAILABLE", "실시간 분석을 지금 사용할 수 없어요.");
         }
         var round = Ids.valid(id) ? store.ownedRound(id, jwt.getSubject()) : null;
         if (round == null) return error(404, "NOT_FOUND", "면접 질문을 찾을 수 없어요.");
-        if (!"RECORDING".equals(round.status())) return error(409, "INVALID_STATE", "촬영 중일 때만 연결할 수 있어요.");
-        String stream = UUID.randomUUID().toString();
+        if (media == null && !"RECORDING".equals(round.status())) {
+            return error(409, "INVALID_STATE", "촬영 중일 때만 연결할 수 있어요.");
+        }
+        if (media != null && (!Ids.valid(media) || !originals.available(id, media, round.revision()))) {
+            return error(404, "NOT_FOUND", "분석할 MP4 영상을 찾을 수 없어요.");
+        }
+        String stream = media == null ? UUID.randomUUID().toString()
+            : UUID.nameUUIDFromBytes(("mp4:" + id + ":" + media + ":" + round.revision())
+                .getBytes(StandardCharsets.UTF_8)).toString();
         long exp = Instant.now().getEpochSecond() + TTL_SECONDS;
         var claims = json.createObjectNode()
             .put("exp", exp).put("input_revision", round.revision()).put("round_id", id).put("stream_id", stream);
+        if (media != null) claims.put("media_id", media);
         return ApiResponses.success(200, new Ticket(sign(json.writeValueAsBytes(claims)), stream, round.revision(),
             Instant.ofEpochSecond(exp), "/ws/video"));
     }

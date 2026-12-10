@@ -4,7 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import AppButton from './AppButton.vue'
 import AppDialog from './AppDialog.vue'
 import MockReportChat from './MockReportChat.vue'
-import { openPlayback, sessionApi, type FollowupStatus, type NewRoundInput, type RoundStatus, type ServerReport } from '../features/interview/sessionApi'
+import { openPlayback, sessionApi, type FollowupStatus, type NewRoundInput, type RoundStatus, type ServerReport, type SpeechMetrics } from '../features/interview/sessionApi'
 
 const props = defineProps<{ nonverbal?: boolean }>()
 const route = useRoute()
@@ -13,6 +13,8 @@ const question = ref('')
 const report = ref<ServerReport>()
 const status = ref<RoundStatus>()
 const transcript = ref('')
+const speechMetrics = ref<SpeechMetrics | null>(null)
+const speechNumber = new Intl.NumberFormat('ko-KR', { maximumFractionDigits: 1 })
 const waiting = ref(true)
 const error = ref('')
 const refresh = ref(0)
@@ -27,12 +29,24 @@ const committing = ref(false)
 const activeSession = ref(false)
 let idempotentAction: { fingerprint: string; key: string } | undefined
 const mockReport = computed(() => report.value?.versions?.model === 'mock-local')
-const nonverbalItems = computed(() => report.value?.items.filter(item => item.category === 'NONVERBAL') ?? [])
+const nonverbalItems = computed(() => report.value?.items.filter(item =>
+  item.category === 'NONVERBAL' || item.category === 'QUALITY') ?? [])
 const nonverbalUnavailable = computed(() => ['FAILED', 'SKIPPED'].includes(status.value?.stages.nonverbal ?? ''))
 const failed = computed(() => status.value?.stages.language === 'FAILED' || status.value?.status === 'FAILED')
 const cancelled = computed(() => status.value?.status === 'CANCELLED')
 const waitingTooLong = computed(() => (status.value?.elapsed_since_finish_ms ?? 0) >= 120_000)
 const backLink = computed(() => ({ name: 'history-session', params: { sessionId: route.params.sessionId }, query: route.query }))
+
+watch(report, current => {
+  if (!current || !status.value) return
+  const prefix = `interview:${status.value.round_id}`
+  const uploadStarted = `${prefix}:upload-started`
+  const start = performance.getEntriesByName(uploadStarted, 'mark').length ? uploadStarted : `${prefix}:ended`
+  const measure = `${prefix}:${current.status.toLowerCase()}-visible`
+  if (performance.getEntriesByName(start, 'mark').length && !performance.getEntriesByName(measure, 'measure').length) {
+    performance.measure(measure, start)
+  }
+}, { flush: 'post' })
 
 function feedbackLink(nonverbal: boolean) {
   return { name: 'history-round', params: route.params, query: { ...route.query, feedback: nonverbal ? 'nonverbal' : undefined } }
@@ -124,6 +138,7 @@ watch(() => [route.params.sessionId, route.params.roundNumber, refresh.value], a
   status.value = undefined
   question.value = ''
   transcript.value = ''
+  speechMetrics.value = null
   followupStatus.value = undefined
   activeSession.value = false
   actionError.value = ''
@@ -152,16 +167,22 @@ watch(() => [route.params.sessionId, route.params.roundNumber, refresh.value], a
             }
             try {
               const answer = await sessionApi.transcript(roundId)
-              if (active) transcript.value = answer.spans.map(span => span.text).join('\n')
+              if (active) {
+                transcript.value = answer.spans.map(span => span.text).join('\n')
+                speechMetrics.value = answer.speech_metrics ?? null
+              }
             } catch {
-              if (active) transcript.value = ''
+              if (active) {
+                transcript.value = ''
+                speechMetrics.value = null
+              }
             }
           }
           if (snapshot.status === 'READY' || mockReport.value || nonverbalUnavailable.value) return
         }
         if (active && !failed.value && !cancelled.value && !['CREATED', 'RECORDING'].includes(snapshot.status)
           && snapshot.elapsed_since_finish_ms < 300_000) {
-          timer = window.setTimeout(() => { void update() }, 3000)
+          timer = window.setTimeout(() => { void update() }, route.query.media ? 500 : 3000)
         }
       } catch {
         if (!active) return
@@ -202,6 +223,16 @@ watch(() => [route.params.sessionId, route.params.roundNumber, refresh.value], a
       </section>
       <template v-else-if="!props.nonverbal">
         <p v-if="mockReport" class="preview-note">모의 분석 결과입니다. 실제 답변을 전사하거나 평가한 결과는 아니에요.</p>
+        <section v-if="speechMetrics && !mockReport" class="panel" aria-labelledby="speech-metrics-heading">
+          <h2 id="speech-metrics-heading">말하기 지표</h2>
+          <dl class="speech-metrics">
+            <div><dt>발화 시간</dt><dd>{{ speechNumber.format(speechMetrics.speaking_ms / 1000) }}초</dd></div>
+            <div><dt>말 속도</dt><dd>{{ speechNumber.format(speechMetrics.syllables_per_min) }}음절/분</dd></div>
+            <div><dt>군말</dt><dd>{{ speechMetrics.filler_count }}회</dd></div>
+            <div><dt>3초 이상 침묵</dt><dd>{{ speechMetrics.long_silence_count }}회</dd></div>
+          </dl>
+          <p class="muted">전사에서 인식한 발화 구간 기준이며, 침묵은 발화 사이에서 셉니다.</p>
+        </section>
         <section v-if="transcript" class="panel"><h2>답변 전문</h2><p class="answer-transcript">{{ transcript }}</p></section>
         <section class="panel"><h2>종합 피드백</h2><p>{{ report.summary }}</p></section>
         <section v-if="report.strengths.length" class="panel">
@@ -254,3 +285,17 @@ watch(() => [route.params.sessionId, route.params.roundNumber, refresh.value], a
     </div>
   </div>
 </template>
+<style scoped>
+.speech-metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(125px, 1fr));
+  gap: 1rem;
+  margin: 1rem 0;
+}
+
+.speech-metrics dd {
+  margin: .35rem 0 0;
+  font-size: 1.25rem;
+  font-weight: 700;
+}
+</style>

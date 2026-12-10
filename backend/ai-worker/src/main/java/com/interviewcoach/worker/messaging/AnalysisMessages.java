@@ -4,7 +4,7 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.interviewcoach.worker.feedback.LanguageFeedback;
 import com.interviewcoach.worker.feedback.RubricKey;
-import com.interviewcoach.worker.feedback.SpeechMetrics;
+import com.interviewcoach.common.speech.SpeechMetrics;
 import com.interviewcoach.worker.feedback.TranscriptSpan;
 
 import java.util.List;

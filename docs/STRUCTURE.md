@@ -41,7 +41,7 @@ ai-interview/
 ```text
 frontend/
 ├── package.json
-├── vite.config.ts
+├── vite.config.js                   # 로컬 /api HTTP 및 /ws/video WebSocket 프록시
 ├── tsconfig.json
 ├── .env.example
 ├── public/
@@ -119,9 +119,9 @@ backend/
 ├── gradlew.bat
 ├── gradle/
 ├── common/
-│   ├── build.gradle
 │   └── src/main/java/com/interviewcoach/common/
 │       ├── messaging/                # 공유 메시지 DTO·이벤트 규격
+│       ├── speech/                   # API와 AI Worker가 공유하는 말하기 지표 계산
 │       └── types/                    # 필요한 공통 타입
 ├── api/
 │   ├── build.gradle

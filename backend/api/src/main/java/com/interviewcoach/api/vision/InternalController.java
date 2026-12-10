@@ -1,16 +1,20 @@
 package com.interviewcoach.api.vision;
 
+import com.interviewcoach.api.media.AnalysisVideoSource;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.Map;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.ResponseEntity;
+import org.springframework.core.io.InputStreamResource;
 import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
@@ -23,10 +27,21 @@ import org.springframework.web.bind.annotation.RestController;
 class InternalController {
     private final InternalIntake intake;
     private final byte[] token;
+    private final AnalysisVideoSource originals;
 
-    InternalController(InternalIntake intake, @Value("${INTERNAL_API_TOKEN:}") String token) {
+    InternalController(InternalIntake intake, AnalysisVideoSource originals, @Value("${INTERNAL_API_TOKEN:}") String token) {
         this.intake = intake;
         this.token = token.getBytes(StandardCharsets.UTF_8);
+        this.originals = originals;
+    }
+
+    @GetMapping("/originals/{media}")
+    ResponseEntity<InputStreamResource> original(@RequestHeader(value = "Authorization", required = false) String auth,
+                                                @PathVariable String roundId, @PathVariable String media,
+                                                @RequestParam int revision) {
+        authorize(auth);
+        if (!Ids.valid(roundId) || !Ids.valid(media) || revision < 1) return ResponseEntity.notFound().build();
+        return originals.read(roundId, media, revision);
     }
 
     @PostMapping("/observations")

@@ -1,5 +1,7 @@
 package com.interviewcoach.worker.feedback;
 
+import com.interviewcoach.common.speech.SpeechMetrics;
+
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.chat.prompt.ChatOptions;
@@ -9,7 +11,9 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 
 /**
  * AI-03 언어 피드백: 전사 + 코드 지표 → LLM 1회 호출 → 검증된 피드백.
@@ -17,7 +21,7 @@ import java.util.stream.Collectors;
  */
 public class LanguageFeedbackService {
 
-    public static final String PROMPT_VERSION = "language-feedback-v2";
+    public static final String PROMPT_VERSION = "language-feedback-v3";
     /**
      * 판정은 같은 답변에 같은 결과가 나와야 하므로 무작위성을 끈다.
      * 기본값(지정 안 함)으로 같은 답변을 3번 보내면 6개 항목 중 3개만 같았고 꼬리질문 대상도 바뀌었다(ai-03-feedback.md 2차).
@@ -46,12 +50,38 @@ public class LanguageFeedbackService {
             .options(ChatOptions.builder().temperature(TEMPERATURE))
             .call()
             .entity(LlmFeedback.class);
-        return FeedbackValidator.validate(raw, spans, metrics, PROMPT_VERSION, model);
+        Map<String, String> spanIds = IntStream.range(0, spans.size()).boxed()
+            .collect(Collectors.toMap(LanguageFeedbackService::reference, i -> spans.get(i).id()));
+        return FeedbackValidator.validate(restoreEvidence(raw, spanIds), spans, metrics, PROMPT_VERSION, model);
+    }
+
+    private static LlmFeedback restoreEvidence(LlmFeedback raw, Map<String, String> spanIds) {
+        if (raw == null) return null;
+        var rubric = raw.rubric() == null ? null : raw.rubric().stream()
+            .filter(java.util.Objects::nonNull)
+            .map(row -> new LlmFeedback.Rubric(row.key(), row.verdict(), restoreIds(row.evidenceSpanIds(), spanIds),
+                row.reason(), row.followupQuestion()))
+            .toList();
+        var items = raw.items() == null ? null : raw.items().stream()
+            .filter(java.util.Objects::nonNull)
+            .map(row -> new LlmFeedback.Item(row.observation(), row.explanation(), row.suggestion(),
+                restoreIds(row.evidenceSpanIds(), spanIds)))
+            .toList();
+        return new LlmFeedback(rubric, raw.summary(), raw.strengths(), items);
+    }
+
+    private static List<String> restoreIds(List<String> ids, Map<String, String> spanIds) {
+        return ids == null ? List.of() : ids.stream().filter(java.util.Objects::nonNull).map(String::strip)
+            .filter(spanIds::containsKey).map(spanIds::get).toList();
+    }
+
+    private static String reference(int index) {
+        return "s" + (index + 1);
     }
 
     static String userMessage(String question, List<TranscriptSpan> spans, SpeechMetrics m) {
-        String transcript = spans.stream()
-            .map(s -> "[" + s.id() + "] " + dataOnly(s.text()))
+        String transcript = IntStream.range(0, spans.size())
+            .mapToObj(i -> "[" + reference(i) + "] " + dataOnly(spans.get(i).text()))
             .collect(Collectors.joining("\n"));
         return """
             질문: %s

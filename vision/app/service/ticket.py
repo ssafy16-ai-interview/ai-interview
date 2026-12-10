@@ -55,7 +55,8 @@ def verify(ticket: str, secret: bytes, now: float | None = None) -> dict:
         raise TicketError("만료됐다")
     if not isinstance(claims["input_revision"], int) or claims["input_revision"] < 1:
         raise TicketError("input_revision 이 잘못됐다")
-    for k in ("round_id", "stream_id"):
+    ids = ("round_id", "stream_id", "media_id") if "media_id" in claims else ("round_id", "stream_id")
+    for k in ids:
         try:
             uuid.UUID(str(claims[k]))
         except ValueError as e:

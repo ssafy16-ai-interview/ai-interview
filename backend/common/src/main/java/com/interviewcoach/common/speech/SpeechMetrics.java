@@ -1,4 +1,4 @@
-package com.interviewcoach.worker.feedback;
+package com.interviewcoach.common.speech;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -30,17 +30,23 @@ public record SpeechMetrics(int speakingMs, Double syllablesPerMin, Double fille
     private static final Pattern HANGUL = Pattern.compile("[가-힣]");
     private static final Pattern WORD = Pattern.compile("[가-힣]+");
 
-    public static SpeechMetrics of(List<TranscriptSpan> spans) {
+    public interface Span {
+        int startMs();
+        int endMs();
+        String text();
+    }
+
+    public static SpeechMetrics of(List<? extends Span> spans) {
         int speakingMs = 0;
         int syllables = 0;
         int fillers = 0;
         List<int[]> silences = new ArrayList<>();
         // STT 가 순서를 보장하지 않거나 구간이 겹칠 수 있다. 시작 순으로 보고, 지금까지 말한 끝(spokenTo)을 기준으로
         // 발화 시간은 겹침 없이 더하고 침묵은 그 뒤의 빈틈만 센다
-        List<TranscriptSpan> ordered = spans.stream()
-            .sorted(java.util.Comparator.comparingInt(TranscriptSpan::startMs)).toList();
+        var ordered = spans.stream()
+            .sorted(java.util.Comparator.comparingInt(Span::startMs)).toList();
         Integer spokenTo = null;
-        for (TranscriptSpan s : ordered) {
+        for (Span s : ordered) {
             int from = spokenTo == null ? s.startMs() : Math.max(s.startMs(), spokenTo);
             speakingMs += Math.max(0, s.endMs() - from);
             if (spokenTo != null && s.startMs() - spokenTo >= LONG_SILENCE_MS) {

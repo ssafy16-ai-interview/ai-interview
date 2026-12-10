@@ -3,7 +3,7 @@ package com.interviewcoach.worker.compare;
 import com.interviewcoach.worker.compare.FeedbackComparator.Reason;
 import com.interviewcoach.worker.compare.FeedbackComparator.Result;
 import com.interviewcoach.worker.compare.MetricDefinition.Direction;
-import com.interviewcoach.worker.feedback.SpeechMetrics;
+import com.interviewcoach.common.speech.SpeechMetrics;
 import com.interviewcoach.worker.feedback.TranscriptSpan;
 import org.junit.jupiter.api.Test;
 
