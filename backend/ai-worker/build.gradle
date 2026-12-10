@@ -2,6 +2,7 @@ dependencies {
     implementation project(':common')
     implementation platform('org.springframework.ai:spring-ai-bom:2.0.2')
     implementation 'org.springframework.ai:spring-ai-starter-model-openai'
+    implementation 'org.springframework.ai:spring-ai-starter-model-anthropic'
     implementation 'org.springframework.ai:spring-ai-qdrant-store'
     implementation 'org.springframework.ai:spring-ai-rag'
     implementation 'org.springframework.boot:spring-boot-starter-actuator'

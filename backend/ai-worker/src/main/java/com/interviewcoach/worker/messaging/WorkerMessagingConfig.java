@@ -7,10 +7,10 @@ import org.springframework.amqp.core.DirectExchange;
 import org.springframework.amqp.core.QueueBuilder;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.ai.chat.model.ChatModel;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.env.Environment;
 import org.springframework.jdbc.core.JdbcTemplate;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -54,9 +54,13 @@ public class WorkerMessagingConfig {
     }
 
     @Bean
-    LanguageFeedbackService languageFeedbackService(ChatModel chatModel,
-                                                    @Value("${spring.ai.openai.chat.options.model}") String model) {
-        return new LanguageFeedbackService(chatModel, model);
+    LanguageFeedbackService languageFeedbackService(ChatModel chatModel, Environment environment) {
+        String modelProperty = switch (environment.getRequiredProperty("spring.ai.model.chat")) {
+            case "anthropic" -> "spring.ai.anthropic.chat.model";
+            case "openai" -> "spring.ai.openai.chat.options.model";
+            default -> throw new IllegalStateException("Unsupported provider for language evaluation");
+        };
+        return new LanguageFeedbackService(chatModel, environment.getRequiredProperty(modelProperty));
     }
 
     @Bean
