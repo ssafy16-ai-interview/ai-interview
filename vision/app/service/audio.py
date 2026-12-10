@@ -26,7 +26,7 @@ MODEL_REVISION = "536b0662742c02347bc0e980a01041f333bce120"
 MODEL_VERSION = "faster-whisper-small-int8@536b066"
 RECORDED_MODEL_REVISION = "ebe41f70d5b6dfa9166e2c581c45c9c0cfc57b66"
 RECORDED_MODEL_VERSION = "faster-whisper-base-batch-int8@ebe41f7"
-RECOVERED_MODEL_VERSION = f"{RECORDED_MODEL_VERSION}+small@536b066"
+RECOVERED_MODEL_VERSION = f"{RECORDED_MODEL_VERSION}+gap-retry"
 MIN_RECOVERY_SAMPLES = SAMPLE_RATE
 MAX_RECOVERY_SAMPLES = 30 * SAMPLE_RATE
 
@@ -153,13 +153,7 @@ class WhisperEngine:
 
     @cached_property
     def recorded_model(self):
-        return self._recorded_pipeline("base", RECORDED_MODEL_REVISION, min(3, self._cpu_threads))
-
-    @cached_property
-    def recovery_model(self):
-        from faster_whisper import BatchedInferencePipeline
-
-        return BatchedInferencePipeline(self.model)
+        return self._recorded_pipeline("base", RECORDED_MODEL_REVISION, min(2, self._cpu_threads))
 
     def transcribe_recording(self, audio: np.ndarray) -> tuple[list[tuple[float, float, str]], str]:
         from faster_whisper.vad import VadOptions, get_speech_timestamps
@@ -186,7 +180,7 @@ class WhisperEngine:
             if peak < 0.1:
                 clip *= min(8.0, 0.1 / max(peak, 1e-6))
             clips.append({"start": start / SAMPLE_RATE, "end": end / SAMPLE_RATE})
-        retry, _ = self.recovery_model.transcribe(normalized, language="ko", beam_size=1,
+        retry, _ = self.recorded_model.transcribe(normalized, language="ko", beam_size=1,
                                                  clip_timestamps=clips, without_timestamps=False, batch_size=8)
         recovered = []
         for s in retry:

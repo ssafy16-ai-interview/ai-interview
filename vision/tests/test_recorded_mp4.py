@@ -38,18 +38,18 @@ class RecordedMp4Test(unittest.TestCase):
     def test_recording_retries_only_untranscribed_voice_with_original_timestamps(self):
         engine = WhisperEngine.__new__(WhisperEngine)
         engine.recorded_model = Mock()
-        engine.recorded_model.transcribe.return_value = ([SimpleNamespace(start=0.0, end=1.0, text="첫 답변")], None)
-        engine.recovery_model = Mock()
-        engine.recovery_model.transcribe.return_value = ([SimpleNamespace(start=4.2, end=6.5, text="빠진 답변")], None)
+        engine.recorded_model.transcribe.side_effect = [
+            ([SimpleNamespace(start=0.0, end=1.0, text="첫 답변")], None),
+            ([SimpleNamespace(start=4.2, end=6.5, text="빠진 답변")], None),
+        ]
         audio = np.full(8 * SAMPLE_RATE, 0.01, dtype=np.float32)
         voice = [{"start": 0, "end": SAMPLE_RATE}, {"start": 4 * SAMPLE_RATE, "end": 6 * SAMPLE_RATE}]
         with patch("faster_whisper.vad.get_speech_timestamps", return_value=voice):
             spans, version = engine.transcribe_recording(audio)
         self.assertEqual(spans, [(0.0, 1.0, "첫 답변"), (4.2, 6.0, "빠진 답변")])
         self.assertEqual(version, RECOVERED_MODEL_VERSION)
-        self.assertFalse(engine.recorded_model.transcribe.call_args.kwargs["without_timestamps"])
-        engine.recovery_model.transcribe.assert_called_once()
-        request = engine.recovery_model.transcribe.call_args
+        primary, request = engine.recorded_model.transcribe.call_args_list
+        self.assertFalse(primary.kwargs["without_timestamps"])
         self.assertEqual(request.kwargs["clip_timestamps"], [{"start": 4, "end": 6}])
         retry_audio = request.args[0]
         np.testing.assert_array_equal(retry_audio[:4 * SAMPLE_RATE], audio[:4 * SAMPLE_RATE])

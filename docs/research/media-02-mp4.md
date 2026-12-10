@@ -125,3 +125,5 @@ REPORT-01 배포 후 같은 120초 MP4를 운영 Edge에서 다시 제출했다.
 Google FLEURS 한국어 테스트 분할(CC BY 4.0)의 음성 12개를 이어 정지 화면 MP4 120.000초로 구성했다. 공백과 문장부호를 제외한 기준은 470자다. 기존 Tiny 배치 CER은 43.83%였다. 원본 오디오를 16kHz로 복원해 확인한 결과 전사가 비어 있던 77.81~105.71초 사이에 VAD가 80.82~87.02초, 87.86~92.14초, 94.35~102.48초 등의 발화를 검출했다. 같은 음성의 Base 배치 CER은 21.70%였고, Base의 비어 있는 발화만 Small 배치로 보완한 디코딩 실험에서는 CER 13.62%였다. [Google FLEURS](https://huggingface.co/datasets/google/fleurs) · [faster-whisper 1.2.1](https://github.com/SYSTRAN/faster-whisper/tree/v1.2.1)
 
 영상의 얼굴·손 MediaPipe VIDEO 그래프는 프레임 순서와 분석 주기를 유지한다. 얼굴 스레드가 프레임 디코딩과 얼굴 추론을 진행하는 동안 손 스레드가 앞선 프레임을 처리한다. 기존 120초 팀 영상에서 두 버전의 관측 이벤트 14개의 종류·시작·종료 시각이 일치했다. [MediaPipe Face Landmarker](https://ai.google.dev/edge/mediapipe/solutions/vision/face_landmarker/python)
+
+Small 보완을 넣은 첫 배포에서는 FLEURS CER 13.62%, 팀 영상 보고서 43.111초, 정지 화면 보고서 47.955초였다. 팀 영상 전사는 28.856초, 영상 관측은 29.626초였다(각각 원본 읽기 이후). 음량을 보정한 누락 구간을 Base로 재시도하고 Base 연산을 CPU 스레드 2개로 제한한 후보에서 FLEURS CER은 14.68%였다. 팀 영상의 전사와 관측을 함께 실행한 별도 컨테이너에서 전사 11.228초, 영상 관측 26.728초, 관측 이벤트 14개의 종류·시작·종료 시각 일치를 확인했다.
