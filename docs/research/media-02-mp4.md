@@ -119,3 +119,9 @@ REPORT-01 배포 후 같은 120초 MP4를 운영 Edge에서 다시 제출했다.
 - 브라우저 촬영은 JPEG 프레임과 16kHz PCM을 촬영 중 Vision WebSocket으로 보낸다. Vision은 화면을 관측하고 음성을 약 20초 조각 단위로 전사한다. 브라우저가 만든 재생용 원본은 촬영이 끝난 뒤 청크 업로드를 거쳐 GCS에 확정된다.
 - 기존 MP4 제출은 GCS 원본을 먼저 확정한다. Vision이 인증된 내부 API로 같은 원본을 읽고 5fps 영상 관측과 음성 전사를 병렬로 진행한다. 두 제출 경로에서 GMS 평가는 원본이 저장되고 전사가 확정된 뒤 시작한다. 비언어 관측과 언어 평가가 끝나면 API가 전체 보고서를 조립한다.
 - 이벤트 종류와 `start_ms`·`end_ms`는 MySQL에 보관한다. 보고서 API는 표시 대상 행동의 횟수와 최초 관측 시각을 카드 문구로 전달한다. 카드의 `evidence` 배열은 현재 비어 있다. 장면 이미지·발췌 클립과 시각에 맞춘 재생 이동은 후속이며, 별도 재생 API로 GCS에 보관한 전체 원본을 열 수 있다.
+
+## 운영 전사 누락 재현 (2026-12-10)
+
+Google FLEURS 한국어 테스트 분할(CC BY 4.0)의 음성 12개를 이어 정지 화면 MP4 120.000초로 구성했다. 공백과 문장부호를 제외한 기준은 470자다. 기존 Tiny 배치 CER은 43.83%였다. 원본 오디오를 16kHz로 복원해 확인한 결과 전사가 비어 있던 77.81~105.71초 사이에 VAD가 80.82~87.02초, 87.86~92.14초, 94.35~102.48초 등의 발화를 검출했다. 같은 음성의 Base 배치 CER은 21.70%였고, Base의 비어 있는 발화만 Small 배치로 보완한 디코딩 실험에서는 CER 13.62%였다. [Google FLEURS](https://huggingface.co/datasets/google/fleurs) · [faster-whisper 1.2.1](https://github.com/SYSTRAN/faster-whisper/tree/v1.2.1)
+
+영상의 얼굴·손 MediaPipe VIDEO 그래프는 프레임 순서와 분석 주기를 유지한다. 얼굴 스레드가 프레임 디코딩과 얼굴 추론을 진행하는 동안 손 스레드가 앞선 프레임을 처리한다. 기존 120초 팀 영상에서 두 버전의 관측 이벤트 14개의 종류·시작·종료 시각이 일치했다. [MediaPipe Face Landmarker](https://ai.google.dev/edge/mediapipe/solutions/vision/face_landmarker/python)
