@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 import java.util.regex.Pattern;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
@@ -13,6 +14,10 @@ class ReportChatEvidence {
     private static final Pattern WORD = Pattern.compile("[\\p{L}\\p{N}]{2,}");
     private static final Pattern KOREAN_ENDING = Pattern.compile(
         "(?<=[가-힣]{2})(에서는|으로|에서|이랑|하고|에게|이나|처럼|을|를|은|는|이|가|와|과|에|도|만)$");
+    private static final Set<String> QUERY_FILLER_WORDS = Set.of(
+        "주세요", "해줘", "해주세요", "말해", "설명해", "알려", "알려줘", "알려주세요", "부탁해",
+        "어떻게", "무엇", "무엇인가요", "뭐예요", "하나요", "있나요", "있을까요");
+    private static final String SEARCH_VERSION = "lexical-v2";
     private final JdbcTemplate db;
 
     ReportChatEvidence(JdbcTemplate db) {
@@ -25,6 +30,7 @@ class ReportChatEvidence {
     Answer find(String report, String summary, String question) {
         var words = WORD.matcher(question.toLowerCase(Locale.ROOT)).results()
             .map(match -> KOREAN_ENDING.matcher(match.group()).replaceFirst(""))
+            .filter(word -> !QUERY_FILLER_WORDS.contains(word))
             .distinct().limit(20).toList();
         var knowledge = db.query("""
             SELECT k.id, k.section_title, k.content
@@ -47,13 +53,13 @@ class ReportChatEvidence {
         }
         if (sources.isEmpty()) {
             return new Answer("질문과 관련된 근거를 찾지 못했어요. 보고서의 피드백 항목이나 연습할 주제를 적어 주세요.",
-                "NO_EVIDENCE", "lexical-v1", List.of());
+                "NO_EVIDENCE", SEARCH_VERSION, List.of());
         }
         var cited = sources.stream().map(source -> new Source(source.type(), source.id(), source.title(),
             excerpt(source.excerpt(), words))).toList();
         var text = String.join("\n\n", cited.stream().map(source -> source.title() + "\n" + source.excerpt()).toList());
         String mode = cited.stream().anyMatch(source -> source.type().equals("KNOWLEDGE")) ? "GROUNDED" : "REPORT_ONLY";
-        return new Answer(text, mode, "lexical-v1", cited);
+        return new Answer(text, mode, SEARCH_VERSION, cited);
     }
 
     private static List<Source> relevant(List<Source> sources, List<String> words, int max) {
