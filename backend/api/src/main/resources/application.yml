@@ -13,6 +13,16 @@ spring:
     publisher-returns: true
     template:
       mandatory: true
+server:
+  servlet:
+    session:
+      tracking-modes: cookie
+      cookie:
+        name: INTERVIEW_OAUTH
+        path: /api/v1/auth
+        http-only: true
+        same-site: lax
+        secure: ${AUTH_COOKIE_SECURE:true}
 management:
   endpoints:
     web:

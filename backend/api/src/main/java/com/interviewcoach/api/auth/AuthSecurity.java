@@ -43,7 +43,7 @@ class AuthSecurity {
     }
 
     @Bean
-    SecurityFilterChain securityFilterChain(HttpSecurity http, AccessTokens accessTokens,
+    SecurityFilterChain securityFilterChain(HttpSecurity http, AccessTokens accessTokens, SocialAuth social,
             @Value("${AUTH_COOKIE_SECURE:true}") boolean secureCookie) throws Exception {
         var csrf = new CookieCsrfTokenRepository();
         csrf.setHeaderName("X-CSRF-Token");
@@ -71,6 +71,7 @@ class AuthSecurity {
             ApiResponses.writeError(response, 401, "AUTH_REQUIRED", "다시 로그인해 주세요.");
         };
 
+        social.configure(http);
         return http.sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             .requestCache(AbstractHttpConfigurer::disable)
             .logout(AbstractHttpConfigurer::disable)
@@ -91,6 +92,9 @@ class AuthSecurity {
             .authorizeHttpRequests(requests -> requests
                 .requestMatchers("/actuator/health", "/api/v1/auth/csrf", "/api/v1/auth/signup", "/api/v1/auth/login",
                     "/api/v1/auth/refresh", "/api/v1/auth/logout").permitAll()
+                .requestMatchers(routes.matcher(HttpMethod.GET, "/api/v1/auth/providers"),
+                    routes.matcher(HttpMethod.GET, "/api/v1/auth/{provider}/login"),
+                    routes.matcher(HttpMethod.GET, "/api/v1/auth/{provider}/callback")).permitAll()
                 .requestMatchers("/api/v1/me", "/api/v1/consents/current").authenticated()
                 .requestMatchers(updateConsent).authenticated()
                 .requestMatchers(createConversation, sendMessage,

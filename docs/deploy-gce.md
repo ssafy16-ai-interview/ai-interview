@@ -95,3 +95,7 @@ Caddy는 도메인으로 접속하면 TLS 인증서를 관리한다. API는 Cadd
 12-09 검증에서는 Edge 합성 장치와 Vision WebSocket 대역으로 입장권 인증, JPEG·PCM 전송, 종료, 로컬 원본 업로드와 재생을 확인했다. 샘플 Compose 설정으로 API 컨테이너의 버킷·서비스 계정 변수 전달과 게이트웨이 포트만 공개되는 것도 확인했다. 실제 GCE VM과 GCS 버킷에서 이 절의 종단 검증은 남아 있다.
 
 브라우저 연결은 2026-12-09 확인한 Web Audio API의 `AudioWorkletNode`와 WebSocket의 `bufferedAmount`를 사용한다. [AudioWorkletNode](https://developer.mozilla.org/en-US/docs/Web/API/AudioWorkletNode) · [WebSocket bufferedAmount](https://developer.mozilla.org/en-US/docs/Web/API/WebSocket/bufferedAmount)
+
+## 6. 소셜 로그인 켜기
+
+공개 HTTPS 주소를 배포한 다음, 제공사별 개발자 콘솔에 이 주소의 콜백 경로를 등록한다. VM의 `.env`에 `AUTH_OAUTH_BASE_URL`과 발급받은 제공사 설정을 넣고 기존 Compose 파일 조합으로 다시 올린다. 제공사별 값과 검증 절차는 [AUTH-01 소셜 로그인](research/auth-01-social.md)을 따른다.

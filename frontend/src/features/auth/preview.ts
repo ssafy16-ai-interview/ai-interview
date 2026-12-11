@@ -6,6 +6,7 @@ interface Profile {
   id: string
   name: string
   email: string
+  socialProviders?: string[]
 }
 
 const demoEmail = 'test@test.com'
@@ -75,7 +76,8 @@ export const usePreviewAuth = defineStore('preview-auth', () => {
 
   async function acceptServerToken(token: Awaited<ReturnType<typeof emailApi.login>>) {
     const remote = await emailApi.me(token.access_token)
-    user.value = { id: remote.id, name: remote.display_name ?? remote.email ?? '면접 연습 사용자', email: remote.email ?? '' }
+    user.value = { id: remote.id, name: remote.display_name ?? remote.email ?? '면접 연습 사용자',
+      email: remote.email ?? '', socialProviders: remote.social_providers ?? [] }
     isPreview.value = false
     expired.value = false
     accessToken = token.access_token
@@ -92,8 +94,8 @@ export const usePreviewAuth = defineStore('preview-auth', () => {
     await withAuthLock(async () => acceptServerToken(await emailApi.login(email, passphrase)))
   }
 
-  function restoreSession() {
-    if (isPreview.value || restoring) return restoring ?? Promise.resolve()
+  function restoreSession(preferServer = false) {
+    if ((!preferServer && isPreview.value) || restoring) return restoring ?? Promise.resolve()
     restoring = withAuthLock(async () => {
       try {
         await acceptServerToken(await emailApi.refresh())
@@ -113,7 +115,7 @@ export const usePreviewAuth = defineStore('preview-auth', () => {
   }
 
   async function getAccessToken(forceRefresh = false) {
-    if (!user.value || isPreview.value) throw new EmailAuthError(401, '이메일 계정으로 로그인해 주세요.')
+    if (!user.value || isPreview.value) throw new EmailAuthError(401, '로그인해 주세요.')
     if (forceRefresh) await restoreSession()
     if (!(await signedIn()) || !accessToken) throw new EmailAuthError(401, '다시 로그인해 주세요.')
     return accessToken
@@ -122,7 +124,8 @@ export const usePreviewAuth = defineStore('preview-auth', () => {
   async function updateServerAccount(name: string, current: string, replacement: string) {
     const remote = await emailApi.update(await getAccessToken(), name, current, replacement)
     if (user.value?.id === remote.id) {
-      user.value = { id: remote.id, name: remote.display_name ?? '', email: remote.email ?? '' }
+      user.value = { id: remote.id, name: remote.display_name ?? '', email: remote.email ?? '',
+        socialProviders: remote.social_providers ?? [] }
     }
   }
 
@@ -186,7 +189,8 @@ export const usePreviewAuth = defineStore('preview-auth', () => {
     return signIn(demoProfile)
   }
 
-  const canChangePassphrase = computed(() => Boolean(user.value && accounts.get(user.value.email)?.passphrase))
+  const canChangePassphrase = computed(() => Boolean(user.value && (isPreview.value
+    ? accounts.get(user.value.email)?.passphrase : user.value.email)))
 
   function updateAccount(name: string, current: string, replacement: string) {
     const account = user.value && accounts.get(user.value.email)

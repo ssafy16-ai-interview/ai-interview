@@ -10,6 +10,7 @@ export function createAppRouter(
     routes: [
       { path: '/', name: 'login', component: () => import('./views/LoginView.vue'), meta: { guest: true } },
       { path: '/signup', name: 'signup', component: () => import('./views/SignupView.vue'), meta: { guest: true } },
+      { path: '/auth/complete', name: 'auth-complete', component: () => import('./views/SocialAuthCompleteView.vue') },
       { path: '/password/reset', name: 'password-reset', component: () => import('./views/PasswordResetView.vue') },
       { path: '/privacy', name: 'privacy', component: () => import('./views/PrivacyView.vue') },
       { path: '/home', name: 'home', component: () => import('./views/HomeView.vue'), meta: { account: true } },

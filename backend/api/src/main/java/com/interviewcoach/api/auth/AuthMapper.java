@@ -17,6 +17,27 @@ interface AuthMapper {
     @Insert("INSERT INTO users (id, provider, provider_subject, display_name) VALUES (#{id}, 'EMAIL', #{id}, #{name})")
     void insertUser(@Param("id") String id, @Param("name") String name);
 
+    @Insert("INSERT INTO users (id, provider, provider_subject, display_name) VALUES (#{id}, 'SOCIAL', #{id}, #{name})")
+    void insertSocialUser(@Param("id") String id, @Param("name") String name);
+
+    @Select("SELECT user_id FROM auth_social_identities WHERE provider=#{provider} AND provider_subject=#{subject}")
+    String socialUser(@Param("provider") String provider, @Param("subject") String subject);
+
+    @Insert("INSERT INTO auth_social_identities (user_id, provider, provider_subject) VALUES (#{id}, #{provider}, #{subject})")
+    void insertSocialIdentity(@Param("id") String id, @Param("provider") String provider,
+        @Param("subject") String subject);
+
+    @Select("SELECT provider FROM auth_social_identities WHERE user_id=#{id} ORDER BY provider")
+    java.util.List<String> socialProviders(@Param("id") String id);
+
+    @Select("""
+        SELECT COUNT(*) FROM auth_token_families f
+        WHERE id=#{family} AND user_id=#{user} AND revoked_at IS NULL AND expires_at>#{now}
+          AND created_at>=#{since}
+        """)
+    int recentlyAuthenticated(@Param("user") String user, @Param("family") String family,
+        @Param("now") LocalDateTime now, @Param("since") LocalDateTime since);
+
     @Insert("INSERT INTO auth_email_credentials (user_id, email, password_hash) VALUES (#{id}, #{email}, #{hash})")
     void insertCredential(@Param("id") String id, @Param("email") String email, @Param("hash") String hash);
 

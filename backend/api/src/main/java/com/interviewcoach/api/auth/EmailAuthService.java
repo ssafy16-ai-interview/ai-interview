@@ -74,14 +74,34 @@ class EmailAuthService {
             throw badLogin();
         }
 
+        return issueGrant(row.userId(), existingRefresh);
+    }
+
+    @Transactional
+    Grant socialLogin(String provider, String subject, String name, String existingRefresh) {
+        if (subject == null || subject.isBlank() || subject.length() > 255) {
+            throw new AuthFailure(400, "AUTH_CALLBACK_INVALID", "소셜 계정을 확인하지 못했어요.");
+        }
+        String id = mapper.socialUser(provider, subject);
+        if (id == null) {
+            id = UUID.randomUUID().toString();
+            mapper.insertSocialUser(id, name);
+            mapper.insertSocialIdentity(id, provider, subject);
+        } else if (mapper.lockAccount(id) == null) {
+            throw new AuthFailure(401, "AUTH_REQUIRED", "이 계정에 로그인할 수 없어요.");
+        }
+        return issueGrant(id, existingRefresh);
+    }
+
+    private Grant issueGrant(String user, String existingRefresh) {
         logout(existingRefresh);
         Instant now = Instant.now().truncatedTo(ChronoUnit.SECONDS);
         Instant expires = now.plus(7, ChronoUnit.DAYS);
         String family = UUID.randomUUID().toString();
         String token = randomToken();
-        mapper.insertFamily(family, row.userId(), utc(now), utc(expires));
+        mapper.insertFamily(family, user, utc(now), utc(expires));
         mapper.insertRefresh(UUID.randomUUID().toString(), family, hash(token), utc(now), utc(expires));
-        return new Grant(row.userId(), family, token, expires);
+        return new Grant(user, family, token, expires);
     }
 
     @Transactional
@@ -106,14 +126,19 @@ class EmailAuthService {
     }
 
     @Transactional
-    SessionDeletion.Accepted removeAccount(String user, String key, AccountRemoval input) {
+    SessionDeletion.Accepted removeAccount(String user, String family, String key, AccountRemoval input) {
         if (key == null || !key.matches("[A-Za-z0-9._:-]{1,128}")) {
             throw new AuthFailure(422, "INVALID_INPUT", "삭제 요청 키를 확인해 주세요.");
         }
         if (mapper.lockAccount(user) == null) throw new AuthFailure(401, "AUTH_REQUIRED", "다시 로그인해 주세요.");
         String hash = mapper.lockedPassword(user);
         String current = input.current_password();
-        if (hash == null || current == null || current.length() > 128 || !passwords.matches(current, hash)) {
+        if (hash == null) {
+            LocalDateTime now = utc(Instant.now());
+            if (mapper.recentlyAuthenticated(user, family, now, now.minusMinutes(5)) == 0) {
+                throw new AuthFailure(422, "RECENT_LOGIN_REQUIRED", "소셜 계정으로 다시 로그인한 뒤 삭제해 주세요.");
+            }
+        } else if (current == null || current.length() > 128 || !passwords.matches(current, hash)) {
             throw new AuthFailure(422, "CURRENT_PASSWORD_INVALID", "현재 비밀번호를 확인해 주세요.");
         }
         return deletions.requestAccount(user, key);
