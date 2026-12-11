@@ -48,7 +48,9 @@ class VisionTickets {
 
     @PostMapping("/{id}/vision-ticket")
     ResponseEntity<?> issue(@AuthenticationPrincipal Jwt jwt, @PathVariable String id,
-                            @RequestParam(name = "media_id", required = false) String media) {
+                            @RequestParam(name = "media_id", required = false) String media,
+                            @RequestParam(name = "upload_bytes", required = false) Long uploadBytes,
+                            @RequestParam(name = "chunk_bytes", required = false) Integer chunkBytes) {
         if (secret.length == 0) {
             return error(503, "VISION_UNAVAILABLE", "실시간 분석을 지금 사용할 수 없어요.");
         }
@@ -57,7 +59,13 @@ class VisionTickets {
         if (media == null && !"RECORDING".equals(round.status())) {
             return error(409, "INVALID_STATE", "촬영 중일 때만 연결할 수 있어요.");
         }
-        if (media != null && (!Ids.valid(media) || !originals.available(id, media, round.revision()))) {
+        boolean progressive = uploadBytes != null && chunkBytes != null;
+        if ((uploadBytes != null || chunkBytes != null) && (!progressive || media == null)) {
+            return error(422, "INVALID_UPLOAD_PLAN", "MP4 업로드 계획을 확인해 주세요.");
+        }
+        if (media != null && (!Ids.valid(media) || !(progressive
+            ? originals.canPreload(id, media, round.revision(), uploadBytes, chunkBytes)
+            : originals.available(id, media, round.revision())))) {
             return error(404, "NOT_FOUND", "분석할 MP4 영상을 찾을 수 없어요.");
         }
         String stream = media == null ? UUID.randomUUID().toString()
@@ -67,6 +75,7 @@ class VisionTickets {
         var claims = json.createObjectNode()
             .put("exp", exp).put("input_revision", round.revision()).put("round_id", id).put("stream_id", stream);
         if (media != null) claims.put("media_id", media);
+        if (progressive) claims.put("upload_bytes", uploadBytes).put("chunk_bytes", chunkBytes);
         return ApiResponses.success(200, new Ticket(sign(json.writeValueAsBytes(claims)), stream, round.revision(),
             Instant.ofEpochSecond(exp), "/ws/video"));
     }

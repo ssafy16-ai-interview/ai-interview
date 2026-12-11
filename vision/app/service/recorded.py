@@ -1,18 +1,22 @@
 """Analyze a stored MP4 with the same STT and observation contracts as live capture."""
 import json
+from collections.abc import Callable
+from contextlib import contextmanager
 from pathlib import Path
+from typing import BinaryIO
 import urllib.request
 
 import cv2
 import numpy as np
 
 from app.service.audio import MAX_AUDIO_MS, MODEL_VERSION, SAMPLE_RATE, transcript_payload
+from app.service.progressive import MAX_FILE_BYTES, NoRedirect
 from app.service.session import Analyze, StreamSession
 from app.stt.chunker import Segment, TranscribeFn
 
-MAX_FILE_BYTES = 200 * 1024 * 1024
 FRAME_MS = 200
 MAX_FRAME_SIDE = 480
+Recording = Path | Callable[[], BinaryIO]
 
 
 class InvalidRecording(ValueError):
@@ -24,10 +28,6 @@ def save_original(base_url: str, token: str, claims: dict, destination: Path) ->
            f"/originals/{claims['media_id']}?revision={claims['input_revision']}")
     request = urllib.request.Request(url, headers={"Authorization": f"Bearer {token}"})
     # Only the configured API is allowed to receive the service credential.
-    class NoRedirect(urllib.request.HTTPRedirectHandler):
-        def redirect_request(self, *args, **kwargs):
-            return None
-
     with urllib.request.build_opener(NoRedirect).open(request, timeout=15) as source, destination.open("wb") as target:
         expected = int(source.headers.get("Content-Length", "0"))
         if not 0 < expected <= MAX_FILE_BYTES:
@@ -42,13 +42,20 @@ def save_original(base_url: str, token: str, claims: dict, destination: Path) ->
             raise InvalidRecording("Incomplete original")
 
 
-def open_mp4(path: Path):
+@contextmanager
+def open_mp4(recording: Recording):
     import av
 
-    return av.open(str(path), format="mov", options={"enable_drefs": "0", "protocol_whitelist": "file"})
+    options = {"enable_drefs": "0", "protocol_whitelist": "file"}
+    if isinstance(recording, Path):
+        with av.open(str(recording), format="mov", options=options) as source:
+            yield source
+    else:
+        with recording() as reader, av.open(reader, format="mov", options=options) as source:
+            yield source
 
 
-def check_original(path: Path) -> None:
+def check_original(path: Recording) -> None:
     with open_mp4(path) as source:
         if not source.streams.video or not source.streams.audio:
             raise InvalidRecording("MP4 needs video and audio")
@@ -60,7 +67,7 @@ def check_original(path: Path) -> None:
             raise InvalidRecording("MP4 exceeds the recording limit")
 
 
-def transcribe_file(path: Path, claims: dict, transcribe: TranscribeFn) -> dict:
+def transcribe_file(path: Recording, claims: dict, transcribe: TranscribeFn) -> dict:
     import av
 
     limit = SAMPLE_RATE * MAX_AUDIO_MS // 1000
@@ -104,7 +111,7 @@ def transcribe_file(path: Path, claims: dict, transcribe: TranscribeFn) -> dict:
                               received_ms=audio_end * 1000 // SAMPLE_RATE)
 
 
-def sampled_frames(path: Path):
+def sampled_frames(path: Recording):
     import av
 
     with open_mp4(path) as source:
@@ -130,7 +137,7 @@ def sampled_frames(path: Path):
             yield image, rotation, capture_ms
 
 
-def observe_file(path: Path, claims: dict, analyze: Analyze) -> list[dict]:
+def observe_file(path: Recording, claims: dict, analyze: Analyze) -> list[dict]:
     session = StreamSession(claims["round_id"], claims["stream_id"], claims["input_revision"], analyze,
                             frame_s=FRAME_MS / 1000)
     analyze_recording = getattr(analyze, "analyze_recording_images", None)

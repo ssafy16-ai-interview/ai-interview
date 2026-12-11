@@ -23,8 +23,10 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 class MediaService {
     static final int MAX_CHUNK_BYTES = 8 * 1024 * 1024;
-    private static final int MAX_CHUNKS = 100;
-    private static final long MAX_VIDEO_BYTES = 200L * 1024 * 1024;
+    static final int MP4_CHUNK_BYTES = 2 * 1024 * 1024;
+    static final int MAX_CHUNKS = 100;
+    static final long MAX_VIDEO_BYTES = 200L * 1024 * 1024;
+    static final long MAX_MP4_BYTES = 300L * 1024 * 1024;
     private static final String CONSENT_VERSION = "video-storage-gcs-v1";
     private static final Pattern SHA256 = Pattern.compile("[0-9a-f]{64}");
     private static final HexFormat HEX = HexFormat.of();
@@ -38,7 +40,7 @@ class MediaService {
         this.events = events;
     }
 
-    record UploadRequest(String kind, String mime_type, String consent_version) {}
+    record UploadRequest(String kind, String mime_type, String consent_version, Long size_bytes) {}
     record UploadInit(String media_id, String upload_path_template, int max_chunk_bytes, int max_chunks, Instant expires_at) {}
     record ChunkReceipt(String media_id, int sequence, int byte_count, String sha256, boolean duplicate) {}
     record ManifestChunk(Integer sequence, String sha256) {}
@@ -61,27 +63,31 @@ class MediaService {
         if (!CONSENT_VERSION.equals(request.consent_version())) {
             throw new Failure(422, "CONSENT_REQUIRED", "영상 저장 안내를 확인하고 동의해 주세요.");
         }
+        boolean mp4 = "video/mp4".equals(request.mime_type());
+        Long declaredSize = request.size_bytes();
+        if (declaredSize != null && (declaredSize < 1 || declaredSize > (mp4 ? MAX_MP4_BYTES : MAX_VIDEO_BYTES))) {
+            throw tooLarge();
+        }
         storage.requireConfigured();
         String id = mapper.activeAsset(round);
         if (id == null) {
             id = UUID.randomUUID().toString();
             mapper.create(id, round, request.mime_type());
             mapper.recordConsent(UUID.randomUUID().toString(), user, CONSENT_VERSION);
+            if (mp4) mapper.setMp4ChunkBytes(round,
+                declaredSize != null && declaredSize > MAX_VIDEO_BYTES ? MAX_CHUNK_BYTES : MP4_CHUNK_BYTES);
             if (storage instanceof LocalVideoStorage) mapper.markLocalStorage(round);
         }
         var asset = mapper.findOwned(id, user);
         if (!"READY".equals(asset.status())) requireLiveUpload(asset);
-        return new UploadInit(id, "/api/v1/uploads/" + id + "/chunks/{sequence}", MAX_CHUNK_BYTES, MAX_CHUNKS,
+        Integer planned = "video/mp4".equals(asset.mime()) ? mapper.mp4ChunkBytes(round) : null;
+        return new UploadInit(id, "/api/v1/uploads/" + id + "/chunks/{sequence}",
+            planned != null ? planned : MAX_CHUNK_BYTES, MAX_CHUNKS,
             utc(asset.uploadExpiresAt()));
     }
 
-    @Transactional
-    ChunkReceipt put(String user, String id, int sequence, String hash, InputStream input) {
-        lockUser(user);
-        var asset = owned(user, id);
-        requireFinalizing(asset.roundStatus());
-        requireRecordingConsent(user);
-        requireLiveUpload(asset);
+    byte[] receiveChunk(String user, String id, int sequence, String hash, InputStream input) {
+        uploadAsset(user, id);
         if (sequence < 0 || sequence >= MAX_CHUNKS || !isHash(hash)) throw invalidManifest();
         byte[] bytes;
         try {
@@ -93,6 +99,13 @@ class MediaService {
         if (bytes.length == 0 || !hash.equals(HEX.formatHex(digest().digest(bytes)))) {
             throw new Failure(422, "CHECKSUM_MISMATCH", "영상 조각을 다시 보내 주세요.");
         }
+        return bytes;
+    }
+
+    @Transactional
+    ChunkReceipt put(String user, String id, int sequence, String hash, byte[] bytes) {
+        lockUser(user);
+        var asset = uploadAsset(user, id);
         var chunks = mapper.chunks(id);
         for (var existing : chunks) {
             if (existing.sequence() == sequence) {
@@ -103,11 +116,20 @@ class MediaService {
             }
         }
         if (!"UPLOADING".equals(asset.status())) throw invalidState();
-        if (size(chunks) + bytes.length > MAX_VIDEO_BYTES) throw tooLarge();
+        long limit = "video/mp4".equals(asset.mime()) ? MAX_MP4_BYTES : MAX_VIDEO_BYTES;
+        if (size(chunks) + bytes.length > limit) throw tooLarge();
         String key = "tmp/chunks/" + id + "/" + sequence + "-" + hash;
         storage.putChunk(key, bytes);
         mapper.saveChunk(id, sequence, key, hash, bytes.length);
         return new ChunkReceipt(id, sequence, bytes.length, hash, false);
+    }
+
+    private MediaMapper.Asset uploadAsset(String user, String id) {
+        var asset = owned(user, id);
+        requireFinalizing(asset.roundStatus());
+        requireRecordingConsent(user);
+        requireLiveUpload(asset);
+        return asset;
     }
 
     @Transactional(readOnly = true)

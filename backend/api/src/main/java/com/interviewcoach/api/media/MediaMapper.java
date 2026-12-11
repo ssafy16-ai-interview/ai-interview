@@ -16,6 +16,7 @@ interface MediaMapper {
                  LocalDateTime uploadExpiresAt, int answerLimit, String roundStatus) {}
     record Chunk(int sequence, String key, String checksum, int byteCount) {}
     record AnalysisOriginal(String key, long size) {}
+    record AnalysisUpload(String status, long size, String checksum) {}
 
     @Select("""
         SELECT a.object_key AS `key`, a.size_bytes AS size
@@ -32,6 +33,29 @@ interface MediaMapper {
         """)
     AnalysisOriginal analysisOriginal(@Param("round") String round, @Param("media") String media,
                                       @Param("revision") int revision);
+
+    @Select("""
+        SELECT a.status, a.size_bytes AS size, a.checksum
+        FROM media_assets a JOIN rounds r ON r.id = a.round_id
+        JOIN sessions s ON s.id = r.session_id AND s.user_id = r.user_id
+        JOIN users u ON u.id = r.user_id AND u.status = 'ACTIVE'
+        WHERE a.id = #{media} AND r.id = #{round} AND r.input_revision = #{revision}
+            AND r.status IN ('FINALIZING','ANALYZING','PARTIAL_READY') AND s.status = 'ACTIVE'
+            AND s.deleted_at IS NULL AND s.expires_at > UTC_TIMESTAMP(6)
+            AND a.kind = 'ORIGINAL_VIDEO' AND a.mime_type = 'video/mp4' AND a.deleted_at IS NULL
+            AND ((a.status = 'UPLOADING' AND a.created_at + INTERVAL 24 HOUR > UTC_TIMESTAMP(6))
+                 OR (a.status = 'READY' AND a.expires_at > UTC_TIMESTAMP(6)))
+            AND (SELECT accepted FROM consent_records WHERE user_id = r.user_id AND purpose = 'RECORDING_STORAGE'
+                ORDER BY recorded_at DESC, id DESC LIMIT 1) = TRUE
+        """)
+    AnalysisUpload analysisUpload(@Param("round") String round, @Param("media") String media,
+                                  @Param("revision") int revision);
+
+    @Select("""
+        SELECT sequence, object_key, checksum, byte_count FROM upload_chunks
+        WHERE media_id = #{id} AND sequence = #{sequence} AND expires_at > UTC_TIMESTAMP(6)
+        """)
+    Chunk analysisChunk(@Param("id") String id, @Param("sequence") int sequence);
 
     @Select("SELECT id FROM users WHERE id = #{user} AND status = 'ACTIVE' FOR UPDATE")
     String lockUser(@Param("user") String user);
@@ -66,6 +90,12 @@ interface MediaMapper {
 
     @Update("UPDATE rounds SET capture_config=JSON_SET(capture_config,'$.object_storage','mock-local') WHERE id=#{round}")
     void markLocalStorage(String round);
+
+    @Update("UPDATE rounds SET capture_config=JSON_SET(capture_config,'$.mp4_chunk_bytes',#{bytes}) WHERE id=#{round}")
+    void setMp4ChunkBytes(@Param("round") String round, @Param("bytes") int bytes);
+
+    @Select("SELECT CAST(capture_config->>'$.mp4_chunk_bytes' AS UNSIGNED) FROM rounds WHERE id=#{round}")
+    Integer mp4ChunkBytes(@Param("round") String round);
 
     @Select("""
         SELECT accepted FROM consent_records WHERE user_id=#{user} AND purpose='RECORDING_STORAGE'

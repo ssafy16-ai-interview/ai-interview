@@ -1,6 +1,8 @@
 package com.interviewcoach.api.vision;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -18,6 +20,19 @@ class NonverbalCardsTest {
             assertThat(card.category()).isEqualTo("NONVERBAL");
             assertThat(card.observation()).contains("3번").contains("0분 42초");
         });
+    }
+
+    @Test
+    void recordedSceneUsesTheFirstMatchingEventAndOmitsSummaryOnlyCards() {
+        var mapper = mock(NonverbalReportMapper.class);
+        var stats = List.of(stat("HAND_NEAR_FACE", 3, 4_000, 42_500), stat("SMILE", 0, 0, 0));
+        when(mapper.stats("round", 2)).thenReturn(stats);
+        when(mapper.firstEvents("round", 2)).thenReturn(List.of(
+            new NonverbalReportMapper.FirstEvent("HAND_NEAR_FACE", 42_500, 43_200)));
+
+        var scenes = new NonverbalEvidence(mapper).scenesByObservation("round", 2);
+        assertThat(scenes).containsExactlyEntriesOf(java.util.Map.of(
+            NonverbalCards.from(stats).getFirst().observation(), new NonverbalEvidence.Scene("BEHAVIOR", 42_500, 43_200)));
     }
 
     @Test

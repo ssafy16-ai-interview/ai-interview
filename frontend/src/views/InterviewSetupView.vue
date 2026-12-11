@@ -8,7 +8,7 @@ import { EmailAuthError } from '../features/auth/emailApi'
 import { usePreviewAuth } from '../features/auth/preview'
 import { previewScenarios } from '../features/interview/capture'
 import { analyzeOriginal } from '../features/interview/liveVision'
-import { checkRecordedVideo } from '../features/interview/recordedVideo'
+import { checkRecordedVideo, MAX_MP4_MIB } from '../features/interview/recordedVideo'
 import { sessionApi, type CreatedSession, type ServerSession, type SessionInput } from '../features/interview/sessionApi'
 import { uploadAnswerVideo } from '../features/interview/videoUpload'
 import {
@@ -179,6 +179,8 @@ async function startFilePractice() {
     requestKey = crypto.randomUUID()
     lastInput = fingerprint
   }
+  const preloading = new AbortController()
+  let earlyAnalysis: Promise<boolean> | undefined
   try {
     fileSession.value ??= await sessionApi.create(input, requestKey)
     const { session, root_round: round } = fileSession.value
@@ -197,12 +199,18 @@ async function startFilePractice() {
     if (!mediaId) {
       filePhase.value = 'MP4 업로드 중'
       const saved = await uploadAnswerVideo(round.id, file, 'video/mp4', selectedDuration.value,
-        signal, value => { fileProgress.value = value }, 2)
+        signal, value => { fileProgress.value = value }, 2, (id, bytes, chunkBytes) => {
+          const analysisSignal = AbortSignal.any([signal, preloading.signal, AbortSignal.timeout(240_000)])
+          earlyAnalysis = sessionApi.visionTicket(round.id,
+            AbortSignal.any([analysisSignal, AbortSignal.timeout(8000)]), id, { bytes, chunkBytes })
+            .then(ticket => analyzeOriginal(ticket, analysisSignal))
+            .then(() => true, () => false)
+        })
       mediaId = saved.media_id
     }
     filePhase.value = '영상과 음성 분석 중'
     const snapshot = await sessionApi.roundStatus(round.id)
-    if (snapshot.status !== 'READY') {
+    if (snapshot.status !== 'READY' && !await earlyAnalysis) {
       const ticket = await sessionApi.visionTicket(round.id, AbortSignal.any([signal, AbortSignal.timeout(8000)]), mediaId)
       await analyzeOriginal(ticket, AbortSignal.any([signal, AbortSignal.timeout(240_000)]))
     }
@@ -211,6 +219,7 @@ async function startFilePractice() {
       query: { media: mediaId },
     })
   } catch (error) {
+    preloading.abort()
     if (!disposed && error instanceof EmailAuthError && error.code === 'ROUND_IN_PROGRESS'
       && typeof error.details?.session_id === 'string') {
       try {
@@ -320,7 +329,7 @@ async function cancelPending() {
           <span>MP4 파일</span>
           <input type="file" accept=".mp4,video/mp4" :disabled="busy || !!fileSession" @change="chooseFile">
         </label>
-        <p class="muted">영상과 말소리가 들어 있는 5분 이하, 200MB 이하의 MP4를 선택해 주세요.</p>
+        <p class="muted">영상과 말소리가 들어 있는 5분 이하, {{ MAX_MP4_MIB }} MiB 이하의 MP4를 선택해 주세요.</p>
         <p v-if="checkingFile || filePhase" role="status">{{ checkingFile ? '영상 길이 확인 중' : filePhase }}</p>
         <progress v-if="filePhase === 'MP4 업로드 중'" :value="fileProgress" max="100" aria-label="MP4 업로드 진행률"></progress>
       </section>

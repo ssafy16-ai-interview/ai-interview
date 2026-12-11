@@ -1,10 +1,11 @@
 import { ANSWER_LIMIT_SECONDS } from './practice'
 
-const MAX_FILE_BYTES = 200 * 1024 * 1024
+export const MAX_MP4_MIB = 300
+const MAX_FILE_BYTES = MAX_MP4_MIB * 1024 * 1024
 
 export async function checkRecordedVideo(file: File) {
   if (!/\.mp4$/i.test(file.name) || !file.size || file.size > MAX_FILE_BYTES) {
-    throw new Error('200MB 이하의 MP4 파일을 선택해 주세요.')
+    throw new Error(`${MAX_MP4_MIB} MiB 이하의 MP4 파일을 선택해 주세요.`)
   }
   const video = document.createElement('video')
   const url = URL.createObjectURL(file)
