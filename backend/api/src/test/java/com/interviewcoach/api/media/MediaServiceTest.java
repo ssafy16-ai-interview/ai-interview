@@ -74,13 +74,13 @@ class MediaServiceTest {
         when(mapper.lockUser(owner)).thenReturn(owner);
         when(mapper.recordingAllowed(owner)).thenReturn(true);
         when(mapper.findOwned(mediaId, owner)).thenReturn(asset("UPLOADING", null));
-        when(mapper.lockUser(other)).thenReturn(other);
-        assertThatThrownBy(() -> service.put(other, mediaId, 0, hash, new ByteArrayInputStream(bytes)))
+        assertThatThrownBy(() -> service.receiveChunk(other, mediaId, 0, hash, new ByteArrayInputStream(bytes)))
             .isInstanceOfSatisfying(MediaService.Failure.class, e -> assertThat(e.status).isEqualTo(404));
-        assertThatThrownBy(() -> service.put(owner, mediaId, 0, hash, new ByteArrayInputStream(new byte[] {9})))
+        assertThatThrownBy(() -> service.receiveChunk(owner, mediaId, 0, hash, new ByteArrayInputStream(new byte[] {9})))
             .isInstanceOfSatisfying(MediaService.Failure.class, e -> assertThat(e.code).isEqualTo("CHECKSUM_MISMATCH"));
         when(mapper.chunks(mediaId)).thenReturn(List.of(new MediaMapper.Chunk(0, "original-chunk", hash, bytes.length)));
-        assertThat(service.put(owner, mediaId, 0, hash, new ByteArrayInputStream(bytes)).duplicate()).isTrue();
+        var validated = service.receiveChunk(owner, mediaId, 0, hash, new ByteArrayInputStream(bytes));
+        assertThat(service.put(owner, mediaId, 0, hash, validated).duplicate()).isTrue();
         verifyNoInteractions(storage);
     }
 

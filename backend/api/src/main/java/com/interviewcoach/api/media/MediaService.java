@@ -75,13 +75,8 @@ class MediaService {
             utc(asset.uploadExpiresAt()));
     }
 
-    @Transactional
-    ChunkReceipt put(String user, String id, int sequence, String hash, InputStream input) {
-        lockUser(user);
-        var asset = owned(user, id);
-        requireFinalizing(asset.roundStatus());
-        requireRecordingConsent(user);
-        requireLiveUpload(asset);
+    byte[] receiveChunk(String user, String id, int sequence, String hash, InputStream input) {
+        uploadAsset(user, id);
         if (sequence < 0 || sequence >= MAX_CHUNKS || !isHash(hash)) throw invalidManifest();
         byte[] bytes;
         try {
@@ -93,6 +88,13 @@ class MediaService {
         if (bytes.length == 0 || !hash.equals(HEX.formatHex(digest().digest(bytes)))) {
             throw new Failure(422, "CHECKSUM_MISMATCH", "영상 조각을 다시 보내 주세요.");
         }
+        return bytes;
+    }
+
+    @Transactional
+    ChunkReceipt put(String user, String id, int sequence, String hash, byte[] bytes) {
+        lockUser(user);
+        var asset = uploadAsset(user, id);
         var chunks = mapper.chunks(id);
         for (var existing : chunks) {
             if (existing.sequence() == sequence) {
@@ -108,6 +110,14 @@ class MediaService {
         storage.putChunk(key, bytes);
         mapper.saveChunk(id, sequence, key, hash, bytes.length);
         return new ChunkReceipt(id, sequence, bytes.length, hash, false);
+    }
+
+    private MediaMapper.Asset uploadAsset(String user, String id) {
+        var asset = owned(user, id);
+        requireFinalizing(asset.roundStatus());
+        requireRecordingConsent(user);
+        requireLiveUpload(asset);
+        return asset;
     }
 
     @Transactional(readOnly = true)

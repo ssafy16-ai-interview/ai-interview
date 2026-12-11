@@ -41,7 +41,9 @@ class MediaController {
     ResponseEntity<ApiResponses.Success<MediaService.ChunkReceipt>> chunk(@AuthenticationPrincipal Jwt jwt,
             @PathVariable String id, @PathVariable int sequence,
             @RequestHeader("X-Content-SHA256") String checksum, HttpServletRequest request) throws IOException {
-        return ApiResponses.success(200, media.put(jwt.getSubject(), id, sequence, checksum, request.getInputStream()));
+        String user = jwt.getSubject();
+        byte[] bytes = media.receiveChunk(user, id, sequence, checksum, request.getInputStream());
+        return ApiResponses.success(200, media.put(user, id, sequence, checksum, bytes));
     }
 
     @GetMapping("/uploads/{id}")
