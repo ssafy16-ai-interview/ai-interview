@@ -22,9 +22,11 @@ public class AnalysisVideoSource {
     }
 
     public boolean canPreload(String round, String media, int revision, long bytes, int chunkBytes) {
-        return bytes >= 1 && bytes <= MediaService.MAX_VIDEO_BYTES
-            && chunkBytes >= 2 * 1024 * 1024 && chunkBytes <= MediaService.MAX_CHUNK_BYTES
-            && mapper.analysisUpload(round, media, revision) != null;
+        if (bytes < 1 || bytes > MediaService.MAX_VIDEO_BYTES || mapper.analysisUpload(round, media, revision) == null) {
+            return false;
+        }
+        Integer planned = mapper.mp4ChunkBytes(round);
+        return chunkBytes == (planned != null ? planned : MediaService.MAX_CHUNK_BYTES);
     }
 
     public ResponseEntity<InputStreamResource> staged(String round, String media, int revision, int sequence) {

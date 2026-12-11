@@ -91,6 +91,12 @@ interface MediaMapper {
     @Update("UPDATE rounds SET capture_config=JSON_SET(capture_config,'$.object_storage','mock-local') WHERE id=#{round}")
     void markLocalStorage(String round);
 
+    @Update("UPDATE rounds SET capture_config=JSON_SET(capture_config,'$.mp4_chunk_bytes',#{bytes}) WHERE id=#{round}")
+    void setMp4ChunkBytes(@Param("round") String round, @Param("bytes") int bytes);
+
+    @Select("SELECT CAST(capture_config->>'$.mp4_chunk_bytes' AS UNSIGNED) FROM rounds WHERE id=#{round}")
+    Integer mp4ChunkBytes(@Param("round") String round);
+
     @Select("""
         SELECT accepted FROM consent_records WHERE user_id=#{user} AND purpose='RECORDING_STORAGE'
           ORDER BY recorded_at DESC,id DESC LIMIT 1

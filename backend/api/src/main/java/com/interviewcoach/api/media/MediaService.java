@@ -23,6 +23,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 class MediaService {
     static final int MAX_CHUNK_BYTES = 8 * 1024 * 1024;
+    static final int MP4_CHUNK_BYTES = 2 * 1024 * 1024;
     static final int MAX_CHUNKS = 100;
     static final long MAX_VIDEO_BYTES = 200L * 1024 * 1024;
     private static final String CONSENT_VERSION = "video-storage-gcs-v1";
@@ -67,11 +68,14 @@ class MediaService {
             id = UUID.randomUUID().toString();
             mapper.create(id, round, request.mime_type());
             mapper.recordConsent(UUID.randomUUID().toString(), user, CONSENT_VERSION);
+            if ("video/mp4".equals(request.mime_type())) mapper.setMp4ChunkBytes(round, MP4_CHUNK_BYTES);
             if (storage instanceof LocalVideoStorage) mapper.markLocalStorage(round);
         }
         var asset = mapper.findOwned(id, user);
         if (!"READY".equals(asset.status())) requireLiveUpload(asset);
-        return new UploadInit(id, "/api/v1/uploads/" + id + "/chunks/{sequence}", MAX_CHUNK_BYTES, MAX_CHUNKS,
+        Integer planned = "video/mp4".equals(asset.mime()) ? mapper.mp4ChunkBytes(round) : null;
+        return new UploadInit(id, "/api/v1/uploads/" + id + "/chunks/{sequence}",
+            planned != null ? planned : MAX_CHUNK_BYTES, MAX_CHUNKS,
             utc(asset.uploadExpiresAt()));
     }
 

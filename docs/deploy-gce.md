@@ -66,6 +66,7 @@ services:
 ## 4. 실제 분석 기동
 
 저장소 루트의 VM SSH 터미널에서 실행한다.
+면뽀 운영 VM의 덮어쓰기 파일 이름은 `compose.gcs.override.yml`이다. 이 파일의 게이트웨이 설정은 공개 도메인과 호스트의 80·443 포트, SSH 터널용 루프백 18088 포트를 함께 유지한다. 운영에서 다시 빌드하거나 컨테이너를 재생성할 때 기존 덮어쓰기 파일을 지정한다.
 
 ```bash
 compose=(sudo docker compose --env-file .env -f infra/compose/compose.local.yml -f infra/compose/compose.gce.yml -f .env.gce-storage.yml --profile ai)
