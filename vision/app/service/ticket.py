@@ -61,4 +61,9 @@ def verify(ticket: str, secret: bytes, now: float | None = None) -> dict:
             uuid.UUID(str(claims[k]))
         except ValueError as e:
             raise TicketError(f"{k} 가 uuid 가 아니다") from e
+    if "upload_bytes" in claims or "chunk_bytes" in claims:
+        size, chunk_size = claims.get("upload_bytes"), claims.get("chunk_bytes")
+        if ("media_id" not in claims or type(size) is not int or not 1 <= size <= 200 * 1024**2
+                or type(chunk_size) is not int or not 2 * 1024**2 <= chunk_size <= 8 * 1024**2):
+            raise TicketError("업로드 크기가 올바르지 않다")
     return claims

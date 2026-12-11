@@ -23,8 +23,8 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 class MediaService {
     static final int MAX_CHUNK_BYTES = 8 * 1024 * 1024;
-    private static final int MAX_CHUNKS = 100;
-    private static final long MAX_VIDEO_BYTES = 200L * 1024 * 1024;
+    static final int MAX_CHUNKS = 100;
+    static final long MAX_VIDEO_BYTES = 200L * 1024 * 1024;
     private static final String CONSENT_VERSION = "video-storage-gcs-v1";
     private static final Pattern SHA256 = Pattern.compile("[0-9a-f]{64}");
     private static final HexFormat HEX = HexFormat.of();

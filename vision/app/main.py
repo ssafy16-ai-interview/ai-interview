@@ -111,6 +111,7 @@ def create_app(settings: Settings | None = None, analyzer_factory: Callable[[], 
     file_slots = asyncio.Semaphore(1)
 
     async def analyze_original(ws: WebSocket, claims: dict):
+        from app.service.progressive import ProgressiveMp4
         from app.service.recorded import InvalidRecording, check_original, observe_file, save_original, transcribe_file
 
         async def reply(message: dict, code: int):
@@ -130,6 +131,7 @@ def create_app(settings: Settings | None = None, analyzer_factory: Callable[[], 
 
         def observe(path):
             started = perf_counter()
+            mp4_log.info("video started round=%s", claims["round_id"])
             analyzer = analyzer_factory()
             try:
                 batches = observe_file(path, claims, analyzer)
@@ -140,19 +142,43 @@ def create_app(settings: Settings | None = None, analyzer_factory: Callable[[], 
                     close()
 
         async with file_slots:
+            staged = None
+            confirmed = None
+            disconnect = None
             try:
                 await ws.send_json({"type": "ready"})
                 with tempfile.TemporaryDirectory(prefix="interview-mp4-") as directory:
-                    path = Path(directory) / "original.mp4"
                     started = perf_counter()
-                    await run_in_threadpool(save_original, settings.api_base_url, settings.internal_token, claims, path)
-                    await run_in_threadpool(check_original, path)
-                    mp4_log.info("original loaded round=%s seconds=%.3f", claims["round_id"], perf_counter() - started)
+                    if "upload_bytes" in claims:
+                        staged = ProgressiveMp4(settings.api_base_url, settings.internal_token, claims)
+                        recording = staged.reader
+
+                        async def cancel_on_disconnect():
+                            while (await ws.receive())["type"] != "websocket.disconnect":
+                                pass
+                            staged.cancel()
+
+                        def confirm():
+                            staged.confirm()
+                            mp4_log.info("upload verified round=%s seconds=%.3f",
+                                         claims["round_id"], perf_counter() - started)
+
+                        disconnect = asyncio.create_task(cancel_on_disconnect())
+                        confirmed = asyncio.create_task(run_in_threadpool(confirm))
+                    else:
+                        recording = Path(directory) / "original.mp4"
+                        await run_in_threadpool(save_original, settings.api_base_url, settings.internal_token,
+                                                claims, recording)
+                    await run_in_threadpool(check_original, recording)
+                    mp4_log.info("original loaded round=%s progressive=%s seconds=%.3f", claims["round_id"],
+                                 staged is not None, perf_counter() - started)
 
                     async def language():
                         started = perf_counter()
                         transcribe = await run_in_threadpool(stt_factory)
-                        payload = await run_in_threadpool(transcribe_file, path, claims, transcribe)
+                        payload = await run_in_threadpool(transcribe_file, recording, claims, transcribe)
+                        if confirmed is not None:
+                            await confirmed
                         status = await run_in_threadpool(transcript_sender, claims["round_id"], payload)
                         if isinstance(status, int) and not 200 <= status < 300:
                             raise RuntimeError("Transcript rejected")
@@ -160,7 +186,7 @@ def create_app(settings: Settings | None = None, analyzer_factory: Callable[[], 
                                      perf_counter() - started)
                         return len(payload["spans"])
 
-                    batches, span_count = await asyncio.gather(run_in_threadpool(observe, path), language(),
+                    batches, span_count = await asyncio.gather(run_in_threadpool(observe, recording), language(),
                                                                return_exceptions=True)
                     for outcome in (batches, span_count):
                         if isinstance(outcome, BaseException):
@@ -168,14 +194,22 @@ def create_app(settings: Settings | None = None, analyzer_factory: Callable[[], 
                     statuses = await run_in_threadpool(sender, claims["round_id"], batches)
                     if isinstance(statuses, list) and any(not 200 <= status < 300 for status in statuses):
                         raise RuntimeError("Observations rejected")
-                await reply({"type": "done", "batches": len(batches), "transcript_spans": span_count}, 1000)
+                result, close_code = {"type": "done", "batches": len(batches), "transcript_spans": span_count}, 1000
             except WebSocketDisconnect:
                 return
             except (InvalidRecording, ValueError):
-                await reply({"type": "error", "code": "INVALID_MP4"}, 1008)
+                result, close_code = {"type": "error", "code": "INVALID_MP4"}, 1008
             except Exception as error:  # details may contain storage configuration
                 log.warning("MP4 analysis failed round=%s error=%s", claims["round_id"], type(error).__name__)
-                await reply({"type": "error", "code": "FILE_ANALYSIS_FAILED"}, 1011)
+                result, close_code = {"type": "error", "code": "FILE_ANALYSIS_FAILED"}, 1011
+            finally:
+                if staged is not None:
+                    staged.cancel()
+                    if disconnect is not None:
+                        disconnect.cancel()
+                    await asyncio.gather(*(task for task in (confirmed, disconnect) if task is not None),
+                                         return_exceptions=True)
+        await reply(result, close_code)
 
     def probe_once(key: str, make: Callable[[], object]) -> bool:
         """한 번 만들어 본다. 모델 파일이 있어도 시스템 라이브러리가 없으면 여기서 실패한다."""

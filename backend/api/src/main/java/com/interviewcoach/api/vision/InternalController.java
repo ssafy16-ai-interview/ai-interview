@@ -38,10 +38,11 @@ class InternalController {
     @GetMapping("/originals/{media}")
     ResponseEntity<InputStreamResource> original(@RequestHeader(value = "Authorization", required = false) String auth,
                                                 @PathVariable String roundId, @PathVariable String media,
-                                                @RequestParam int revision) {
+                                                @RequestParam int revision,
+                                                @RequestParam(required = false) Integer chunk) {
         authorize(auth);
         if (!Ids.valid(roundId) || !Ids.valid(media) || revision < 1) return ResponseEntity.notFound().build();
-        return originals.read(roundId, media, revision);
+        return chunk == null ? originals.read(roundId, media, revision) : originals.staged(roundId, media, revision, chunk);
     }
 
     @PostMapping("/observations")

@@ -1,5 +1,6 @@
 import tempfile
 import unittest
+from hashlib import sha256
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
@@ -9,6 +10,7 @@ import numpy as np
 
 from app.service.audio import RECORDED_MODEL_VERSION, RECOVERED_MODEL_VERSION, SAMPLE_RATE
 from app.service.audio import WhisperEngine
+from app.service.progressive import ProgressiveMp4, UploadNotConfirmed
 from app.service.recorded import InvalidRecording, check_original, observe_file, transcribe_file
 from tests.test_nonverbal_observe import row
 
@@ -35,6 +37,39 @@ def write_mp4(path, audio=True):
 
 
 class RecordedMp4Test(unittest.TestCase):
+    def test_progressive_readers_share_exact_chunks_and_require_commit_hash(self):
+        data = b"test bytes"
+        source = ProgressiveMp4("http://unused", "test", {
+            "round_id": "r", "media_id": "m", "input_revision": 1, "upload_bytes": len(data), "chunk_bytes": 5,
+        })
+        chunks = [data[:5], data[5:]]
+        headers = {"X-Original-Bytes": str(len(data)), "X-Original-SHA256": sha256(data).hexdigest()}
+        with patch.object(source, "_get", side_effect=lambda i, size=0: (chunks[i], {}) if i >= 0 else (b"", headers)) as fetch:
+            with source.reader() as first, source.reader() as second:
+                self.assertEqual(first.read(8), data[:5])
+                fetch.assert_called_once_with(0, 5)
+                self.assertEqual(second.seek(-3, 2), len(data) - 3)
+                self.assertEqual(second.read(3), data[-3:])
+                self.assertEqual(first.read(), data[5:])
+            source.confirm()
+            self.assertEqual(fetch.call_count, 3)
+            headers["X-Original-SHA256"] = "different"
+            with self.assertRaises(UploadNotConfirmed):
+                source.confirm()
+
+    def test_pyav_reads_a_seekable_chunk_source(self):
+        with tempfile.TemporaryDirectory() as directory:
+            file = Path(directory) / "answer.mp4"
+            write_mp4(file)
+            data = file.read_bytes()
+            source = ProgressiveMp4("http://unused", "test", {
+                "round_id": "r", "media_id": "m", "input_revision": 1, "upload_bytes": len(data), "chunk_bytes": 513,
+            })
+            with patch.object(source, "_get", side_effect=lambda i, size: (data[i * 513:i * 513 + size], {})):
+                check_original(source.reader)
+                transcript = transcribe_file(source.reader, CLAIMS, lambda samples: [(0, 0.1, "답변")])
+                self.assertEqual(transcript["spans"][0]["text"], "답변")
+
     def test_recording_retries_only_untranscribed_voice_with_original_timestamps(self):
         engine = WhisperEngine.__new__(WhisperEngine)
         engine.recorded_model = Mock()

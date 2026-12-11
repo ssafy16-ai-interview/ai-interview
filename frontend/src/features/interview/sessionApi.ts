@@ -130,9 +130,18 @@ export const sessionApi = {
   endCapture: (id: string) => request<{ round_id: string; status: 'FINALIZING'; started_at: string; ended_at: string; input_revision: number }>(
     `/rounds/${encodeURIComponent(id)}/end-capture`, { method: 'POST' },
   ),
-  visionTicket: (id: string, signal: AbortSignal, mediaId?: string) => request<VisionTicket>(
-    `/rounds/${encodeURIComponent(id)}/vision-ticket${mediaId ? `?media_id=${encodeURIComponent(mediaId)}` : ''}`,
-    { method: 'POST', cache: 'no-store', signal },
-  ),
+  visionTicket: (id: string, signal: AbortSignal, mediaId?: string,
+    upload?: { bytes: number; chunkBytes: number }) => {
+    const query = new URLSearchParams()
+    if (mediaId) query.set('media_id', mediaId)
+    if (upload) {
+      query.set('upload_bytes', String(upload.bytes))
+      query.set('chunk_bytes', String(upload.chunkBytes))
+    }
+    return request<VisionTicket>(
+      `/rounds/${encodeURIComponent(id)}/vision-ticket${query.size ? `?${query}` : ''}`,
+      { method: 'POST', cache: 'no-store', signal },
+    )
+  },
   cancelRoot: (id: string) => request<{ round_id: string; status: string }>(`/rounds/${encodeURIComponent(id)}/cancel`, { method: 'POST' }),
 }
