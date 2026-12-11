@@ -5,6 +5,9 @@
 
 from __future__ import annotations
 
+from collections import deque
+from collections.abc import Iterable, Iterator
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import cv2
@@ -17,6 +20,7 @@ FACE_MODEL = "face_landmarker.task"
 HAND_MODEL = "hand_landmarker.task"
 # 브라우저가 알려 준 rotation_deg 만큼 시계 방향으로 돌려 바로 세운다 [제안: 승규와 방향 확인]
 _ROTATE = {90: cv2.ROTATE_90_CLOCKWISE, 180: cv2.ROTATE_180, 270: cv2.ROTATE_90_COUNTERCLOCKWISE}
+RECORDED_LOOKAHEAD = 8
 
 
 def models_present(model_dir: Path) -> bool:
@@ -48,20 +52,54 @@ class MediaPipeAnalyzer:
         return self.analyze_image(img, rotation_deg, capture_ms)
 
     def analyze_image(self, img: np.ndarray, rotation_deg: int, capture_ms: int) -> dict:
+        image, ts, aspect = self._prepare_image(img, rotation_deg, capture_ms)
+        face = self._face.detect_for_video(image, ts)
+        if self._n % self._hand_every == 0:
+            self._hands = self._detect_hands(image, ts)
+        self._n += 1
+        return self._row(capture_ms, aspect, face, self._hands)
+
+    def analyze_recording_images(self, frames: Iterable[tuple[np.ndarray, int, int]]) -> Iterator[dict]:
+        # Each graph sees frames in timestamp order. Queue a few hand frames ahead
+        # to overlap full hand detection with video decode and face tracking.
+        pending = deque()
+        with ThreadPoolExecutor(max_workers=1) as worker:
+            for img, rotation_deg, capture_ms in frames:
+                image, ts, aspect = self._prepare_image(img, rotation_deg, capture_ms)
+                hand = worker.submit(self._detect_hands, image, ts) if self._n % self._hand_every == 0 else None
+                self._n += 1
+                pending.append((image, ts, capture_ms, aspect, hand))
+                if len(pending) >= RECORDED_LOOKAHEAD:
+                    yield self._recorded_row(pending.popleft())
+            while pending:
+                yield self._recorded_row(pending.popleft())
+
+    def _recorded_row(self, item) -> dict:
+        image, ts, capture_ms, aspect, hand = item
+        face = self._face.detect_for_video(image, ts)
+        if hand is not None:
+            self._hands = hand.result()
+        return self._row(capture_ms, aspect, face, self._hands)
+
+    def _prepare_image(self, img: np.ndarray, rotation_deg: int, capture_ms: int):
         if rotation_deg in _ROTATE:
             img = cv2.rotate(img, _ROTATE[rotation_deg])
         rgb = cv2.cvtColor(img, cv2.COLOR_BGR2RGB)
         image = self._mp.Image(image_format=self._mp.ImageFormat.SRGB, data=rgb)
         ts = max(capture_ms, self._last_ts + 1)
         self._last_ts = ts
-        fr = self._face.detect_for_video(image, ts)
-        if self._n % self._hand_every == 0:
-            self._hands = [[(p.x, p.y) for p in h] for h in self._hand.detect_for_video(image, ts).hand_landmarks]
-        self._n += 1
+        return image, ts, rgb.shape[1] / rgb.shape[0]
+
+    def _detect_hands(self, image, ts: int) -> list:
+        hand = self._hand.detect_for_video(image, ts)
+        return [[(p.x, p.y) for p in h] for h in hand.hand_landmarks]
+
+    @staticmethod
+    def _row(capture_ms: int, aspect: float, fr, hands: list) -> dict:
         face = [(p.x, p.y) for p in fr.face_landmarks[0]] if fr.face_landmarks else None
         matrix = fr.facial_transformation_matrixes[0] if fr.facial_transformation_matrixes else None
         blends = {c.category_name: c.score for c in fr.face_blendshapes[0]} if fr.face_blendshapes else None
-        return frame_row(capture_ms / 1000.0, face, self._hands, rgb.shape[1] / rgb.shape[0], matrix, blends)
+        return frame_row(capture_ms / 1000.0, face, hands, aspect, matrix, blends)
 
     def close(self) -> None:
         self._face.close()

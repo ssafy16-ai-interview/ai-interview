@@ -19,8 +19,7 @@ RUN python experiments/scripts/download_models.py
 ARG WHISPER_REVISION=536b0662742c02347bc0e980a01041f333bce120
 RUN python -c "from faster_whisper.utils import download_model; download_model('small', cache_dir='/srv/vision/models/whisper', revision='${WHISPER_REVISION}')"
 RUN python -c "from faster_whisper.utils import download_model; download_model('base', cache_dir='/srv/vision/models/whisper', revision='ebe41f70d5b6dfa9166e2c581c45c9c0cfc57b66')"
-RUN python -c "from faster_whisper.utils import download_model; download_model('tiny', cache_dir='/srv/vision/models/whisper', revision='d90ca5fe260221311c53c58e660288d3deb8d356')" \
-    && find /srv/vision/models/whisper -path '*/trees/*' -type f -exec chmod a+r {} +
+RUN find /srv/vision/models/whisper -path '*/trees/*' -type f -exec chmod a+r {} +
 
 COPY app app
 RUN useradd --create-home --uid 10001 vision

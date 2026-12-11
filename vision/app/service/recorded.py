@@ -104,19 +104,15 @@ def transcribe_file(path: Path, claims: dict, transcribe: TranscribeFn) -> dict:
                               received_ms=audio_end * 1000 // SAMPLE_RATE)
 
 
-def observe_file(path: Path, claims: dict, analyze: Analyze) -> list[dict]:
+def sampled_frames(path: Path):
     import av
 
-    session = StreamSession(claims["round_id"], claims["stream_id"], claims["input_revision"], analyze,
-                            frame_s=FRAME_MS / 1000)
     with open_mp4(path) as source:
         origin = (source.start_time or 0) / av.time_base
         stream = source.streams.video[0]
         next_ms = 0
         stream.codec_context.thread_count = 2
         stream.thread_type = "AUTO"
-        analyze_image = getattr(analyze, "analyze_image", None)
-        sequence = 0
         for frame in source.decode(stream):
             if frame.time is None:
                 continue
@@ -131,6 +127,20 @@ def observe_file(path: Path, claims: dict, analyze: Analyze) -> list[dict]:
             image = frame.reformat(width=width, height=height, format="bgr24").to_ndarray()
             rotation = (-getattr(frame, "rotation", 0)) % 360
             rotation = rotation if rotation in (0, 90, 180, 270) else 0
+            yield image, rotation, capture_ms
+
+
+def observe_file(path: Path, claims: dict, analyze: Analyze) -> list[dict]:
+    session = StreamSession(claims["round_id"], claims["stream_id"], claims["input_revision"], analyze,
+                            frame_s=FRAME_MS / 1000)
+    analyze_recording = getattr(analyze, "analyze_recording_images", None)
+    analyze_image = getattr(analyze, "analyze_image", None)
+    frames = sampled_frames(path)
+    if analyze_recording is not None:
+        session.rows.extend(analyze_recording(frames))
+    else:
+        sequence = 0
+        for image, rotation, capture_ms in frames:
             if analyze_image is not None:
                 session.rows.append(analyze_image(image, rotation, capture_ms))
                 continue
@@ -138,7 +148,7 @@ def observe_file(path: Path, claims: dict, analyze: Analyze) -> list[dict]:
             if not success or jpeg.nbytes > 256 * 1024:
                 continue
             session.accept_header(json.dumps({"type": "frame", "stream_id": claims["stream_id"], "sequence": sequence,
-                                              "capture_ms": capture_ms, "width": width, "height": height,
+                                              "capture_ms": capture_ms, "width": image.shape[1], "height": image.shape[0],
                                               "rotation_deg": rotation,
                                               "byte_count": jpeg.nbytes}))
             session.accept_jpeg(jpeg.tobytes())

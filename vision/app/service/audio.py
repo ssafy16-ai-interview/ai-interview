@@ -26,9 +26,23 @@ MODEL_REVISION = "536b0662742c02347bc0e980a01041f333bce120"
 MODEL_VERSION = "faster-whisper-small-int8@536b066"
 RECORDED_MODEL_REVISION = "ebe41f70d5b6dfa9166e2c581c45c9c0cfc57b66"
 RECORDED_MODEL_VERSION = "faster-whisper-base-batch-int8@ebe41f7"
-SHORT_RECORDING_MODEL_REVISION = "d90ca5fe260221311c53c58e660288d3deb8d356"
-SHORT_RECORDING_MODEL_VERSION = "faster-whisper-tiny-batch-int8@d90ca5f"
-SHORT_RECORDING_MAX_SAMPLES = 120_100 * SAMPLE_RATE // 1000  # 2 minutes plus AAC padding
+RECOVERED_MODEL_VERSION = f"{RECORDED_MODEL_VERSION}+gap-retry"
+MIN_RECOVERY_SAMPLES = SAMPLE_RATE
+MAX_RECOVERY_SAMPLES = 30 * SAMPLE_RATE
+
+
+def uncovered_voice(voice: list[dict], spans: list[tuple[float, float, str]]) -> list[tuple[int, int]]:
+    """Find full VAD regions that have no decoded text and combine adjacent regions."""
+    uncovered: list[tuple[int, int]] = []
+    for region in voice:
+        start, end = region["start"], region["end"]
+        if any(left * SAMPLE_RATE < end and right * SAMPLE_RATE > start for left, right, _ in spans):
+            continue
+        if uncovered and start <= uncovered[-1][1] and end - uncovered[-1][0] <= MAX_RECOVERY_SAMPLES:
+            uncovered[-1] = (uncovered[-1][0], end)
+        else:
+            uncovered.append((start, end))
+    return [(start, end) for start, end in uncovered if end - start >= MIN_RECOVERY_SAMPLES]
 
 
 class AudioStream:
@@ -139,17 +153,40 @@ class WhisperEngine:
 
     @cached_property
     def recorded_model(self):
-        return self._recorded_pipeline("base", RECORDED_MODEL_REVISION, self._cpu_threads)
-
-    @cached_property
-    def short_recording_model(self):
-        return self._recorded_pipeline("tiny", SHORT_RECORDING_MODEL_REVISION, min(3, self._cpu_threads))
+        return self._recorded_pipeline("base", RECORDED_MODEL_REVISION, min(2, self._cpu_threads))
 
     def transcribe_recording(self, audio: np.ndarray) -> tuple[list[tuple[float, float, str]], str]:
-        # The whole waveform is available. Keep segment timestamps and decode independent windows in one batch.
-        short = audio.size <= SHORT_RECORDING_MAX_SAMPLES
-        pipeline = self.short_recording_model if short else self.recorded_model
-        version = SHORT_RECORDING_MODEL_VERSION if short else RECORDED_MODEL_VERSION
-        segments, _ = pipeline.transcribe(audio, language="ko", beam_size=1, vad_filter=True,
-                                         without_timestamps=False, batch_size=8)
-        return [(s.start, s.end, s.text) for s in segments], version
+        from faster_whisper.vad import VadOptions, get_speech_timestamps
+
+        vad = VadOptions(max_speech_duration_s=30, min_silence_duration_ms=160)
+        voice = get_speech_timestamps(audio, vad)
+        if not voice:
+            return [], RECORDED_MODEL_VERSION
+        segments, _ = self.recorded_model.transcribe(
+            audio, language="ko", beam_size=1, vad_filter=True, without_timestamps=False, batch_size=8,
+            vad_parameters={"min_silence_duration_ms": vad.min_silence_duration_ms},
+        )
+        spans = [(s.start, s.end, s.text) for s in segments if s.text.strip()]
+        gaps = uncovered_voice(voice, spans)
+        if not gaps:
+            return spans, RECORDED_MODEL_VERSION
+
+        normalized = audio.copy()
+        clips = []
+        for start, end in gaps:
+            clip = normalized[start:end]
+            # Normalize quiet speech in isolation without amplifying the rest of the recording.
+            peak = float(np.max(np.abs(clip)))
+            if peak < 0.1:
+                clip *= min(8.0, 0.1 / max(peak, 1e-6))
+            clips.append({"start": start / SAMPLE_RATE, "end": end / SAMPLE_RATE})
+        retry, _ = self.recorded_model.transcribe(normalized, language="ko", beam_size=1,
+                                                 clip_timestamps=clips, without_timestamps=False, batch_size=8)
+        recovered = []
+        for s in retry:
+            for clip in clips:
+                right = min(s.end, clip["end"])
+                if clip["start"] <= s.start < right and s.text.strip():
+                    recovered.append((s.start, right, s.text))
+                    break
+        return sorted(spans + recovered), RECOVERED_MODEL_VERSION if recovered else RECORDED_MODEL_VERSION
