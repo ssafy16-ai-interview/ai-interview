@@ -8,6 +8,8 @@ from threading import Event, Lock
 from time import monotonic
 import urllib.request
 
+MAX_FILE_BYTES = 300 * 1024**2
+
 
 class UploadNotConfirmed(OSError):
     pass

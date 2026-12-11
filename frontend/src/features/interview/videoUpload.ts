@@ -11,7 +11,8 @@ export async function uploadAnswerVideo(roundId: string, recording: Blob, mime: 
   const begin = await sessionRequest<UploadInit>(`/rounds/${encodeURIComponent(roundId)}/uploads`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ kind: 'ORIGINAL_VIDEO', mime_type: mime, consent_version: VIDEO_STORAGE_CONSENT }),
+    body: JSON.stringify({ kind: 'ORIGINAL_VIDEO', mime_type: mime, consent_version: VIDEO_STORAGE_CONSENT,
+      ...(mime === 'video/mp4' ? { size_bytes: recording.size } : {}) }),
     signal,
   })
   const path = `/uploads/${encodeURIComponent(begin.media_id)}`

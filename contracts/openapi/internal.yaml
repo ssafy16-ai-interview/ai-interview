@@ -34,7 +34,7 @@ paths:
           schema: { type: integer, minimum: 1 }
       responses:
         '200':
-          description: 저장된 MP4 본문과 Content-Length (최대 200 MiB).
+          description: 저장된 MP4 본문과 Content-Length (최대 300 MiB).
           content:
             video/mp4:
               schema: { type: string, format: binary }

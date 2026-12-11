@@ -8,7 +8,7 @@ import { EmailAuthError } from '../features/auth/emailApi'
 import { usePreviewAuth } from '../features/auth/preview'
 import { previewScenarios } from '../features/interview/capture'
 import { analyzeOriginal } from '../features/interview/liveVision'
-import { checkRecordedVideo } from '../features/interview/recordedVideo'
+import { checkRecordedVideo, MAX_MP4_MIB } from '../features/interview/recordedVideo'
 import { sessionApi, type CreatedSession, type ServerSession, type SessionInput } from '../features/interview/sessionApi'
 import { uploadAnswerVideo } from '../features/interview/videoUpload'
 import {
@@ -329,7 +329,7 @@ async function cancelPending() {
           <span>MP4 파일</span>
           <input type="file" accept=".mp4,video/mp4" :disabled="busy || !!fileSession" @change="chooseFile">
         </label>
-        <p class="muted">영상과 말소리가 들어 있는 5분 이하, 200MB 이하의 MP4를 선택해 주세요.</p>
+        <p class="muted">영상과 말소리가 들어 있는 5분 이하, {{ MAX_MP4_MIB }} MiB 이하의 MP4를 선택해 주세요.</p>
         <p v-if="checkingFile || filePhase" role="status">{{ checkingFile ? '영상 길이 확인 중' : filePhase }}</p>
         <progress v-if="filePhase === 'MP4 업로드 중'" :value="fileProgress" max="100" aria-label="MP4 업로드 진행률"></progress>
       </section>

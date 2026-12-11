@@ -10,11 +10,10 @@ import cv2
 import numpy as np
 
 from app.service.audio import MAX_AUDIO_MS, MODEL_VERSION, SAMPLE_RATE, transcript_payload
-from app.service.progressive import NoRedirect
+from app.service.progressive import MAX_FILE_BYTES, NoRedirect
 from app.service.session import Analyze, StreamSession
 from app.stt.chunker import Segment, TranscribeFn
 
-MAX_FILE_BYTES = 200 * 1024 * 1024
 FRAME_MS = 200
 MAX_FRAME_SIDE = 480
 Recording = Path | Callable[[], BinaryIO]
