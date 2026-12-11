@@ -134,6 +134,10 @@ function expire() {
   void router.replace({ name: 'login' })
 }
 
+function switchKakaoAccount() {
+  window.location.assign('/api/v1/auth/kakao/login?return_to=/account')
+}
+
 function toggleProvider(provider: typeof previewProviders[number]) {
   const connected = auth.socialOwners[provider] === auth.user?.email
   if (!auth.toggleProvider(provider)) {
@@ -219,6 +223,8 @@ async function removeAccount() {
           <h2>로그인 상태</h2>
           <p class="muted">{{ auth.isPreview ? '실험용 계정' : auth.user?.email ? '이메일 계정' : '소셜 계정' }}으로 로그인되어 있어요.</p>
           <div class="actions"><AppButton variant="secondary" @click="logoutError = ''; confirmLogout = true">로그아웃</AppButton>
+            <AppButton v-if="auth.user?.socialProviders?.includes('KAKAO')" variant="secondary"
+              @click="switchKakaoAccount">다른 카카오 계정으로 로그인</AppButton>
             <AppButton v-if="auth.isPreview" variant="text" @click="expire">로그인 만료 미리보기</AppButton></div>
         </section>
         <section class="panel">

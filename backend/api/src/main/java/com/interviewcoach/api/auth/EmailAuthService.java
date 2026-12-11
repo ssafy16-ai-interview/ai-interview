@@ -24,6 +24,7 @@ class EmailAuthService {
         "[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+");
     private static final Pattern REFRESH = Pattern.compile("[A-Za-z0-9_-]{43}");
     private static final SecureRandom RANDOM = new SecureRandom();
+    private static final String DEFAULT_SOCIAL_NAME = "면접 연습 사용자";
     private final AuthMapper mapper;
     private final PasswordEncoder passwords;
     private final SessionDeletion deletions;
@@ -85,10 +86,12 @@ class EmailAuthService {
         String id = mapper.socialUser(provider, subject);
         if (id == null) {
             id = UUID.randomUUID().toString();
-            mapper.insertSocialUser(id, name);
+            mapper.insertSocialUser(id, name != null ? name : DEFAULT_SOCIAL_NAME);
             mapper.insertSocialIdentity(id, provider, subject);
         } else if (mapper.lockAccount(id) == null) {
             throw new AuthFailure(401, "AUTH_REQUIRED", "이 계정에 로그인할 수 없어요.");
+        } else if ("KAKAO".equals(provider) && name != null) {
+            mapper.replaceDefaultName(id, name, DEFAULT_SOCIAL_NAME);
         }
         return issueGrant(id, existingRefresh);
     }
