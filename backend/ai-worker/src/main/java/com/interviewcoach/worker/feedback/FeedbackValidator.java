@@ -7,6 +7,7 @@ import com.interviewcoach.worker.feedback.LanguageFeedback.Followup;
 import com.interviewcoach.worker.feedback.LanguageFeedback.RubricResult;
 import com.interviewcoach.worker.feedback.LanguageFeedback.Verdict;
 
+import java.text.Normalizer;
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.LinkedHashMap;
@@ -14,6 +15,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.regex.Pattern;
 
 /**
  * LLM 응답을 서비스 규칙에 맞게 거른다.
@@ -30,11 +32,13 @@ public final class FeedbackValidator {
     static final int MAX_CARDS = 5;
     static final int MAX_TEXT = 2000; // followup_candidates.text 길이 제한과 같다
 
+    private static final Pattern QUESTION_SEPARATORS = Pattern.compile("[\\p{P}\\p{Z}\\s]+");
+
     private FeedbackValidator() {
     }
 
     public static LanguageFeedback validate(LlmFeedback raw, List<TranscriptSpan> spans, SpeechMetrics metrics,
-                                            String promptVersion, String model) {
+                                            String promptVersion, String model, String originalQuestion) {
         Map<String, TranscriptSpan> byId = new LinkedHashMap<>();
         // 평가자에게 내리는 지시처럼 보이는 발화는 근거로 쓰지 않는다(PromptGuard)
         spans.stream().filter(s -> !PromptGuard.suspicious(s.text())).forEach(s -> byId.put(s.id(), s));
@@ -42,6 +46,7 @@ public final class FeedbackValidator {
 
         Map<RubricKey, RubricResult> rubric = new EnumMap<>(RubricKey.class);
         Map<RubricKey, String> questions = new EnumMap<>(RubricKey.class);
+        String original = comparableQuestion(originalQuestion);
         for (LlmFeedback.Rubric item : nullSafe(r.rubric())) {
             RubricKey key = parseKey(item.key());
             if (key == null || rubric.containsKey(key)) {
@@ -53,8 +58,10 @@ public final class FeedbackValidator {
                 verdict = Verdict.UNDETERMINED;
             }
             rubric.put(key, new RubricResult(key, verdict, ids, clean(item.reason())));
-            if (!clean(item.followupQuestion()).isEmpty()) {
-                questions.put(key, clip(clean(item.followupQuestion())));
+            String question = clip(clean(item.followupQuestion()));
+            String comparable = comparableQuestion(question);
+            if (!comparable.isEmpty() && !comparable.equals(original)) {
+                questions.put(key, question);
             }
         }
         List<RubricResult> results = new ArrayList<>();
@@ -121,6 +128,11 @@ public final class FeedbackValidator {
         } catch (IllegalArgumentException e) {
             return Verdict.UNDETERMINED;
         }
+    }
+
+    private static String comparableQuestion(String question) {
+        String normalized = Normalizer.normalize(clean(question), Normalizer.Form.NFKC).toLowerCase(Locale.ROOT);
+        return QUESTION_SEPARATORS.matcher(normalized).replaceAll("");
     }
 
     private static String clean(String s) {
