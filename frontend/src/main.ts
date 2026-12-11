@@ -9,7 +9,9 @@ import './styles.css'
 
 const pinia = createPinia()
 const auth = usePreviewAuth(pinia)
-const authReady = auth.restoreSession()
+const socialCallback = window.location.pathname === '/auth/complete'
+  && !new URLSearchParams(window.location.search).has('error')
+const authReady = auth.restoreSession(socialCallback)
 const practice = useInterviewPractice(pinia)
 const router = createAppRouter(
   createWebHistory(),

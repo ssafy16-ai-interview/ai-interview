@@ -37,6 +37,7 @@ final class AccessTokens {
     }
 
     JwtDecoder decoder() { return decoder; }
+    boolean enabled() { return enabled; }
 
     void requireEnabled() {
         if (!enabled) throw new AuthFailure(503, "AUTH_UNAVAILABLE", "로그인 서비스가 아직 설정되지 않았어요.");

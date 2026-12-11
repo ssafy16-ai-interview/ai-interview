@@ -6,6 +6,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 import java.util.Locale;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpHeaders;
@@ -30,7 +31,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/v1")
 class AuthController {
     static final String COOKIE_PATH = "/api/v1/auth";
-    private static final String REFRESH_COOKIE = "interview_refresh";
+    static final String REFRESH_COOKIE = "interview_refresh";
     private final EmailAuthService auth;
     private final AccessTokens tokens;
     private final AuthMapper mapper;
@@ -45,9 +46,9 @@ class AuthController {
     }
 
     record CsrfResponse(String token, String header_name) {}
-    record UserResponse(String id, String display_name, String status, String email) {
-        static UserResponse from(AuthMapper.Profile profile) {
-            return new UserResponse(profile.id(), profile.displayName(), profile.status(), profile.email());
+    record UserResponse(String id, String display_name, String status, String email, List<String> social_providers) {
+        static UserResponse from(AuthMapper.Profile profile, List<String> providers) {
+            return new UserResponse(profile.id(), profile.displayName(), profile.status(), profile.email(), providers);
         }
     }
 
@@ -62,7 +63,7 @@ class AuthController {
             HttpServletRequest request) {
         requireOrigin(request, true);
         tokens.requireEnabled();
-        return ApiResponses.success(201, UserResponse.from(auth.signup(input)));
+        return ApiResponses.success(201, UserResponse.from(auth.signup(input), List.of()));
     }
 
     @PostMapping("/auth/login")
@@ -101,21 +102,21 @@ class AuthController {
     ResponseEntity<ApiResponses.Success<UserResponse>> me(@AuthenticationPrincipal Jwt principal) {
         var user = mapper.profile(principal.getSubject());
         if (user == null) throw new AuthFailure(401, "AUTH_REQUIRED", "다시 로그인해 주세요.");
-        return ApiResponses.success(200, UserResponse.from(user));
+        return ApiResponses.success(200, UserResponse.from(user, mapper.socialProviders(user.id())));
     }
 
     @PatchMapping("/me")
     ResponseEntity<ApiResponses.Success<UserResponse>> updateMe(@AuthenticationPrincipal Jwt principal,
         @RequestBody EmailAuthService.ProfileUpdate input) {
-        return ApiResponses.success(200, UserResponse.from(
-            auth.updateProfile(principal.getSubject(), principal.getClaimAsString("sid"), input)));
+        var user = auth.updateProfile(principal.getSubject(), principal.getClaimAsString("sid"), input);
+        return ApiResponses.success(200, UserResponse.from(user, mapper.socialProviders(user.id())));
     }
 
     @DeleteMapping("/me")
     ResponseEntity<ApiResponses.Success<SessionDeletion.Accepted>> removeMe(@AuthenticationPrincipal Jwt principal,
         @RequestHeader(name="Idempotency-Key", required=false) String key,
         @RequestBody EmailAuthService.AccountRemoval input, HttpServletResponse response) {
-        var accepted = auth.removeAccount(principal.getSubject(), key, input);
+        var accepted = auth.removeAccount(principal.getSubject(), principal.getClaimAsString("sid"), key, input);
         writeCookie(response, "", Duration.ZERO);
         return ApiResponses.success(202, accepted);
     }
@@ -129,6 +130,10 @@ class AuthController {
     }
 
     private void writeCookie(HttpServletResponse response, String value, Duration maxAge) {
+        writeRefreshCookie(response, value, maxAge, secureCookie);
+    }
+
+    static void writeRefreshCookie(HttpServletResponse response, String value, Duration maxAge, boolean secureCookie) {
         response.addHeader(HttpHeaders.SET_COOKIE, ResponseCookie.from(REFRESH_COOKIE, value).path(COOKIE_PATH)
             .httpOnly(true).secure(secureCookie).sameSite("Lax").maxAge(maxAge).build().toString());
     }

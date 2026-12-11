@@ -38,6 +38,7 @@ const consentNames: Record<string, string> = {
   RECORDING_STORAGE: '녹화 영상 저장', EXTERNAL_STT: '외부 전사 처리',
   EXTERNAL_LLM: '외부 언어 분석', CHAT_AI: '면접 보고서 기반 AI 응답',
 }
+const socialNames: Record<string, string> = { GOOGLE: 'Google', NAVER: '네이버', KAKAO: '카카오' }
 
 onMounted(async () => {
   if (auth.isPreview) return
@@ -180,7 +181,11 @@ async function removeAccount() {
           <h2>기본 정보</h2>
           <dl class="account-details">
             <div><dt>이름</dt><dd>{{ auth.user?.name }}</dd></div>
-            <div><dt>이메일</dt><dd>{{ auth.user?.email }}</dd></div>
+            <div v-if="auth.user?.email"><dt>이메일</dt><dd>{{ auth.user.email }}</dd></div>
+            <div v-if="auth.user?.socialProviders?.length">
+              <dt>로그인 제공사</dt>
+              <dd>{{ auth.user.socialProviders.map(provider => socialNames[provider]).filter(Boolean).join(', ') }}</dd>
+            </div>
           </dl>
           <div class="actions"><AppButton variant="secondary" @click="editAccount">계정 정보 수정</AppButton>
             <p v-if="status" class="muted" role="status">{{ status }}</p></div>
@@ -212,7 +217,7 @@ async function removeAccount() {
         </section>
         <section class="panel">
           <h2>로그인 상태</h2>
-          <p class="muted">{{ auth.isPreview ? '실험용 계정' : '이메일 계정' }}으로 로그인되어 있어요.</p>
+          <p class="muted">{{ auth.isPreview ? '실험용 계정' : auth.user?.email ? '이메일 계정' : '소셜 계정' }}으로 로그인되어 있어요.</p>
           <div class="actions"><AppButton variant="secondary" @click="logoutError = ''; confirmLogout = true">로그아웃</AppButton>
             <AppButton v-if="auth.isPreview" variant="text" @click="expire">로그인 만료 미리보기</AppButton></div>
         </section>
@@ -228,7 +233,7 @@ async function removeAccount() {
     <AppDialog v-model="editOpen" title="계정 정보 수정">
       <form id="account-edit-form" class="form" @submit.prevent="save">
         <AppField v-model="name" label="이름" autocomplete="name" :maxlength="100" />
-        <fieldset v-if="!auth.isPreview || auth.canChangePassphrase" class="account-password-fields">
+        <fieldset v-if="auth.canChangePassphrase" class="account-password-fields">
           <legend>비밀번호 변경 (선택)</legend>
           <label class="field"><span>현재 비밀번호</span><input v-model="current" type="password" autocomplete="current-password" maxlength="128"></label>
           <label class="field"><span>새 비밀번호</span><input v-model="replacement" type="password" autocomplete="new-password" maxlength="128"></label>
@@ -244,13 +249,14 @@ async function removeAccount() {
     <AppDialog v-model="dialogOpen" title="이용 안내"><p>{{ notice }}</p></AppDialog>
     <AppDialog v-model="confirmDelete" title="계정과 기록을 삭제할까요?">
       <p>{{ auth.isPreview ? '이 브라우저의 실험용 계정과 기록을 삭제해요.' : '삭제 접수 즉시 로그인과 기록 접근이 차단돼요.' }}</p>
-      <label v-if="!auth.isPreview" class="field"><span>현재 비밀번호</span>
+      <label v-if="!auth.isPreview && auth.canChangePassphrase" class="field"><span>현재 비밀번호</span>
         <input v-model="deletePassword" type="password" autocomplete="current-password" maxlength="128">
       </label>
+      <p v-else-if="!auth.isPreview" class="muted">소셜 계정으로 로그인한 뒤 5분 이내에 삭제할 수 있어요.</p>
       <p v-if="deleteError" class="form-error" role="alert">{{ deleteError }}</p>
       <template #actions>
         <AppButton variant="secondary" :disabled="deletePending" @click="confirmDelete = false">취소</AppButton>
-        <AppButton variant="danger" :disabled="deletePending || (!auth.isPreview && !deletePassword)"
+        <AppButton variant="danger" :disabled="deletePending || (!auth.isPreview && auth.canChangePassphrase && !deletePassword)"
           @click="removeAccount">계정과 기록 삭제</AppButton>
       </template>
     </AppDialog>
