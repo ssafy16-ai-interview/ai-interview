@@ -3,6 +3,7 @@ import { computed, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import AppButton from './AppButton.vue'
 import AppDialog from './AppDialog.vue'
+import BehaviorScenePreview from './BehaviorScenePreview.vue'
 import ReportChat from './ReportChat.vue'
 import { openPlayback, sessionApi, type FollowupStatus, type NewRoundInput, type PreviousAnswerComparison, type RoundStatus, type ServerReport, type SpeechMetrics } from '../features/interview/sessionApi'
 
@@ -35,6 +36,8 @@ const refresh = ref(0)
 const replay = ref<{ url: string; expires_at: string }>()
 const replayError = ref('')
 const openingReplay = ref(false)
+const showFullReplay = ref(false)
+const activeScene = ref('')
 const mediaId = computed(() => status.value?.original_media_id ?? (typeof route.query.media === 'string' ? route.query.media : ''))
 const followupStatus = ref<FollowupStatus>()
 const followupOpen = ref(false)
@@ -45,6 +48,7 @@ let idempotentAction: { fingerprint: string; key: string } | undefined
 const mockReport = computed(() => report.value?.versions?.model === 'mock-local')
 const nonverbalItems = computed(() => report.value?.items.filter(item =>
   item.category === 'NONVERBAL' || item.category === 'QUALITY') ?? [])
+const hasScenes = computed(() => nonverbalItems.value.some(card => card.evidence?.length))
 const nonverbalUnavailable = computed(() => ['FAILED', 'SKIPPED'].includes(status.value?.stages.nonverbal ?? ''))
 const failed = computed(() => status.value?.stages.language === 'FAILED' || status.value?.status === 'FAILED')
 const cancelled = computed(() => status.value?.status === 'CANCELLED')
@@ -74,13 +78,24 @@ function discardReplay() {
 watch(mediaId, () => {
   discardReplay()
   replayError.value = ''
+  showFullReplay.value = false
+  activeScene.value = ''
 })
 onUnmounted(() => {
   openingReplay.value = false
   discardReplay()
 })
 
+watch(() => [props.nonverbal, mediaId.value, hasScenes.value], () => {
+  if (props.nonverbal && hasScenes.value && !replay.value) void loadReplay()
+}, { immediate: true })
+
 async function openReplay() {
+  showFullReplay.value = true
+  await loadReplay()
+}
+
+async function loadReplay() {
   const id = mediaId.value
   if (!id || openingReplay.value) return
   openingReplay.value = true
@@ -286,8 +301,10 @@ watch(() => [route.params.sessionId, route.params.roundNumber, refresh.value], a
         <h2>비언어 피드백</h2>
         <p v-if="mockReport">모의 면접에서는 언어 피드백과 답변 영상을 확인할 수 있어요. 비언어 관측은 제공되지 않아요.</p>
         <template v-else-if="nonverbalItems.length">
-          <div v-for="card in nonverbalItems" :key="card.id">
+          <div v-for="card in nonverbalItems" :key="card.id" class="nonverbal-card">
             <p><strong>{{ card.observation }}</strong></p><p>{{ card.explanation }}</p><p>{{ card.suggestion }}</p>
+            <BehaviorScenePreview v-if="card.evidence?.[0] && replay" :key="replay.url" :scene="card.evidence[0]"
+              :url="replay.url" :active="activeScene === card.id" @play="activeScene = card.id" />
           </div>
         </template>
         <p v-else-if="nonverbalUnavailable || report.status === 'READY'">표시할 수 있는 비언어 피드백이 없어요.</p>
@@ -299,10 +316,10 @@ watch(() => [route.params.sessionId, route.params.roundNumber, refresh.value], a
       <ReportChat v-if="report && !props.nonverbal" :key="report.report_id" :report-id="report.report_id" />
       <section v-if="mediaId" class="panel report-feedback">
         <h2>저장된 답변 영상</h2>
-        <video v-if="replay" :key="replay.url" :src="replay.url" class="report-video" controls playsinline
+        <video v-if="showFullReplay && replay" :key="replay.url" :src="replay.url" class="report-video" controls playsinline
           preload="metadata" referrerpolicy="no-referrer" @error="replayError = '영상을 재생하지 못했어요. 재생 주소를 다시 받을 수 있어요.'" />
         <AppButton variant="secondary" :disabled="openingReplay" @click="openReplay">
-          {{ replay ? '재생 주소 갱신' : '영상 재생 열기' }}
+          {{ showFullReplay && replay ? '재생 주소 갱신' : '영상 재생 열기' }}
         </AppButton>
         <p v-if="replayError" class="form-error" role="alert">{{ replayError }}</p>
       </section>
@@ -326,6 +343,12 @@ watch(() => [route.params.sessionId, route.params.roundNumber, refresh.value], a
   </div>
 </template>
 <style scoped>
+.nonverbal-card + .nonverbal-card {
+  margin-top: 1.25rem;
+  padding-top: 1.25rem;
+  border-top: 1px solid #dce5e1;
+}
+
 .speech-metrics {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(125px, 1fr));

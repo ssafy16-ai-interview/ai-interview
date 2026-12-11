@@ -12,6 +12,17 @@ interface NonverbalReportMapper {
     record Partial(String id, int version, int revision, String snapshot) {}
     record Card(String id, String category, String observation, String explanation, String suggestion, int priority) {}
     record Candidate(String id, String text, String rationale) {}
+    record FirstEvent(String metricKey, int startMs, int endMs) {}
+
+    @Select("""
+        SELECT metric_key, start_ms, end_ms FROM (
+            SELECT d.metric_key, e.start_ms, e.end_ms,
+                   ROW_NUMBER() OVER (PARTITION BY d.id ORDER BY e.start_ms, e.end_ms, e.id) AS event_no
+            FROM behavior_events e JOIN metric_definitions d ON d.id=e.metric_id
+            WHERE e.round_id=#{round} AND e.observation_revision=#{revision} AND d.definition_version='nonverbal-v1'
+        ) events WHERE event_no=1
+        """)
+    List<FirstEvent> firstEvents(@Param("round") String round, @Param("revision") int revision);
 
     /** 언어 부분 보고서가 나왔고(PARTIAL_READY) 비언어 관측도 끝난(OBSERVED) 라운드. */
     @Select("""

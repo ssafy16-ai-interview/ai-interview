@@ -12,7 +12,7 @@ interface ReportMapper {
     record Status(String id, String status, int revision, String stages, long elapsed,
                   String reportId, boolean languageRetryable, String originalMediaId) {}
     record Report(String id, int version, int revision, String status, String summary, String strengths,
-                  String limitations, String model, String prompt, String rubric) {}
+                  String limitations, String model, String prompt, String rubric, Integer observationRevision) {}
     record Card(String id, String category, String observation, String explanation, String suggestion) {}
     record Span(String span_id, int sequence, int start_ms, int end_ms, String text) implements SpeechMetrics.Span {
         @Override public int startMs() { return start_ms; }
@@ -38,7 +38,7 @@ interface ReportMapper {
 
     @Select("""
         SELECT id, version, input_revision, status, summary, strengths, limitations,
-               model_version, prompt_version, rubric_version
+               model_version, prompt_version, rubric_version, observation_revision
         FROM reports WHERE round_id = #{round}
           AND ((#{version,jdbcType=INTEGER} IS NULL AND input_revision = #{revision}) OR version = #{version,jdbcType=INTEGER})
         ORDER BY version DESC LIMIT 1

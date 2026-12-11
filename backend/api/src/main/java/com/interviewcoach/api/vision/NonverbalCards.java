@@ -20,7 +20,7 @@ final class NonverbalCards {
     static final double SMILE_LOW = 0.03;
 
     record Stat(String metricKey, int events, int eventMs, int firstStartMs, int validMs, double coverage) {}
-    record Card(String category, String observation, String explanation, String suggestion) {}
+    record Card(String category, String observation, String explanation, String suggestion, String metricKey) {}
 
     private record Text(String what, String why, String how) {}
 
@@ -64,12 +64,12 @@ final class NonverbalCards {
             if ("GLASSES_TOUCH".equals(s.metricKey()) && s.events() * 300_000.0 / s.validMs() < GLASSES_PER_5MIN) continue;
             cards.add(new Card("NONVERBAL",
                 "답변 중 " + text.what() + " 순간이 " + s.events() + "번 있었어요(처음 " + clock(s.firstStartMs()) + ").",
-                text.why(), text.how()));
+                text.why(), text.how(), s.metricKey()));
         }
         if (!unobserved.isEmpty()) {
             cards.add(new Card("QUALITY", "얼굴이나 손이 화면에 충분히 보이지 않아 일부 동작은 판단하지 않았어요.",
                 "가려지거나 화면 밖에 있던 구간은 습관으로 세지 않아요.",
-                "얼굴과 어깨가 화면 가운데에 오고, 조명이 얼굴 앞쪽에 있게 맞춰 보세요."));
+                "얼굴과 어깨가 화면 가운데에 오고, 조명이 얼굴 앞쪽에 있게 맞춰 보세요.", null));
         }
         return cards;
     }
@@ -79,12 +79,12 @@ final class NonverbalCards {
         String percent = Math.round(ratio * 100) + "%";
         if (ratio >= SMILE_GOOD) {
             return java.util.Optional.of(new Card("NONVERBAL", "웃는 표정이 나온 시간이 " + percent + "였어요.",
-                "답변 중간중간 나오는 미소는 밝고 편안한 인상을 줄 수 있어요.", "지금처럼 자연스러운 표정을 유지해 보세요."));
+                "답변 중간중간 나오는 미소는 밝고 편안한 인상을 줄 수 있어요.", "지금처럼 자연스러운 표정을 유지해 보세요.", s.metricKey()));
         }
         if (ratio < SMILE_LOW) {
             return java.util.Optional.of(new Card("NONVERBAL", "웃는 표정이 나온 시간이 " + percent + "로 적었어요.",
                 "표정 변화가 적으면 보는 사람에게 다소 딱딱한 인상을 줄 수 있어요.",
-                "인사나 마무리 문장에서 가볍게 웃어 보세요."));
+                "인사나 마무리 문장에서 가볍게 웃어 보세요.", null));
         }
         return java.util.Optional.empty();
     }

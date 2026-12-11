@@ -1,10 +1,12 @@
 package com.interviewcoach.api.report;
 
 import com.interviewcoach.api.ApiResponses;
+import com.interviewcoach.api.vision.NonverbalEvidence;
 import com.interviewcoach.common.speech.SpeechMetrics;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
@@ -26,10 +28,12 @@ import tools.jackson.databind.json.JsonMapper;
 class ReportController {
     private final ReportMapper store;
     private final JsonMapper json;
+    private final NonverbalEvidence evidence;
 
-    ReportController(ReportMapper store, JsonMapper json) {
+    ReportController(ReportMapper store, JsonMapper json, NonverbalEvidence evidence) {
         this.store = store;
         this.json = json;
+        this.evidence = evidence;
     }
 
     record RoundStatus(String round_id, String status, int input_revision, JsonNode stages,
@@ -38,7 +42,7 @@ class ReportController {
     record Report(String report_id, String round_id, int version, int input_revision, String status,
                   String summary, JsonNode strengths, List<Card> items, JsonNode limitations, Versions versions) {}
     record Card(String id, String category, String observation, String explanation, String suggestion,
-                List<JsonNode> evidence) {}
+                List<NonverbalEvidence.Scene> evidence) {}
     record Versions(String model, String prompt, String rubric) {}
     record Transcript(int revision, List<ReportMapper.Span> spans, SpeechSummary speech_metrics,
                       PreviousAnswerComparison previous_answer_comparison) {}
@@ -68,11 +72,23 @@ class ReportController {
         if (version != null && version < 1) throw invalidQuery();
         var report = store.report(id, row.revision(), version);
         if (report == null) throw new Problem(409, "REPORT_NOT_READY", "분석 결과가 아직 준비되지 않았어요.");
-        var cards = store.cards(report.id()).stream().map(card -> new Card(card.id(), card.category(),
-            card.observation(), card.explanation(), card.suggestion(), List.of())).toList();
+        var scenes = report.observationRevision() != null && row.originalMediaId() != null
+                && report.revision() == row.revision() && "READY".equals(report.status())
+            ? evidence.scenesByObservation(id, report.observationRevision()) : Map.<String, NonverbalEvidence.Scene>of();
+        var cards = store.cards(report.id()).stream().map(card -> {
+            var scene = "NONVERBAL".equals(card.category()) ? scenes.get(card.observation()) : null;
+            return new Card(card.id(), card.category(), card.observation(), card.explanation(), card.suggestion(),
+                scene == null ? List.of() : List.of(scene));
+        }).toList();
+        var limitations = json.readTree(report.limitations());
+        if (cards.stream().anyMatch(card -> !card.evidence().isEmpty()) && limitations.isArray()) {
+            var flags = json.createArrayNode();
+            for (var flag : limitations) if (!"VIDEO_EVIDENCE_UNAVAILABLE".equals(flag.asString())) flags.add(flag);
+            limitations = flags;
+        }
         return ApiResponses.success(200, new Report(report.id(), id, report.version(), report.revision(),
             report.status(), report.summary(), json.readTree(report.strengths()), cards,
-            json.readTree(report.limitations()), new Versions(report.model(), report.prompt(), report.rubric())));
+            limitations, new Versions(report.model(), report.prompt(), report.rubric())));
     }
 
     @GetMapping("/{id}/transcript")

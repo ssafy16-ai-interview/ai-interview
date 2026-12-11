@@ -38,12 +38,14 @@ export interface FollowupStatus { eligible: boolean; source_report_id: string | 
 export type NewRoundInput =
   | { kind: 'FOLLOWUP'; parent_round_id: string; expected_report_id: string }
   | { kind: 'RETRY'; retry_of_round_id: string }
+export interface BehaviorScene { source_type: 'BEHAVIOR'; start_ms: number; end_ms: number }
 export interface ServerReport {
   report_id: string
   status: 'PARTIAL' | 'READY'
   summary: string
   strengths: string[]
-  items: { id: string; category: string; observation: string; explanation: string; suggestion: string }[]
+  items: { id: string; category: string; observation: string; explanation: string; suggestion: string;
+    evidence?: BehaviorScene[] }[]
   versions?: { model: string }
 }
 export interface SpeechMetrics {
