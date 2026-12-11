@@ -1,6 +1,6 @@
 interface ResponseData<T> { data: T }
 interface TokenResponse { access_token: string; expires_in: number }
-interface ApiUser { id: string; display_name: string | null; email: string | null }
+interface ApiUser { id: string; display_name: string | null; email: string | null; social_providers?: string[] }
 
 export class EmailAuthError extends Error {
   constructor(readonly status: number, message: string, readonly code?: string,

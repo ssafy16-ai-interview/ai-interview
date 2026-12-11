@@ -229,6 +229,8 @@ Mapper XML은 `api/src/main/resources/mapper/interview/`에 둔다.
 - 사용자 본체, 일반 로그인 자격 증명, 소셜 연결 정보를 구분한다.
 - 기존 노션 SQL의 Google 전용 제약은 후속 마이그레이션으로 확장한다.
 - V6는 Google 기존 행을 보존하고 `EMAIL` 사용자와 `auth_email_credentials` 테이블을 추가한다. Spring Security PBKDF2로 비밀번호를 해시하고 기존 V5 토큰 테이블을 사용한다.
+- V9는 기존 Google 식별자를 `auth_social_identities`로 옮겨 같은 사용자 ID를 사용한다. 새 소셜 사용자는 `users`와 소셜 연결 행을 함께 만들며 이메일로 기존 사용자와 병합하지 않는다.
+- OAuth 클라이언트 설정은 API에 전달한다. 운영 도메인과 제공사별 콜백은 [소셜 로그인 설정](research/auth-01-social.md)을 따른다.
 - Vue 개발 서버는 `/api`를 `AUTH_API_PROXY_TARGET`(기본 `127.0.0.1:8080`)으로 프록시한다. JWT 발급에는 `JWT_SIGNING_KEY`가 필요하고, `AUTH_COOKIE_SECURE`는 로컬 HTTP 테스트에서만 `false`로 둔다.
 - 이메일이 같다는 이유로 계정을 자동 병합하지 않는다.
 - 마지막 로그인 수단은 연결 해제할 수 없다.
