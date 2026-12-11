@@ -50,6 +50,9 @@ interface AuthMapper {
     @Update("UPDATE users SET display_name=#{name} WHERE id=#{user}")
     void rename(@Param("user") String user, @Param("name") String name);
 
+    @Update("UPDATE users SET display_name=#{name} WHERE id=#{user} AND (display_name IS NULL OR display_name=#{fallback})")
+    void replaceDefaultName(@Param("user") String user, @Param("name") String name, @Param("fallback") String fallback);
+
     @Update("UPDATE auth_email_credentials SET password_hash=#{hash} WHERE user_id=#{user}")
     void changePassword(@Param("user") String user, @Param("hash") String hash);
 

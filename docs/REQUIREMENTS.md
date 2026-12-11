@@ -13,7 +13,7 @@
 | ID | 영역 | 작업 | 선행 | 담당 | 상태 | 증거 |
 | --- | --- | --- | --- | --- | --- | --- |
 | ENV-01 | 공통 | 개발 환경·버전·CI | 없음 | 둘 다 | 진행 중 | `ApiApplicationTest`, `AiWorkerApplicationTest`, `router.test.mjs`, `docs/research/env-01-versions.md` |
-| AUTH-01 | BE/FE | JWT 인증 및 이메일 가입·Google·네이버·카카오 로그인(C-03) | ENV-01 | 승규 | 진행 중 (V6 이메일 인증, V9 소셜 식별자·세 제공사 OAuth·Vue 연결 구현. 로컬 모의 제공사 검증. 운영 자격 증명·HTTPS 콜백 검증 후속) | `ApiApplicationTest`, `SocialLoginIntegrationTest`, `docs/research/auth-01-social.md`, C-11·C-31 |
+| AUTH-01 | BE/FE | JWT 인증 및 이메일 가입·Google·네이버·카카오 로그인(C-03) | ENV-01 | 승규 | 진행 중 (V6 이메일 인증과 V9 소셜 인증 구현. 네이버 동의 후 실패와 카카오 닉네임·계정 전환 수정, 모의 OAuth 8건 통과. 수정본 운영 실계정 검증 후속) | `ApiApplicationTest`, `SocialLoginIntegrationTest`, `docs/research/auth-01-social.md`, C-11·C-31 |
 | FE-01 | FE | Vue 공통 골격·10개 주요 화면(C-02) | ENV-01 | 승규 | 진행 중 | 사전정보, 장치별 점검·로컬 녹화·재생, 언어·비언어 피드백, 꼬리질문·다시 답변, 기록 필터·삭제·분석, 계정 수정 및 개인정보 미리보기(C-05~C-10). `frontend/test/`, `docs/HANDOFF.md` |
 | FE-04 | FE/BE | 처리 동의·계정·개인정보 화면 | AUTH-01, FE-01 | 승규 | 진행 중 (본인 이름·비밀번호 변경 및 처리 동의 조회·철회, 영상 청크·확정에 저장 동의 검사. 계정 삭제·보관 자동 만료 후속) | `ApiApplicationTest`, C-21 |
 | CORE-01 | BE/FE | 질문·세션·ROOT 라운드 | AUTH-01 | 승규 | 진행 중 (생성·본인 상세·촬영 전 ROOT 취소와 시작 연동 구현) | `ApiApplicationTest`, `docs/spec/CHANGES.md` C-12 |

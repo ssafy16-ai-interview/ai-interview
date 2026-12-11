@@ -61,9 +61,10 @@ class SocialProviders implements ClientRegistrationRepository {
             .authorizationGrantType(AuthorizationGrantType.AUTHORIZATION_CODE)
             .clientAuthenticationMethod(ClientAuthenticationMethod.CLIENT_SECRET_POST);
         if ("naver".equals(provider)) {
-            return client.clientName("Naver").authorizationUri("https://nid.naver.com/oauth2/authorize")
-                .tokenUri("https://nid.naver.com/oauth2/token")
-                .userInfoUri("https://openapi.naver.com/v1/nid/me").userNameAttributeName("id");
+            return client.clientName("Naver").scope("openid", "profile")
+                .issuerUri("https://nid.naver.com").authorizationUri("https://nid.naver.com/oauth2/authorize")
+                .tokenUri("https://nid.naver.com/oauth2/token").jwkSetUri("https://nid.naver.com/oauth2/jwks")
+                .userInfoUri("https://openapi.naver.com/v1/nid/me").userNameAttributeName("sub");
         }
         return client.clientName("Kakao").scope("openid")
             .issuerUri("https://kauth.kakao.com").authorizationUri("https://kauth.kakao.com/oauth/authorize")
