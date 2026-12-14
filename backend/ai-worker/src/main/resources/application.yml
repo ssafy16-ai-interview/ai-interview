@@ -44,3 +44,6 @@ spring:
 worker:
   evaluate:
     enabled: ${WORKER_EVALUATE_ENABLED:false}
+  compare:
+    # COMPARE-01 보고서 지표 저장·직전 보고서 비교. 따로 주지 않으면 평가 worker 설정을 따른다
+    enabled: ${WORKER_COMPARE_ENABLED:${WORKER_EVALUATE_ENABLED:false}}
