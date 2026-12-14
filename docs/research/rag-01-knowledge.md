@@ -163,3 +163,39 @@ RUN_QDRANT_SMOKE=true ./gradlew :ai-worker:test --tests '*QdrantStoreSmokeTest'
 - **남은 것(고치지 않음)**: 새 판(v2)을 색인해도 옛 판(v1) point 가 남고, 검색이 판을 거르지 않아 두 판이 섞여 나온다. 색인 = 게시가 아니라서(노션 08 「게시 버전 whitelist」) 색인할 때 옛 판을 지우면 게시 전환 전에 답이 비는 시간이 생긴다. 게시 판 목록을 api 가 넘겨주고 검색에 `filterExpression` 을 거는 방식이 맞다. `knowledge_index_jobs`·계약(PR #5 다음 단계)과 같이 정한다. 지금 씨앗 자료는 모두 v1 이라 실제 영향은 아직 없다.
 
 **12-06 후속(게시 판 거르기)**: `KnowledgeRetriever.search(query, published)` 를 추가했다. `published` 는 문서 id → 게시 판이고, 검색에 `(document_id = a AND version = 2) OR …` 필터를 건다. 게시된 문서가 없으면 전체 검색으로 넘어가지 않고 NO_EVIDENCE 다. 메모리 저장소(`RagTest`)와 실제 Qdrant v1.15.5(`QdrantStoreSmokeTest`, GMS 없이 해시 임베딩)에서 옛 판·미게시 판이 빠지는 것을 확인했다. 기존 `search(query)` 는 그대로 두었다. 남은 것: 게시 판 목록을 api 가 어떻게 넘길지(작업 메시지 또는 DB 조회), 문서 수가 많아지면 OR 식이 길어지므로 그때 `published` 표시 payload 와 비교.
+
+## 8. 보고서 질문 RAG 연결과 자료 권리 확인 (2026-12-14, 진영)
+
+### CHAT-01 연결
+
+- api의 `CHAT_ANSWER_WORKER=true`이면 실제 보고서 질문의 답을 `QUEUED`로 넣는다. ai-worker의 `ChatAnswerJob`이 리스를 잡고 처리한다.
+- 자료는 번호를 붙여 넣는다. 이 사용자의 보고서 요약(REPORT), 피드백 카드(FEEDBACK), 게시된 면접 가이드 검색 결과(KNOWLEDGE, Qdrant 상위 3개, 임계값 0.29)다.
+- LLM 답을 흘려 받으며 300ms마다 `chat_messages.content`에 저장한다. 화면은 메시지를 700ms마다 다시 받아 이어 보여 준다.
+- 답의 `[번호]` 중 실제로 준 자료만 인용으로 남기고 1부터 다시 번호를 매긴다. 발췌는 모델 문장이 아니라 자료 원문이다. 검증되는 인용이 없으면 `NO_EVIDENCE` 안내로 바꾼다.
+- 실패하면 `RETRY_WAIT`로 5·10초 뒤 다시 시도하고, 세 번째 실패에서 `FAILED`로 닫는다. 대화마다 만드는 중인 답은 하나다(`uq_h2_pending`, api는 409).
+- Qdrant point ID는 `knowledge_chunks.id` 그대로다. 그래서 인용 트리거(`tr_chat_citation`)가 게시된 청크인지 확인한다. 게시 판의 청크 중 Qdrant에 없는 것만 10분마다 임베딩한다.
+- `QDRANT_HOST`가 비어 있으면 가이드 검색 없이 보고서 자료로만 답한다(`REPORT_ONLY`).
+
+검증:
+- `ChatAnswerJobTest`(MySQL, 대본 LLM): 중간 저장, 인용 재번호·없는 번호 삭제, `GROUNDED`, 근거 없음, 두 번 재시도 후 실패.
+- `ReportChatWorkerModeTest`: api의 `QUEUED` 저장, 진행 중 새 질문 409, 중간 답 조회.
+- 로컬 worker 실행: 질문을 잡아 LLM을 부르고 실패 시 `RETRY_WAIT`로 넘기는 것까지 확인했다.
+
+실제 GMS 호출 검증은 하지 못했다. 12-14에 GMS 키가 임베딩과 채팅 모두 401을 돌려줬다. 키를 새로 받은 뒤 할 일은 다음과 같다.
+1. `QDRANT_HOST=localhost EMBEDDING_PROVIDER=openai WORKER_CHAT_ENABLED=true`로 worker를 띄운다.
+2. 질문 하나가 `GROUNDED`와 KNOWLEDGE 인용으로 끝나는지 본다.
+
+### 게시 자료 권리 현황
+
+12-14 기준 게시된 지식 문서는 6개(V8 씨앗)다. 모두 `rights_note`가 "팀 자체 작성(진영, 2026-12-04). 외부 문장 인용 없음"이다. 외부 문장을 옮긴 문서는 없다. 일반적인 답변 틀(STAR 등)의 이름과 개념은 저작물의 표현이 아니라서 설명에 썼다.
+
+### 외부 자료를 넣기 전 확인 목록 (사람이 판단)
+
+판단은 팀이 하고, 아래 항목을 `knowledge_documents.rights_note`에 남긴 뒤에만 `PUBLISHED`로 바꾼다.
+
+1. 출처: 원문 URL 또는 서지, 저작권자, 확인 날짜.
+2. 이용 조건: 라이선스 이름과 판. 상업적 이용, 변경, 재배포 허용 여부. 출처 표시 방법.
+3. 쓰는 방식: 문장을 그대로 옮기는지, 요약해 다시 쓰는지. 그대로 옮긴다면 인용 범위(분량)와 출처 표시가 화면 인용에 나오는지 확인한다.
+4. 개인정보: 실제 면접 후기처럼 특정인을 알아볼 수 있는 내용은 넣지 않는다.
+5. 비상업 전용 데이터셋(DISFA·Charades 등)과 이용약관상 수집이 금지된 사이트는 넣지 않는다.
+6. 판단이 어려우면 넣지 않고 팀 자체 작성으로 다시 쓴다.
