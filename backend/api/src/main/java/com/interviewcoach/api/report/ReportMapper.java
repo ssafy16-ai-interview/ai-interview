@@ -19,6 +19,8 @@ interface ReportMapper {
         @Override public int endMs() { return end_ms; }
     }
     record Transcript(String id, int revision) {}
+    record MetricComparison(String metric_key, String label, String unit, java.math.BigDecimal value,
+                            java.math.BigDecimal baseline_value, String result) {}
     record PreviousAnswer(String sessionId, int sequence, LocalDateTime endedAt, String transcriptId) {}
 
     @Select("""
@@ -51,6 +53,15 @@ interface ReportMapper {
         WHERE f.report_id = #{report} ORDER BY f.priority, f.id
         """)
     List<Card> cards(String report);
+
+    /** COMPARE-01: ai-worker 가 READY 뒤에 남긴 직전 답변 대비 지표 비교. 아직 없으면 빈 목록이다. */
+    @Select("""
+        SELECT d.metric_key, d.label, d.unit, c.value, b.baseline_value, c.result
+        FROM feedback_comparisons c JOIN feedback_baselines b ON b.id = c.baseline_id
+        JOIN metric_definitions d ON d.id = c.metric_id
+        WHERE c.report_id = #{report} ORDER BY d.definition_version, d.metric_key
+        """)
+    List<MetricComparison> comparisons(String report);
 
     @Select("""
         SELECT t.id, t.revision_no

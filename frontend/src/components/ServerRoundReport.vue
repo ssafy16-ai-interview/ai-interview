@@ -49,6 +49,18 @@ const mockReport = computed(() => report.value?.versions?.model === 'mock-local'
 const nonverbalItems = computed(() => report.value?.items.filter(item =>
   item.category === 'NONVERBAL' || item.category === 'QUALITY') ?? [])
 const hasScenes = computed(() => nonverbalItems.value.some(card => card.evidence?.length))
+// 말하기 지표 비교는 언어 탭(이전 답변 비교)에 있으므로 비언어 탭에는 비언어 지표만 보인다.
+const speechMetricKeys = ['SPEECH_RATE', 'FILLER_RATE', 'LONG_SILENCE']
+const nonverbalComparisons = computed(() => (report.value?.metric_comparisons ?? [])
+  .filter(row => !speechMetricKeys.includes(row.metric_key)))
+const comparisonResult: Record<string, string> = {
+  PENDING_CRITERIA: '판정 기준 검증 전', NOT_COMPARABLE: '비교할 수 없음', SIMILAR: '비슷함', IMPROVED: '목표 방향으로 변화',
+  NEEDS_PRACTICE: '목표 반대 방향으로 변화',
+}
+function metricValue(value: number | null, unit: string) {
+  if (value === null) return '측정 못 함'
+  return unit === 'RATIO' ? `${speechNumber.format(value * 100)}%` : `${speechNumber.format(value)}회/분`
+}
 const nonverbalUnavailable = computed(() => ['FAILED', 'SKIPPED'].includes(status.value?.stages.nonverbal ?? ''))
 const failed = computed(() => status.value?.stages.language === 'FAILED' || status.value?.status === 'FAILED')
 const cancelled = computed(() => status.value?.status === 'CANCELLED')
@@ -179,6 +191,7 @@ watch(() => [route.params.sessionId, route.params.roundNumber, refresh.value], a
     const round = session.rounds.find(item => String(item.sequence_no) === route.params.roundNumber)
     if (!round) throw new Error('Missing round')
     const roundId = round.id
+    let comparisonRefetched = false
     question.value = round.question_text
     async function update() {
       try {
@@ -209,6 +222,16 @@ watch(() => [route.params.sessionId, route.params.roundNumber, refresh.value], a
                 previousAnswer.value = null
               }
             }
+          }
+          // 지표 비교는 READY 뒤에 ai-worker 가 붙인다. 아직 없으면 한 번만 다시 받는다.
+          if (snapshot.status === 'READY' && !mockReport.value && !comparisonRefetched
+            && !report.value?.metric_comparisons?.length) {
+            comparisonRefetched = true
+            timer = window.setTimeout(async () => {
+              const again = await sessionApi.report(roundId).catch(() => undefined)
+              if (active && again?.report_id === report.value?.report_id) report.value = again
+            }, 5000)
+            return
           }
           if (snapshot.status === 'READY' || mockReport.value || nonverbalUnavailable.value) return
         }
@@ -312,6 +335,24 @@ watch(() => [route.params.sessionId, route.params.roundNumber, refresh.value], a
           <p role="status">{{ waitingTooLong ? '비언어 분석에 시간이 더 걸리고 있어요. 면접 기록에서 다시 확인할 수 있어요.' : '비언어 피드백을 준비하고 있어요.' }}</p>
           <AppButton v-if="waitingTooLong" variant="secondary" @click="refresh++">상태 새로고침</AppButton>
         </template>
+      </section>
+      <section v-if="report && props.nonverbal && nonverbalComparisons.length" class="panel"
+        aria-labelledby="nonverbal-comparison-heading">
+        <h2 id="nonverbal-comparison-heading">같은 질문의 이전 답변과 비교</h2>
+        <div class="comparison-table">
+          <table>
+            <thead><tr><th scope="col">지표</th><th scope="col">이전</th><th scope="col">이번</th><th scope="col">판정</th></tr></thead>
+            <tbody>
+              <tr v-for="row in nonverbalComparisons" :key="row.metric_key">
+                <th scope="row">{{ row.label }}</th>
+                <td>{{ metricValue(row.baseline_value, row.unit) }}</td>
+                <td>{{ metricValue(row.value, row.unit) }}</td>
+                <td>{{ comparisonResult[row.result] ?? row.result }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="muted">얼굴·손이 보인 시간 1분당 횟수예요. 판정 기준을 검증하기 전이라 좋아졌는지는 판단하지 않아요.</p>
       </section>
       <ReportChat v-if="report && !props.nonverbal" :key="report.report_id" :report-id="report.report_id" />
       <section v-if="mediaId" class="panel report-feedback">
