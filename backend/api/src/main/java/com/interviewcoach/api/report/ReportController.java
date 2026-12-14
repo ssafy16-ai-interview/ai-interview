@@ -40,7 +40,8 @@ class ReportController {
                        List<Integer> missing_sequences, long elapsed_since_finish_ms, String report_id,
                        List<String> retryable_stages, String original_media_id) {}
     record Report(String report_id, String round_id, int version, int input_revision, String status,
-                  String summary, JsonNode strengths, List<Card> items, JsonNode limitations, Versions versions) {}
+                  String summary, JsonNode strengths, List<Card> items, JsonNode limitations, Versions versions,
+                  List<ReportMapper.MetricComparison> metric_comparisons) {}
     record Card(String id, String category, String observation, String explanation, String suggestion,
                 List<NonverbalEvidence.Scene> evidence) {}
     record Versions(String model, String prompt, String rubric) {}
@@ -90,7 +91,7 @@ class ReportController {
         }
         return ApiResponses.success(200, new Report(report.id(), id, report.version(), report.revision(),
             report.status(), report.summary(), json.readTree(report.strengths()), cards,
-            limitations, new Versions(report.model(), report.prompt(), report.rubric())));
+            limitations, new Versions(report.model(), report.prompt(), report.rubric()), store.comparisons(report.id())));
     }
 
     @GetMapping("/{id}/transcript")

@@ -52,3 +52,6 @@ worker:
     # 보고서 질문 답변. api 의 CHAT_ANSWER_WORKER 와 같이 켠다
     enabled: ${WORKER_CHAT_ENABLED:false}
     qdrant-host: ${QDRANT_HOST:}
+  compare:
+    # COMPARE-01 보고서 지표 저장·직전 보고서 비교. 따로 주지 않으면 평가 worker 설정을 따른다
+    enabled: ${WORKER_COMPARE_ENABLED:${WORKER_EVALUATE_ENABLED:false}}
