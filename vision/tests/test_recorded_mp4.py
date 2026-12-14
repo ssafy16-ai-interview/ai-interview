@@ -11,7 +11,9 @@ import numpy as np
 from app.service.audio import RECORDED_MODEL_VERSION, RECOVERED_MODEL_VERSION, SAMPLE_RATE
 from app.service.audio import WhisperEngine
 from app.service.progressive import ProgressiveMp4, UploadNotConfirmed
-from app.service.recorded import InvalidRecording, check_original, observe_file, transcribe_file
+import threading
+
+from app.service.recorded import InvalidRecording, check_original, observe_file, prefetched, transcribe_file
 from tests.test_nonverbal_observe import row
 
 CLAIMS = {"round_id": "test-round", "stream_id": "test-stream", "input_revision": 1}
@@ -127,3 +129,29 @@ class RecordedMp4Test(unittest.TestCase):
             write_mp4(file, audio=False)
             with self.assertRaises(InvalidRecording):
                 check_original(file)
+
+
+class PrefetchTest(unittest.TestCase):
+    def test_keeps_order_and_hands_producer_errors_to_the_consumer(self):
+        self.assertEqual(list(prefetched(range(100), size=3)), list(range(100)))
+
+        def broken():
+            yield 1
+            raise InvalidRecording("bad frame")
+
+        with self.assertRaises(InvalidRecording):
+            list(prefetched(broken()))
+
+    def test_closing_early_stops_the_decode_thread(self):
+        produced = []
+
+        def endless():
+            while True:
+                produced.append(len(produced))
+                yield produced[-1]
+
+        frames = prefetched(endless(), size=2)
+        self.assertEqual(next(frames), 0)
+        frames.close()
+        self.assertFalse(any(t.name == "mp4-decode" for t in threading.enumerate()))
+        self.assertLess(len(produced), 10)
