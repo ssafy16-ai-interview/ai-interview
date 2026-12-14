@@ -34,8 +34,16 @@ class ReportComparisonJobTest {
         String url = System.getenv("MYSQL_URL");
         assumeTrue(url != null && System.getenv("MYSQL_USER") != null, "MySQL 환경이 없다");
         var source = new DriverManagerDataSource(url, System.getenv("MYSQL_USER"), System.getenv("MYSQL_PASSWORD"));
-        sql = new JdbcTemplate(source);
-        job = new ReportComparisonJob(sql, new TransactionTemplate(new DataSourceTransactionManager(source)),
+        var schema = new JdbcTemplate(source);
+        boolean migrated = schema.queryForObject("""
+            SELECT COUNT(*) FROM information_schema.tables
+            WHERE table_schema = DATABASE() AND table_name = 'metric_definitions'
+            """, Integer.class) == 1
+            && schema.queryForObject("SELECT COUNT(*) FROM metric_definitions WHERE definition_version = 'speech-v1'",
+            Integer.class) == 3;
+        assumeTrue(migrated, "api Flyway V10 이 적용되지 않은 DB 다");
+        sql = schema;
+        job =new ReportComparisonJob(sql, new TransactionTemplate(new DataSourceTransactionManager(source)),
             JsonMapper.builder().build());
         sql.update("INSERT INTO users (id, provider, provider_subject) VALUES (?, 'GOOGLE', ?)", user, user);
         for (String id : List.of(session, laterSession)) {
