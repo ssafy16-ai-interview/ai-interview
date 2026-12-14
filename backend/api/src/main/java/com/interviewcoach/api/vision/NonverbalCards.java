@@ -5,42 +5,37 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * 지표별 관측 집계 → 비언어 피드백 카드 (docs/spec/evaluation-criteria.md C-3, C-04).
+ * 지표별 관측 집계 → 비언어 피드백 카드 (기획서 "피드백 제공 원칙", docs/spec/evaluation-criteria.md C-3).
  * <p>
- * 점수를 매기지 않고, 감정을 단정하지 않으며, "몇 번·언제"라는 관측 근거를 문구에 넣는다.
+ * 점수·감점·좋고 나쁨을 말하지 않는다. 몇 번, 모두 몇 초, 처음 언제였는지만 알린다.
  * 기준값은 아직 검증 전(metric_definitions.validation_status=UNVALIDATED)이라 [임시] 값이다.
  */
 final class NonverbalCards {
-    /** 얼굴·자세가 이보다 적게 보였으면 그 지표는 판정하지 않는다. */
+    /** 얼굴·자세가 이보다 적게 보였으면 그 지표는 세지 않는다. */
     static final double MIN_COVERAGE = 0.5;
-    /** C-3: 안경 고쳐 쓰기는 5분에 3회 이상일 때만 "잦음". */
+    /** 안경 고쳐 쓰기는 짧은 손짓과 헷갈리기 쉬워 5분에 3회 이상일 때만 알린다. [임시] */
     static final double GLASSES_PER_5MIN = 3;
-    /** C-3: 미소 비율이 이 이상이면 좋은 점, 이 미만이면 약한 고칠 점. [임시] */
-    static final double SMILE_GOOD = 0.15;
-    static final double SMILE_LOW = 0.03;
 
     record Stat(String metricKey, int events, int eventMs, int firstStartMs, int validMs, double coverage) {}
     record Card(String category, String observation, String explanation, String suggestion, String metricKey) {}
 
-    private record Text(String what, String why, String how) {}
+    /** what은 저장된 옛 카드 문장에서 지표를 찾는 데도 쓰므로(legacyMetricKey) 바꾸지 않는다. */
+    private record Text(String what, String how) {}
+
+    private static final String HABIT_PREFIX = "답변 중 ";
+    private static final String SMILE_PREFIX = "웃는 표정이 나온 시간";
+    private static final String NO_JUDGEMENT = " 횟수와 시간만 센 값이고, 좋고 나쁨을 판단한 결과가 아니에요.";
+    private static final String COMPARE = "같은 질문으로 다시 답변하면 이 횟수와 시간을 비교해 볼 수 있어요.";
 
     private static final Map<String, Text> HABITS = Map.of(
-        "HAND_NEAR_FACE", new Text("얼굴 쪽으로 손이 간", "턱을 괴거나 입·눈 주변을 만지는 동작은 답변에서 시선을 빼앗을 수 있어요.",
-            "손은 책상 위나 무릎에 편하게 두고, 설명할 때만 가슴 높이에서 움직여 보세요."),
-        "HAIR_TOUCH", new Text("머리를 만진", "머리를 만지는 동작이 반복되면 답변 내용보다 동작이 먼저 보일 수 있어요.",
-            "촬영 전에 머리를 정돈하고, 손은 정해 둔 위치로 돌아오게 연습해 보세요."),
-        "GLASSES_TOUCH", new Text("안경을 고쳐 쓴", "한두 번은 자연스럽지만 잦으면 산만해 보일 수 있어요.",
-            "안경이 흘러내리지 않게 미리 맞추고, 답변 중에는 손을 내려 두세요."),
-        "GAZE_AWAY", new Text("시선이 카메라 쪽에서 벗어난", "생각할 때 시선이 떠나는 건 자연스럽지만, 길게 이어지면 자신 없어 보일 수 있어요.",
-            "핵심 문장을 말할 때는 카메라 렌즈를 보는 연습을 해 보세요."),
-        "HEAD_TURN", new Text("고개가 옆으로 돌아간", "고개가 자주 돌아가면 화면 밖을 보는 것처럼 보일 수 있어요.",
-            "화면과 카메라를 가까이 두고, 정면을 기준으로 답해 보세요."),
-        "HEAD_DOWN", new Text("고개를 숙인", "고개를 숙이면 얼굴이 가려지고 목소리도 작게 들릴 수 있어요.",
-            "메모를 볼 때도 고개보다 눈만 내리고, 말할 때는 다시 정면을 보세요."),
-        "HEAD_DIRECTION_CHANGE", new Text("고개를 좌우로 흔든", "고개 움직임 자체는 나쁘지 않지만 잦으면 산만해 보일 수 있어요.",
-            "강조할 때만 고개를 끄덕이고, 나머지는 정면을 유지해 보세요."),
-        "BODY_SWAY", new Text("몸이 흔들린", "몸이 계속 흔들리면 긴장한 것처럼 보일 수 있어요.",
-            "의자 등받이에 허리를 붙이고 두 발을 바닥에 두면 자세가 안정돼요.")
+        "HAND_NEAR_FACE", new Text("얼굴 쪽으로 손이 간", "손이 얼굴 가까이 머문 구간을 셌어요."),
+        "HAIR_TOUCH", new Text("머리를 만진", "손이 머리 쪽에 머문 구간을 셌어요."),
+        "GLASSES_TOUCH", new Text("안경을 고쳐 쓴", "손가락이 콧등·눈 옆에 짧게 닿은 구간을 셌어요."),
+        "GAZE_AWAY", new Text("시선이 카메라 쪽에서 벗어난", "시선이 처음 기준 방향에서 벗어난 채 이어진 구간을 셌어요."),
+        "HEAD_TURN", new Text("고개가 옆으로 돌아간", "고개가 정면에서 옆으로 돌아간 구간을 셌어요."),
+        "HEAD_DOWN", new Text("고개를 숙인", "고개가 아래로 숙여진 구간을 셌어요."),
+        "HEAD_DIRECTION_CHANGE", new Text("고개를 좌우로 흔든", "고개 방향이 좌우로 여러 번 바뀐 구간을 셌어요."),
+        "BODY_SWAY", new Text("몸이 흔들린", "얼굴 위치가 짧은 시간에 좌우로 여러 번 오간 구간을 셌어요.")
     );
 
     private NonverbalCards() {
@@ -56,37 +51,47 @@ final class NonverbalCards {
                 continue;
             }
             if ("SMILE".equals(s.metricKey())) {
-                smile(s).ifPresent(cards::add);
+                cards.add(smile(s));
                 continue;
             }
             Text text = HABITS.get(s.metricKey());
             if (text == null || s.events() == 0) continue;
             if ("GLASSES_TOUCH".equals(s.metricKey()) && s.events() * 300_000.0 / s.validMs() < GLASSES_PER_5MIN) continue;
             cards.add(new Card("NONVERBAL",
-                "답변 중 " + text.what() + " 순간이 " + s.events() + "번 있었어요(처음 " + clock(s.firstStartMs()) + ").",
-                text.why(), text.how(), s.metricKey()));
+                HABIT_PREFIX + text.what() + " 순간이 " + s.events() + "번, 모두 " + seconds(s.eventMs())
+                    + " 있었어요(처음 " + clock(s.firstStartMs()) + ").",
+                text.how() + NO_JUDGEMENT, COMPARE, s.metricKey()));
         }
         if (!unobserved.isEmpty()) {
-            cards.add(new Card("QUALITY", "얼굴이나 손이 화면에 충분히 보이지 않아 일부 동작은 판단하지 않았어요.",
-                "가려지거나 화면 밖에 있던 구간은 습관으로 세지 않아요.",
-                "얼굴과 어깨가 화면 가운데에 오고, 조명이 얼굴 앞쪽에 있게 맞춰 보세요.", null));
+            cards.add(new Card("QUALITY", "얼굴이나 손이 화면에 충분히 보이지 않아 일부 동작은 세지 않았어요.",
+                "가려지거나 화면 밖에 있던 구간은 횟수에 넣지 않아요.",
+                "얼굴과 어깨가 화면 가운데에 오고, 조명이 얼굴 앞쪽에 있게 맞추면 더 많이 셀 수 있어요.", null));
         }
         return cards;
     }
 
-    private static java.util.Optional<Card> smile(Stat s) {
-        double ratio = (double) s.eventMs() / s.validMs();
-        String percent = Math.round(ratio * 100) + "%";
-        if (ratio >= SMILE_GOOD) {
-            return java.util.Optional.of(new Card("NONVERBAL", "웃는 표정이 나온 시간이 " + percent + "였어요.",
-                "답변 중간중간 나오는 미소는 밝고 편안한 인상을 줄 수 있어요.", "지금처럼 자연스러운 표정을 유지해 보세요.", s.metricKey()));
+    /**
+     * metric_id 없이 저장된 옛 비언어 카드의 지표. 옛 문장과 새 문장 모두 같은 앞부분으로 시작한다.
+     * 모르는 문장이면 null.
+     */
+    static String legacyMetricKey(String observation) {
+        if (observation == null) return null;
+        if (observation.startsWith(SMILE_PREFIX)) return "SMILE";
+        for (var habit : HABITS.entrySet()) {
+            if (observation.startsWith(HABIT_PREFIX + habit.getValue().what() + " 순간")) return habit.getKey();
         }
-        if (ratio < SMILE_LOW) {
-            return java.util.Optional.of(new Card("NONVERBAL", "웃는 표정이 나온 시간이 " + percent + "로 적었어요.",
-                "표정 변화가 적으면 보는 사람에게 다소 딱딱한 인상을 줄 수 있어요.",
-                "인사나 마무리 문장에서 가볍게 웃어 보세요.", null));
-        }
-        return java.util.Optional.empty();
+        return null;
+    }
+
+    private static Card smile(Stat s) {
+        String percent = Math.round((double) s.eventMs() / s.validMs() * 100) + "%";
+        return new Card("NONVERBAL",
+            SMILE_PREFIX + "은 모두 " + seconds(s.eventMs()) + ", 얼굴이 보인 시간의 " + percent + "였어요.",
+            "입꼬리가 올라간 표정이 이어진 시간을 셌어요." + NO_JUDGEMENT, COMPARE, s.metricKey());
+    }
+
+    static String seconds(int ms) {
+        return Math.round(ms / 100.0) / 10.0 + "초";
     }
 
     static String clock(int ms) {

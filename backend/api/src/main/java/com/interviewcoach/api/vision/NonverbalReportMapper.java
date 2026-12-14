@@ -10,7 +10,8 @@ import org.apache.ibatis.annotations.Update;
 @Mapper
 interface NonverbalReportMapper {
     record Partial(String id, int version, int revision, String snapshot) {}
-    record Card(String id, String category, String observation, String explanation, String suggestion, int priority) {}
+    record Card(String id, String category, String observation, String explanation, String suggestion, int priority,
+                String metricKey) {}
     record Candidate(String id, String text, String rationale) {}
     record FirstEvent(String metricKey, int startMs, int endMs) {}
 
@@ -66,18 +67,22 @@ interface NonverbalReportMapper {
     void insertReady(@Param("id") String id, @Param("from") String from, @Param("snapshot") String snapshot);
 
     @Select("""
-        SELECT id, category, observation, explanation, suggestion, priority FROM feedback_items
-        WHERE report_id=#{report} ORDER BY priority
+        SELECT f.id, f.category, f.observation, f.explanation, f.suggestion, f.priority, d.metric_key
+        FROM feedback_items f LEFT JOIN metric_definitions d ON d.id=f.metric_id
+        WHERE f.report_id=#{report} ORDER BY f.priority
         """)
     List<Card> cards(String report);
 
     @Insert("""
-        INSERT INTO feedback_items (id, report_id, category, observation, explanation, suggestion, priority)
-        VALUES (#{id}, #{report}, #{category}, #{observation}, #{explanation}, #{suggestion}, #{priority})
+        INSERT INTO feedback_items (id, report_id, metric_id, category, observation, explanation, suggestion, priority)
+        VALUES (#{id}, #{report},
+                (SELECT d.id FROM metric_definitions d WHERE d.metric_key=#{metric} AND d.definition_version='nonverbal-v1'),
+                #{category}, #{observation}, #{explanation}, #{suggestion}, #{priority})
         """)
     void insertCard(@Param("id") String id, @Param("report") String report, @Param("category") String category,
                     @Param("observation") String observation, @Param("explanation") String explanation,
-                    @Param("suggestion") String suggestion, @Param("priority") int priority);
+                    @Param("suggestion") String suggestion, @Param("priority") int priority,
+                    @Param("metric") String metricKey);
 
     @Select("SELECT id, text, rationale FROM followup_candidates WHERE report_id=#{report} AND status='AVAILABLE'")
     List<Candidate> candidates(String report);

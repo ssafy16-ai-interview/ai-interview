@@ -60,11 +60,11 @@ class NonverbalReports {
         int priority = 0;
         for (var card : store.cards(partial.id())) {
             store.insertCard(renamed.get(card.id()), readyId, card.category(), card.observation(), card.explanation(),
-                card.suggestion(), ++priority);
+                card.suggestion(), ++priority, card.metricKey());
         }
         for (var card : NonverbalCards.from(store.stats(round, partial.revision()))) {
             store.insertCard(UUID.randomUUID().toString(), readyId, card.category(), card.observation(),
-                card.explanation(), card.suggestion(), ++priority);
+                card.explanation(), card.suggestion(), ++priority, card.metricKey());
         }
         for (var candidate : store.candidates(partial.id())) {
             String id = UUID.randomUUID().toString();

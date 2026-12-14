@@ -74,9 +74,11 @@ class ReportController {
         if (report == null) throw new Problem(409, "REPORT_NOT_READY", "분석 결과가 아직 준비되지 않았어요.");
         var scenes = report.observationRevision() != null && row.originalMediaId() != null
                 && report.revision() == row.revision() && "READY".equals(report.status())
-            ? evidence.scenesByObservation(id, report.observationRevision()) : Map.<String, NonverbalEvidence.Scene>of();
+            ? evidence.scenesByMetric(id, report.observationRevision()) : Map.<String, NonverbalEvidence.Scene>of();
         var cards = store.cards(report.id()).stream().map(card -> {
-            var scene = "NONVERBAL".equals(card.category()) ? scenes.get(card.observation()) : null;
+            var metric = "NONVERBAL".equals(card.category())
+                ? NonverbalEvidence.metricOf(card.metricKey(), card.observation()) : null;
+            var scene = metric == null ? null : scenes.get(metric);
             return new Card(card.id(), card.category(), card.observation(), card.explanation(), card.suggestion(),
                 scene == null ? List.of() : List.of(scene));
         }).toList();

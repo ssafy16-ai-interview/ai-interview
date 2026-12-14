@@ -2,8 +2,6 @@ package com.interviewcoach.api.vision;
 
 import java.util.HashMap;
 import java.util.Map;
-import java.util.function.Function;
-import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
 
 @Service
@@ -16,15 +14,17 @@ public class NonverbalEvidence {
         this.observations = observations;
     }
 
-    public Map<String, Scene> scenesByObservation(String round, int revision) {
-        var events = observations.firstEvents(round, revision).stream()
-            .collect(Collectors.toMap(NonverbalReportMapper.FirstEvent::metricKey, Function.identity()));
+    /** 지표별 첫 감지 구간. 카드 문구가 바뀌어도 지표로 찾으므로 옛 보고서와 새 보고서 모두에 붙는다. */
+    public Map<String, Scene> scenesByMetric(String round, int revision) {
         Map<String, Scene> scenes = new HashMap<>();
-        // Older immutable cards don't have a metric id. Match the same version's exact observation within this round.
-        for (var card : NonverbalCards.from(observations.stats(round, revision))) {
-            var event = events.get(card.metricKey());
-            if (event != null) scenes.put(card.observation(), new Scene("BEHAVIOR", event.startMs(), event.endMs()));
+        for (var event : observations.firstEvents(round, revision)) {
+            scenes.put(event.metricKey(), new Scene("BEHAVIOR", event.startMs(), event.endMs()));
         }
         return scenes;
+    }
+
+    /** 카드의 지표. metric_id 없이 저장된 옛 카드는 문장 앞부분으로 찾는다. */
+    public static String metricOf(String metricKey, String observation) {
+        return metricKey != null ? metricKey : NonverbalCards.legacyMetricKey(observation);
     }
 }
