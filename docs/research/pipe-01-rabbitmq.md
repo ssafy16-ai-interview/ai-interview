@@ -38,7 +38,7 @@ bash backend/gradlew -p backend :api:test --tests '*AnalysisBrokerIntegrationTes
 1. **입장권**: 촬영 중(`RECORDING`) 라운드에서 `POST /api/v1/rounds/{id}/vision-ticket`. api가 `VISION_TICKET_SECRET`으로 서명한 입장권과 `stream_id`를 준다(유효 10분). 브라우저는 `/ws/video`에 연결해 첫 메시지로 `{"type":"auth","ticket"}`를 보낸다.
 2. **관찰 배치**: vision이 녹화 종료 후 `POST /internal/v1/rounds/{id}/observations`. `behavior_events`(후보 `CANDIDATE`)·`observation_quality`·`observation_batches`에 저장한다. 품질이 실린 마지막 배치를 받으면 `stage_status.nonverbal=OBSERVED`.
 3. **조각 STT 전사**: vision이 `POST /internal/v1/rounds/{id}/transcripts`. `FINAL` 전사로 저장하고, 원본 영상 저장이 끝났으면 `LLM_EVALUATE` 작업을 outbox에 넣는다(영상이 늦으면 영상 저장 때 넣는다). 말이 없으면 언어 평가를 `SKIPPED`로 둔다.
-4. **보고서 조립**: 언어 부분 보고서(`PARTIAL`)와 `OBSERVED`가 모두 되면 2초 안에 `READY` 판을 새로 게시한다. 언어 카드·꼬리질문 후보를 옮기고 `NonverbalCards`(C-3, 기준 [임시])로 비언어 카드를 붙인다.
+4. **보고서 조립**: 언어 부분 보고서(`PARTIAL`)와 `OBSERVED`가 모두 되면 2초 안에 `READY` 판을 새로 게시한다. 말이 없어 언어 평가를 건너뛰었거나(`SKIPPED`) 언어 평가가 실패한(`FAILED`, 기한 초과로 라운드가 `FAILED`인 경우 포함) 라운드는 비언어 카드만으로 `READY` 판을 게시하고 제한에 `LANGUAGE_SKIPPED_NO_SPEECH` 또는 `LANGUAGE_UNAVAILABLE`을 넣는다. 확정 전사가 하나도 없으면 READY 조건(ck_d1_13) 때문에 게시하지 않는다. 언어 카드·꼬리질문 후보를 옮기고 `NonverbalCards`(C-3, 기준 [임시])로 비언어 카드를 붙인다.
 
 - `/internal`은 별도 보안 체인에서 받고 `INTERNAL_API_TOKEN`을 상수 시간으로 비교한다. 토큰이 비어 있거나 32자 미만이면 모두 401이다. Caddy는 `/internal`을 밖으로 넘기지 않는다.
 - 행동 이벤트는 아직 검증 전(`CANDIDATE`)이라 보고서 증빙(`evidence`)에 연결하지 않고, 보고서 제한에 `NONVERBAL_CRITERIA_UNVALIDATED`를 넣는다.

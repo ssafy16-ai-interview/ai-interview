@@ -63,6 +63,8 @@ function metricValue(value: number | null, unit: string) {
 }
 const nonverbalUnavailable = computed(() => ['FAILED', 'SKIPPED'].includes(status.value?.stages.nonverbal ?? ''))
 const failed = computed(() => status.value?.stages.language === 'FAILED' || status.value?.status === 'FAILED')
+// 언어 분석이 실패해도 비언어 관측이 끝나면 서버가 비언어만의 READY 보고서를 게시한다.
+const nonverbalPending = computed(() => !['SUCCEEDED', 'FAILED', 'SKIPPED'].includes(status.value?.stages.nonverbal ?? ''))
 const cancelled = computed(() => status.value?.status === 'CANCELLED')
 const waitingTooLong = computed(() => (status.value?.elapsed_since_finish_ms ?? 0) >= 120_000)
 const backLink = computed(() => ({ name: 'history-session', params: { sessionId: route.params.sessionId }, query: route.query }))
@@ -235,7 +237,7 @@ watch(() => [route.params.sessionId, route.params.roundNumber, refresh.value], a
           }
           if (snapshot.status === 'READY' || mockReport.value || nonverbalUnavailable.value) return
         }
-        if (active && !failed.value && !cancelled.value && !['CREATED', 'RECORDING'].includes(snapshot.status)
+        if (active && (!failed.value || nonverbalPending.value) && !cancelled.value && !['CREATED', 'RECORDING'].includes(snapshot.status)
           && snapshot.elapsed_since_finish_ms < 300_000) {
           timer = window.setTimeout(() => { void update() }, route.query.media ? 500 : 3000)
         }
