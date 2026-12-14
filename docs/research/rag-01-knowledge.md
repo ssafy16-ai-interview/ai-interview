@@ -179,11 +179,31 @@ RUN_QDRANT_SMOKE=true ./gradlew :ai-worker:test --tests '*QdrantStoreSmokeTest'
 검증:
 - `ChatAnswerJobTest`(MySQL, 대본 LLM): 중간 저장, 인용 재번호·없는 번호 삭제, `GROUNDED`, 근거 없음, 두 번 재시도 후 실패.
 - `ReportChatWorkerModeTest`: api의 `QUEUED` 저장, 진행 중 새 질문 409, 중간 답 조회.
-- 로컬 worker 실행: 질문을 잡아 LLM을 부르고 실패 시 `RETRY_WAIT`로 넘기는 것까지 확인했다.
+- 로컬 worker 실행: 질문을 잡아 LLM을 부르고 실패 시 `RETRY_WAIT`로 넘기는 것을 확인했다(만료된 키, 401).
 
-실제 GMS 호출 검증은 하지 못했다. 12-14에 GMS 키가 임베딩과 채팅 모두 401을 돌려줬다. 키를 새로 받은 뒤 할 일은 다음과 같다.
-1. `QDRANT_HOST=localhost EMBEDDING_PROVIDER=openai WORKER_CHAT_ENABLED=true`로 worker를 띄운다.
-2. 질문 하나가 `GROUNDED`와 KNOWLEDGE 인용으로 끝나는지 본다.
+### 실제 GMS 호출 검증 (12-14 밤, 새 키)
+
+로컬 MySQL·Qdrant에서 `QDRANT_HOST=localhost EMBEDDING_PROVIDER=openai WORKER_CHAT_ENABLED=true`로 worker를 띄웠다. 모델은 `gpt-4.1-mini`, 임베딩은 `text-embedding-3-small`이다.
+
+- 동기화: 게시 청크 19개가 Qdrant에 19개 point로 올라갔다. 청크 ID가 같다.
+- 스트리밍: 답이 0 → 51 → 189자로 저장되다가 234자로 COMPLETED가 됐다. 질문을 잡은 뒤 끝날 때까지 약 3초 걸렸다. 14개를 차례로 처리하는 데 20~45초 걸렸다.
+- 관련 질문("팀 프로젝트 경험을 말할 때 제 역할이 잘 드러나게 하려면?"): Qdrant가 가이드 3개를 찾았다. GROUNDED로 끝났고, 인용은 피드백 1개와 가이드 3개("본인 행동을 분명히 말하기" 등)였다. 인용 트리거도 통과했다.
+- 면접 밖 질문("연봉 협상은 어떻게 해야 하나요?"): v1 프롬프트는 임계값을 넘은 가이드 1개와 피드백을 억지로 이어 붙여 GROUNDED로 답했다. 이는 4·5차에서 본 "면접 주변 질문은 임계값으로 못 거른다"와 같은 문제다.
+  - 호출을 늘리지 않으려고 판단 규칙을 별도 호출 대신 프롬프트에 넣었다. 6차에서 검증한 `knowledge-answer-v2`의 규칙을 그대로 옮겼다. 자료와 질문의 상황이 같아야 하고, 자료에 없는 작업 요청에는 답하지 않는다.
+
+`KnowledgeAnswerSmokeTest`와 같은 질문 14개로 쟀다. "?" 1개는 판정하지 않는다. 이 사용자의 보고서 자료(피드백 "우리 팀은…")가 함께 들어가 6차보다 끌려가기 쉬운 조건이다.
+
+| 프롬프트 | 근거 있어야 함 | 근거 없어야 함 | 틀린 것 |
+|---|---|---|---|
+| v1 | (2개만 확인) | 연봉 협상을 GROUNDED | 자료를 억지로 이어 붙임 |
+| v2 초안(직접 답하는가만, 온도 0.2) | 6/6 | 4/7 | 이력서·자기소개서·포트폴리오 |
+| v2 + 6차 상황 규칙(온도 0.2) | 6/6 | 6/7 | 이력서: "자료에 직접 없지만"이라 쓰고 답을 이어 감 |
+| v2 최종(온도 0, "없지만 이어 쓰기 금지") 1회 | 6/6 | 7/7 | 없음 |
+| v2 최종 2회 | 6/6 | 7/7 | 없음 |
+
+- 포트폴리오는 6차와 마찬가지로 프롬프트 예시에 넣지 않은 확인용 질문이다.
+- 한계: 질문 14개, 보고서 1개, 모델 하나(gpt-4.1-mini)다. 질문 30개 이상과 다른 보고서로 다시 재야 한다(`docs/research/README.md` rag-eval 목표).
+- GMS 호출: 채팅 약 60회, 임베딩 약 80회(청크 19개 동기화 + 질문).
 
 ### 게시 자료 권리 현황
 

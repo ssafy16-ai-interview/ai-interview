@@ -36,11 +36,13 @@ import tools.jackson.databind.json.JsonMapper;
  * 이어받고, 실패하면 RETRY_WAIT 로 두 번 더 시도한 뒤 FAILED 로 닫는다.
  */
 public class ChatAnswerJob {
-    public static final String PROMPT_VERSION = "report-chat-v1";
+    public static final String PROMPT_VERSION = "report-chat-v2";
     static final String NO_EVIDENCE_MESSAGE =
         "보고서와 면접 가이드에서 이 질문에 답할 근거를 찾지 못했어요. 보고서의 피드백 항목이나 연습하고 싶은 주제를 물어봐 주세요.";
     static final String FAILED_MESSAGE = "답변을 만들지 못했어요. 잠시 뒤 다시 질문해 주세요.";
     static final int MAX_ATTEMPTS = 3;
+    /** "자료가 질문에 답하는가" 판단이 흔들리지 않게 0 으로 둔다(KnowledgeAnswerService 와 같다). */
+    static final double TEMPERATURE = 0.0;
     private static final Duration FLUSH_EVERY = Duration.ofMillis(300);
     private static final Pattern MARKER = Pattern.compile("\\[(\\d{1,2})]");
     private static final Pattern WORD = Pattern.compile("[\\p{L}\\p{N}]{2,}");
@@ -120,7 +122,7 @@ public class ChatAnswerJob {
             StringBuilder text = new StringBuilder();
             Instant flushed = clock.instant();
             var stream = chat.prompt().system(systemPrompt).user(userMessage(claim.question(), materials))
-                .options(ChatOptions.builder().temperature(0.2)).stream().content();
+                .options(ChatOptions.builder().temperature(TEMPERATURE)).stream().content();
             for (String piece : stream.toIterable()) {
                 if (piece == null) continue;
                 text.append(piece);
