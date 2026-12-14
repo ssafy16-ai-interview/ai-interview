@@ -8,6 +8,8 @@ import java.util.HexFormat;
 import java.util.List;
 import java.util.UUID;
 import java.util.regex.Pattern;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -38,11 +40,15 @@ class ReportChat {
     private final JdbcTemplate db;
     private final JsonMapper json;
     private final ReportChatEvidence evidence;
+    /** CHAT-01: 켜면 실제 보고서 답을 ai-worker 가 RAG·스트리밍으로 만든다(QUEUED 로 넣고 끝). 끄면 단어 검색 답을 바로 저장한다. */
+    private final boolean workerAnswers;
 
-    ReportChat(JdbcTemplate db, JsonMapper json, ReportChatEvidence evidence) {
+    ReportChat(JdbcTemplate db, JsonMapper json, ReportChatEvidence evidence,
+               @Value("${chat.answer.worker:false}") boolean workerAnswers) {
         this.db = db;
         this.json = json;
         this.evidence = evidence;
+        this.workerAnswers = workerAnswers;
     }
 
     record Create(String context_report_id, String title) {}
@@ -130,12 +136,26 @@ class ReportChat {
         String assistant = id();
         String reportId = chat.context_report_id();
         var report = ownedReport(user, reportId);
-        var answer = "mock-local".equals(report.model()) ? mockAnswer(reportId, report.summary())
-            : evidence.find(reportId, report.summary(), question);
+        boolean queued = workerAnswers && !"mock-local".equals(report.model());
         db.update("""
             INSERT INTO chat_messages(id,conversation_id,sequence_no,role,content,status,finished_at)
             VALUES(?,?,?,'USER',?,'COMPLETED',UTC_TIMESTAMP(6))
             """, userMessage,id,seq+1,question);
+        if (queued) {
+            try {
+                db.update("""
+                    INSERT INTO chat_messages(id,conversation_id,sequence_no,role,reply_to_message_id,content,status)
+                    VALUES(?,?,?,'ASSISTANT',?,'','QUEUED')
+                    """, assistant,id,seq+2,userMessage);
+            } catch (DuplicateKeyException e) {  // uq_h2_pending: 대화마다 만드는 중인 답은 하나다
+                throw error(409,"CHAT_ANSWER_PENDING","앞 질문의 답변을 만드는 중이에요. 끝난 뒤 다시 보내 주세요.");
+            }
+            var result = new Accepted(userMessage, assistant, "/api/v1/chat/messages/" + assistant, null);
+            receipt(user, scope, key, hash, result, 202);
+            return ApiResponses.success(202, result);
+        }
+        var answer = "mock-local".equals(report.model()) ? mockAnswer(reportId, report.summary())
+            : evidence.find(reportId, report.summary(), question);
         db.update("""
             INSERT INTO chat_messages(id,conversation_id,sequence_no,role,reply_to_message_id,content,status,
                 response_mode,model_version,finished_at)

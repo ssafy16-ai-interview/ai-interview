@@ -1,6 +1,8 @@
 """Analyze a stored MP4 with the same STT and observation contracts as live capture."""
 import json
-from collections.abc import Callable
+import queue
+import threading
+from collections.abc import Callable, Iterable, Iterator
 from contextlib import contextmanager
 from pathlib import Path
 from typing import BinaryIO
@@ -16,6 +18,7 @@ from app.stt.chunker import Segment, TranscribeFn
 
 FRAME_MS = 200
 MAX_FRAME_SIDE = 480
+PREFETCH_FRAMES = 16
 Recording = Path | Callable[[], BinaryIO]
 
 
@@ -137,12 +140,56 @@ def sampled_frames(path: Recording):
             yield image, rotation, capture_ms
 
 
+def prefetched(items: Iterable, size: int = PREFETCH_FRAMES) -> Iterator:
+    """Run the producer (MP4 decode and resize) on its own thread.
+
+    Face tracking must see frames in order on one graph, so the analysis thread
+    stays single; only decoding moves off it. PyAV and MediaPipe release the GIL
+    in native code, so the two overlap on separate cores.
+    """
+    done = object()
+    buffer: queue.Queue = queue.Queue(size)
+    stop = threading.Event()
+
+    def put(item) -> bool:
+        while not stop.is_set():
+            try:
+                buffer.put(item, timeout=0.1)
+                return True
+            except queue.Full:
+                continue
+        return False
+
+    def produce() -> None:
+        try:
+            for item in items:
+                if not put((None, item)):
+                    return
+            put((None, done))
+        except BaseException as error:  # handed to the consumer, which raises it
+            put((error, None))
+
+    thread = threading.Thread(target=produce, name="mp4-decode", daemon=True)
+    thread.start()
+    try:
+        while True:
+            error, item = buffer.get()
+            if error is not None:
+                raise error
+            if item is done:
+                return
+            yield item
+    finally:
+        stop.set()
+        thread.join()
+
+
 def observe_file(path: Recording, claims: dict, analyze: Analyze) -> list[dict]:
     session = StreamSession(claims["round_id"], claims["stream_id"], claims["input_revision"], analyze,
                             frame_s=FRAME_MS / 1000)
     analyze_recording = getattr(analyze, "analyze_recording_images", None)
     analyze_image = getattr(analyze, "analyze_image", None)
-    frames = sampled_frames(path)
+    frames = prefetched(sampled_frames(path))
     if analyze_recording is not None:
         session.rows.extend(analyze_recording(frames))
     else:

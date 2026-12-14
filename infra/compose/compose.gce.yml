@@ -39,6 +39,8 @@ services:
       SERVER_FORWARD_HEADERS_STRATEGY: framework
       # ai-worker 평가 결과를 받아 언어 보고서로 저장한다
       ANALYSIS_RABBIT_RESULTSLISTENERENABLED: 'true'
+      # CHAT-01: true 면 보고서 질문 답을 ai-worker 가 만든다(ai 프로필 필요). false 면 단어 검색 답
+      CHAT_ANSWER_WORKER: ${CHAT_ANSWER_WORKER:-false}
     depends_on:
       mysql:
         condition: service_healthy
@@ -74,6 +76,11 @@ services:
       CHAT_MODEL: ${CHAT_MODEL:-gpt-4.1-mini}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       ANTHROPIC_CHAT_MODEL: ${ANTHROPIC_CHAT_MODEL:-claude-haiku-4-5-20251001}
+      # 보고서 질문 답변(CHAT-01). 면접 가이드 벡터 검색은 CHAT_QDRANT_HOST=qdrant 와 임베딩(GMS openai)을 함께 준다
+      WORKER_CHAT_ENABLED: ${CHAT_ANSWER_WORKER:-false}
+      QDRANT_HOST: ${CHAT_QDRANT_HOST:-}
+      EMBEDDING_PROVIDER: ${EMBEDDING_PROVIDER:-none}
+      EMBEDDING_MODEL: ${EMBEDDING_MODEL:-text-embedding-3-small}
     depends_on:
       rabbitmq:
         condition: service_healthy

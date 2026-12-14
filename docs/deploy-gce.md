@@ -53,6 +53,8 @@ fi
 
 Claude로 언어 평가를 실행하려면 VM의 `.env`에 `CHAT_PROVIDER=anthropic`, `ANTHROPIC_API_KEY`, `ANTHROPIC_CHAT_MODEL=claude-haiku-4-5-20251001`을 설정하고 `ai-worker`를 다시 시작한다. SSAFY GMS는 `CHAT_PROVIDER=openai`, `OPENAI_API_KEY`, `OPENAI_BASE_URL`, `CHAT_MODEL`을 사용한다. 언어 평가 입력은 질문, 전사 텍스트, 말하기 지표이며 원본 영상과 관측 프레임은 영상 분석 경로에서 처리한다.
 
+보고서 질문(CHAT-01)의 답을 ai-worker가 만들게 하려면 `.env`에 `CHAT_ANSWER_WORKER=true`를 두고 `api`와 `ai-worker`를 다시 시작한다. 면접 가이드 벡터 검색까지 쓰려면 `CHAT_QDRANT_HOST=qdrant`, `EMBEDDING_PROVIDER=openai`와 GMS `OPENAI_API_KEY`를 함께 준다. 검색을 켜지 않으면 보고서 요약과 피드백 카드만 근거로 답한다. LLM에 보내는 입력은 질문, 보고서 요약, 피드백 카드, 가이드 청크이며 영상과 전사 원문은 보내지 않는다.
+
 저장소 루트에서 VM 전용 설정 파일 `.env.gce-storage.yml`을 만든다. 이 파일은 Git 무시 대상이다.
 
 ```yaml
