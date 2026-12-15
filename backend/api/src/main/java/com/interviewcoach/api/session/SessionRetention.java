@@ -33,14 +33,15 @@ class SessionRetention {
     @Scheduled(fixedDelay = 300_000, initialDelay = 60_000, scheduler = "mediaMaintenanceScheduler")
     void closeAbandoned() {
         try {
-            transaction.executeWithoutResult(status -> {
-                int rounds = store.cancelAbandonedRounds();
-                int sessions = store.cancelSessionsOfCancelledRoots();
-                if (rounds + sessions > 0) log.info("Cancelled {} abandoned rounds and {} sessions", rounds, sessions);
-            });
-            store.expireCancelledMedia();
+            int[] closed = transaction.execute(status ->
+                new int[] {store.cancelAbandonedRounds(), store.cancelSessionsOfCancelledRoots()});
+            int media = store.expireCancelledMedia();
             int batches = store.purgeExpiredObservations();
-            if (batches > 0) log.info("Purged {} expired observation batches", batches);
+            // 정리 결과는 커밋이 끝난 뒤 한 줄로 남긴다. 무엇이 바뀌었는지 운영 로그만으로 확인할 수 있어야 한다.
+            if (closed[0] > 0 || closed[1] > 0 || media > 0 || batches > 0) {
+                log.info("Retention sweep: cancelled {} rounds and {} sessions, expired {} cancelled media, "
+                    + "purged {} observation batches", closed[0], closed[1], media, batches);
+            }
         } catch (RuntimeException failure) {
             log.warn("Could not close abandoned rounds; will retry on next sweep", failure);
         }

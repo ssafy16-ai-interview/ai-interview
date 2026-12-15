@@ -82,7 +82,7 @@ class MediaRetention {
                     .isEmpty()) action.run();
             });
         } catch (RuntimeException failure) {
-            log.warn("Could not purge expired {}; will retry on next sweep", category);
+            log.warn("Could not purge expired {} ({}); will retry on next sweep", category, SessionPurge.reason(failure));
         }
     }
 

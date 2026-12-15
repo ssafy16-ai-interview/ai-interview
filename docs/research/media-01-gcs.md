@@ -5,7 +5,7 @@
 ## 버킷을 만든 뒤 연결하기
 
 1. Google Cloud 프로젝트에서 Cloud Storage와 IAM Service Account Credentials API를 사용할 수 있게 한다. 비공개 범용 버킷을 만들고 공개 액세스 차단과 균일한 버킷 수준 액세스를 적용한다. 앱에 넣을 값은 버킷 이름이다.
-2. Compute Engine의 API 서버에 적용할 서비스 계정을 만든 뒤 VM에 연결한다. 버킷 범위에서 `storage.objects.create`, `storage.objects.get`, `storage.objects.delete` 권한을 부여하고, 재생 주소를 서명하도록 해당 계정에 `iam.serviceAccounts.signBlob` 권한을 부여한다. VM에서 Google API에 접근할 수 있는 범위도 설정한다. 운영 실행 시 Spring은 VM 메타데이터에서 단기 액세스 토큰을 얻는다.
+2. Compute Engine의 API 서버에 적용할 서비스 계정을 만든 뒤 VM에 연결한다. 버킷 범위에서 `storage.objects.create`, `storage.objects.get`, `storage.objects.delete` 권한을 부여하고(사전 정의 역할은 `roles/storage.objectUser`. `objectCreator`와 `objectViewer`만으로는 삭제할 수 없다), 재생 주소를 서명하도록 해당 계정에 `iam.serviceAccounts.signBlob` 권한을 부여한다. VM에서 Google API에 접근할 수 있는 범위도 설정한다. 운영 실행 시 Spring은 VM 메타데이터에서 단기 액세스 토큰을 얻는다.
 3. API 실행 설정에 Spring 속성 `media.gcs.bucket`과 `media.gcs.signer`를 넣는다. 서명자 값은 앞서 권한을 받은 서비스 계정 이메일이다. GCE Compose는 로컬 오버라이드 파일로 API 컨테이너에 다음 설정을 전달할 수 있다.
 
    ```yaml
@@ -25,6 +25,12 @@
 `MediaServiceTest`와 `MediaUploadIntegrationTest`는 합성 데이터만 사용한다. HTTP 대역과 실제 MySQL을 사용해 전송 응답 유실 후 재시도, 청크 중복, 원본 DB 기록 및 소유권 확인 뒤 V4 서명 요청을 검사했다. Edge의 가상 카메라와 합성 API 응답으로 답변 종료, 저장 실패 후 재시도, 완료 화면에서 재생 주소 요청을 확인했다. 실제 GCS 버킷과 권한이 준비되면 실제 객체 생성과 브라우저 재생을 검증해야 한다.
 
 12-09에는 같은 HTTP 대역으로 GCS 삭제 호출, 저장소 오류 후 재시도, 만료 영상의 재생 차단과 세션 유지, 세션 삭제 접수 후 객체·DB 정리를 검증했다. 삭제 응답 204와 이미 없는 객체의 404는 완료로 처리한다. 삭제 시 사용자 접근은 먼저 차단하며, 이미 발급된 서명 URL은 객체 삭제 완료 또는 URL 만료까지 유효할 수 있다.
+
+## 운영에서 확인한 삭제 (12-15)
+
+운영 런타임 서비스 계정에 `objectCreator`와 `objectViewer`만 있어 GCS 삭제가 모두 실패했다. 세션 삭제 작업 7건이 세 번 재시도 뒤 `FAILED`로 멈췄고, 이를 기다리던 회원 탈퇴 6건도 끝나지 않았다. 만료 정리도 매 주기 실패했지만 경고 로그에 원인이 없어 바로 알 수 없었다. 버킷에 `roles/storage.objectUser`를 추가하고 실패한 세션 삭제 작업을 `QUEUED`·`attempt=0`으로 되돌리자 세션 7건, 탈퇴 6건, 취소 원본 4건의 삭제가 모두 끝났다. 이후 정리 실패 경고에는 저장소 응답 코드(예: `HTTP 403`)를 함께 남긴다.
+
+버킷 Soft Delete 보관 기간은 7일이다. 앱이 지운 원본도 이 기간에는 프로젝트 관리자가 복구할 수 있다. 수명 주기 규칙은 `tmp/chunks/` 1일, `originals/` 30일이다.
 
 ## 공식 API 확인
 
