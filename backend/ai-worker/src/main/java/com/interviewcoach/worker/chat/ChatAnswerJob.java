@@ -36,7 +36,7 @@ import tools.jackson.databind.json.JsonMapper;
  * 이어받고, 실패하면 RETRY_WAIT 로 두 번 더 시도한 뒤 FAILED 로 닫는다.
  */
 public class ChatAnswerJob {
-    public static final String PROMPT_VERSION = "report-chat-v2";
+    public static final String PROMPT_VERSION = "report-chat-v3";
     static final String NO_EVIDENCE_MESSAGE =
         "보고서와 면접 가이드에서 이 질문에 답할 근거를 찾지 못했어요. 보고서의 피드백 항목이나 연습하고 싶은 주제를 물어봐 주세요.";
     static final String FAILED_MESSAGE = "답변을 만들지 못했어요. 잠시 뒤 다시 질문해 주세요.";

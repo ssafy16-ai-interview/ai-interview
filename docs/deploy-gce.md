@@ -93,7 +93,7 @@ Caddy는 도메인으로 접속하면 TLS 인증서를 관리한다. API는 Cadd
 "${compose[@]}" exec mysql sh -c 'MYSQL_PWD="$MYSQL_PASSWORD" mysql -u "$MYSQL_USER" "$MYSQL_DATABASE" -e "SELECT kind, status, started_at, ended_at FROM rounds ORDER BY created_at DESC LIMIT 5;"'
 ```
 
-설정을 바꾸거나 받은 커밋을 재배포할 때는 같은 Compose 명령으로 다시 빌드한다. 종료는 `"${compose[@]}" down`을 사용한다. 데이터 볼륨과 인증서 볼륨은 유지된다.
+설정을 바꾸거나 받은 커밋을 재배포할 때는 같은 Compose 명령으로 다시 빌드한다. 코드를 받을 때(`git pull`, `git checkout`)는 3절의 `umask 077` 셸을 쓰지 않는다. 바뀐 파일이 `600` 권한으로 써지고, 비루트로 도는 Vision 컨테이너가 그 파일을 읽지 못한다(2026-12-15 사고, [MEDIA-02](research/media-02-mp4.md)). 종료는 `"${compose[@]}" down`을 사용한다. 데이터 볼륨과 인증서 볼륨은 유지된다.
 
 12-09 검증에서는 Edge 합성 장치와 Vision WebSocket 대역으로 입장권 인증, JPEG·PCM 전송, 종료, 로컬 원본 업로드와 재생을 확인했다. 샘플 Compose 설정으로 API 컨테이너의 버킷·서비스 계정 변수 전달과 게이트웨이 포트만 공개되는 것도 확인했다. 실제 GCE VM과 GCS 버킷에서 이 절의 종단 검증은 남아 있다.
 
