@@ -17,8 +17,8 @@ const initial = computed(() => auth.user?.name.trim().slice(0, 1) || '나')
   <a class="skip-link" href="#content">본문으로 건너뛰기</a>
   <header class="site-header">
     <div class="shell header-inner">
-      <RouterLink :to="{ name: auth.user ? 'home' : 'login' }" class="wordmark" aria-label="다음 면접 연습">
-        <span class="brand-mark" aria-hidden="true">다</span><span class="brand-name">다음</span>
+      <RouterLink :to="{ name: auth.user ? 'home' : 'login' }" class="wordmark" aria-label="면뽀 면접 연습">
+        <span class="brand-mark" aria-hidden="true">면</span><span class="brand-name">면뽀</span>
       </RouterLink>
       <nav v-if="auth.user" class="main-nav" aria-label="주 메뉴">
         <RouterLink v-for="item in navigation" :key="item.name" :to="{ name: item.name }"
