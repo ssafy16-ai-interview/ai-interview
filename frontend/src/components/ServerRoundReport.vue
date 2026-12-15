@@ -332,7 +332,11 @@ watch(() => [route.params.sessionId, route.params.roundNumber, refresh.value], a
               :url="replay.url" :active="activeScene === card.id" @play="activeScene = card.id" />
           </div>
         </template>
-        <p v-else-if="nonverbalUnavailable || report.status === 'READY'">표시할 수 있는 비언어 피드백이 없어요.</p>
+        <template v-else-if="nonverbalUnavailable || report.status === 'READY'">
+          <p>표시할 수 있는 비언어 피드백이 없어요.</p>
+          <p class="muted">얼굴이 화면에 충분히 보이지 않았거나 관찰할 수 있는 시간이 짧으면 비언어 피드백을 만들지 않아요.
+            다음 답변에서는 얼굴과 어깨가 화면 가운데에 밝게 보이도록 촬영해 보세요.</p>
+        </template>
         <template v-else>
           <p role="status">{{ waitingTooLong ? '비언어 분석에 시간이 더 걸리고 있어요. 면접 기록에서 다시 확인할 수 있어요.' : '비언어 피드백을 준비하고 있어요.' }}</p>
           <AppButton v-if="waitingTooLong" variant="secondary" @click="refresh++">상태 새로고침</AppButton>
