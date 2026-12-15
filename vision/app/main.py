@@ -186,11 +186,13 @@ def create_app(settings: Settings | None = None, analyzer_factory: Callable[[], 
                                      perf_counter() - started)
                         return len(payload["spans"])
 
-                    batches, span_count = await asyncio.gather(run_in_threadpool(observe, recording), language(),
-                                                               return_exceptions=True)
-                    for outcome in (batches, span_count):
-                        if isinstance(outcome, BaseException):
-                            raise outcome
+                    # The language evaluation waits for the transcript, so the transcript is on the
+                    # report's critical path and video observation is not. Running both at once on the
+                    # 4 vCPU (2-core hyper-threaded) VM roughly doubled the transcript time, and lowering
+                    # the video thread's priority did not help. Transcribing first lets the evaluation
+                    # overlap the observation (docs/research/media-02-mp4.md, 2026-12-15).
+                    span_count = await language()
+                    batches = await run_in_threadpool(observe, recording)
                     statuses = await run_in_threadpool(sender, claims["round_id"], batches)
                     if isinstance(statuses, list) and any(not 200 <= status < 300 for status in statuses):
                         raise RuntimeError("Observations rejected")

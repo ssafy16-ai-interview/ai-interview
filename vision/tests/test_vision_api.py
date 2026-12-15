@@ -6,6 +6,7 @@ import time
 import unittest
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # vision/
 
@@ -15,6 +16,7 @@ from starlette.websockets import WebSocketDisconnect  # noqa: E402
 from app.main import Settings, create_app  # noqa: E402
 from app.service import ticket  # noqa: E402
 from app.service.api_client import ObservationSendError, post_batches, post_transcript  # noqa: E402
+from app.service.recorded import InvalidRecording  # noqa: E402
 from tests.test_nonverbal_observe import row  # noqa: E402
 from tests.test_audio_stream import audio_header, pcm  # noqa: E402
 from tests.test_stream_session import ROUND, SECRET, STREAM, header  # noqa: E402
@@ -259,6 +261,52 @@ class PostBatchesTest(unittest.TestCase):
         FakeApi.replies = [(409, {"code": "REVISION_CONFLICT", "message": "old"})]
         self.assertEqual(post_transcript(self.url, None, ROUND, {"spans": []}), 409)
         self.assertEqual(len(FakeApi.seen), 1)
+
+
+class StoredMp4OrderTest(unittest.TestCase):
+    """The transcript feeds the language evaluation, so it must not wait on video observation."""
+
+    MEDIA = "6f1d2a4e-0b5c-4d7e-9f80-1a2b3c4d5e6f"
+
+    def setUp(self):
+        self.events = []
+        self.models = tempfile.TemporaryDirectory()
+        settings = Settings(SECRET, "http://api.test", "t0k", Path(self.models.name), auth_timeout_s=1.0)
+        self.app = create_app(settings, FakeAnalyzer, lambda r, b: self.events.append("batches sent"),
+                              lambda: fake_transcribe, lambda r, t: self.events.append("transcript sent"))
+
+    def tearDown(self):
+        self.models.cleanup()
+
+    def analyze(self, transcribe):
+        def observe(path, claims, analyze):
+            self.events.append("video started")
+            return [{"batch": 1}]
+
+        claims = {"round_id": ROUND, "stream_id": STREAM, "input_revision": 1, "exp": 4_000_000_000,
+                  "media_id": self.MEDIA}
+        with mock.patch("app.service.recorded.save_original"), mock.patch("app.service.recorded.check_original"), \
+                mock.patch("app.service.recorded.transcribe_file", transcribe), \
+                mock.patch("app.service.recorded.observe_file", observe), \
+                TestClient(self.app).websocket_connect("/ws/video") as ws:
+            ws.send_json({"type": "auth", "ticket": ticket.sign(claims, SECRET)})
+            self.assertEqual(ws.receive_json(), {"type": "ready"})
+            return ws.receive_json()
+
+    def test_transcript_is_sent_before_video_observation_starts(self):
+        def transcribe(path, claims, engine):
+            self.events.append("transcribed")
+            return {"spans": [{"sequence": 0}]}
+
+        self.assertEqual(self.analyze(transcribe), {"type": "done", "batches": 1, "transcript_spans": 1})
+        self.assertEqual(self.events, ["transcribed", "transcript sent", "video started", "batches sent"])
+
+    def test_failed_transcript_skips_video_observation(self):
+        def transcribe(path, claims, engine):
+            raise InvalidRecording("No speech detected")
+
+        self.assertEqual(self.analyze(transcribe), {"type": "error", "code": "INVALID_MP4"})
+        self.assertEqual(self.events, [])
 
 
 if __name__ == "__main__":
