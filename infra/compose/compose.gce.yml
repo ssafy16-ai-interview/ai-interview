@@ -1,23 +1,29 @@
 name: ai-interview-gce
 
 services:
+  # 한 컨테이너가 VM 메모리(16 GiB)를 다 써서 MySQL 까지 같이 죽는 일을 막는 상한. 12-15 평상시 사용량의 3~4배.
   mysql:
     ports: !reset []
     restart: unless-stopped
+    mem_limit: 2g
 
   rabbitmq:
     ports: !reset []
     restart: unless-stopped
+    mem_limit: 1g
 
   qdrant:
     ports: !reset []
     restart: unless-stopped
+    mem_limit: 1g
 
   api:
     build:
       context: ../..
       dockerfile: infra/gce/spring.Dockerfile
     environment:
+      # 메모리 상한 안에서 힙을 정한다(기본 25%는 상한이 생기면 너무 작다)
+      JAVA_TOOL_OPTIONS: -XX:MaxRAMPercentage=60
       MYSQL_URL: jdbc:mysql://mysql:3306/${MYSQL_DATABASE:-interview}?connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true
       MYSQL_USER: ${MYSQL_USER:-interview}
       MYSQL_PASSWORD: ${MYSQL_PASSWORD:?Set MYSQL_PASSWORD in .env}
@@ -53,6 +59,7 @@ services:
       start_period: 40s
       retries: 12
     restart: unless-stopped
+    mem_limit: 2g
 
   ai-worker:
     profiles: [ai]
@@ -62,6 +69,8 @@ services:
       args:
         APP_MODULE: ai-worker
     environment:
+      # 메모리 상한 안에서 힙을 정한다(기본 25%는 상한이 생기면 너무 작다)
+      JAVA_TOOL_OPTIONS: -XX:MaxRAMPercentage=60
       RABBITMQ_HOST: rabbitmq
       RABBITMQ_USER: ${RABBITMQ_USER:-interview}
       RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?Set RABBITMQ_PASSWORD in .env}
@@ -87,6 +96,7 @@ services:
       mysql:
         condition: service_healthy
     restart: unless-stopped
+    mem_limit: 1536m
 
   vision:
     profiles: [ai]
@@ -101,6 +111,7 @@ services:
       api:
         condition: service_healthy
     restart: unless-stopped
+    mem_limit: 6g
 
   gateway:
     build:
@@ -118,6 +129,7 @@ services:
       - caddy-data:/data
       - caddy-config:/config
     restart: unless-stopped
+    mem_limit: 256m
 
 volumes:
   caddy-data:
