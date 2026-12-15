@@ -7,8 +7,11 @@ import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -16,6 +19,7 @@ import org.springframework.test.context.DynamicPropertySource;
 import static org.assertj.core.api.Assertions.assertThat;
 
 @SpringBootTest
+@ExtendWith(OutputCaptureExtension.class)
 class SessionRetentionIntegrationTest {
     private static final byte[] JWT_KEY = new SecureRandom().generateSeed(32);
     private static final String LOCAL = "{\"mode\":\"LOCAL_PREVIEW\",\"video\":{\"mime_type\":\"video/mp4\"}}";
@@ -43,7 +47,7 @@ class SessionRetentionIntegrationTest {
     }
 
     @Test
-    void abandonedRoundsAreCancelledAndNoLongerBlockTheUser() {
+    void abandonedRoundsAreCancelledAndNoLongerBlockTheUser(CapturedOutput output) {
         String unstarted = session();
         String unstartedRoot = round(unstarted, 1, "ROOT", null, "CREATED", "{}", 25, false);
 
@@ -72,6 +76,8 @@ class SessionRetentionIntegrationTest {
             Boolean.class, original)).isTrue();
         assertThat(status("rounds", freshRoot)).isEqualTo("CREATED");
         assertThat(status("sessions", fresh)).isEqualTo("ACTIVE");
+        // 운영 첫 정리에서 취소가 일어났는데 건수 로그가 없었다. 정리 결과는 한 줄로 남아야 한다.
+        assertThat(output).contains("Retention sweep: cancelled 3 rounds and 2 sessions");
     }
 
     @Test
