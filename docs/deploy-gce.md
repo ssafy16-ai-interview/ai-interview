@@ -97,6 +97,17 @@ Caddy는 도메인으로 접속하면 TLS 인증서를 관리한다. API는 Cadd
 
 12-09 검증에서는 Edge 합성 장치와 Vision WebSocket 대역으로 입장권 인증, JPEG·PCM 전송, 종료, 로컬 원본 업로드와 재생을 확인했다. 샘플 Compose 설정으로 API 컨테이너의 버킷·서비스 계정 변수 전달과 게이트웨이 포트만 공개되는 것도 확인했다. 실제 GCE VM과 GCS 버킷에서 이 절의 종단 검증은 남아 있다.
 
+### Qdrant 업그레이드와 비root 실행 (12-15)
+
+운영 Qdrant는 `v1.18.3-unprivileged`(UID 1000)로, 게이트웨이(Caddy)는 UID 1000으로 실행한다. Qdrant는 저장소 호환을 바로 다음 마이너 버전까지만 보장하므로, 여러 버전을 건너뛸 때는 마이너마다 최신 패치를 차례로 띄운다. [Qdrant 업그레이드](https://qdrant.tech/documentation/guides/upgrades/) 기존 볼륨에서 옮길 때는 다음 순서를 따른다.
+
+1. 분석 중인 작업이 없는지 확인하고, `qdrant`와 `gateway`를 멈춘다. Qdrant 볼륨은 `docker cp`로 백업한다.
+2. 같은 볼륨으로 `qdrant/qdrant:v1.16.3`, `v1.17.1`을 차례로 띄운다. 각 버전에서 `/readyz`와 컬렉션별 점 개수가 이전과 같은지 확인한다.
+3. 같은 이미지로 `chown -R 1000:1000`을 실행해 Qdrant 볼륨과 Caddy의 `/data`·`/config` 볼륨 소유자를 바꾼다.
+4. 이 저장소의 Compose 파일 조합으로 `qdrant`와 `gateway`를 다시 올리고 점 개수, HTTPS 응답, Caddy 로그의 권한 오류를 확인한다.
+
+로컬 연습(1.15.5 → 1.16.3 → 1.17.1 → 1.18.3-unprivileged)에서 점 개수·벡터·payload·최근접 검색 결과가 단계마다 같았고, 업그레이드 뒤 쓰기도 성공했다. 로컬 개발용 `compose.local.yml`은 1.15.5를 그대로 쓴다.
+
 브라우저 연결은 2026-12-09 확인한 Web Audio API의 `AudioWorkletNode`와 WebSocket의 `bufferedAmount`를 사용한다. [AudioWorkletNode](https://developer.mozilla.org/en-US/docs/Web/API/AudioWorkletNode) · [WebSocket bufferedAmount](https://developer.mozilla.org/en-US/docs/Web/API/WebSocket/bufferedAmount)
 
 ## 6. 소셜 로그인 켜기

@@ -12,7 +12,10 @@ services:
     restart: unless-stopped
     mem_limit: 1g
 
+  # 운영만 1.18(ai-worker 클라이언트와 같은 마이너)·비root(UID 1000) 이미지를 쓴다. 1.15 데이터는 마이너마다
+  # 최신 패치(1.16.3 → 1.17.1)를 거쳐 올리고 볼륨 소유자를 1000 으로 바꾼 뒤에 이 설정으로 띄운다(docs/deploy-gce.md).
   qdrant:
+    image: qdrant/qdrant:v1.18.3-unprivileged@sha256:affb67e1d6f2f93d7d20b90d238a7d4b974d36351c162e73bda794e4b2e03483
     ports: !reset []
     restart: unless-stopped
     mem_limit: 1g
@@ -128,6 +131,11 @@ services:
     volumes:
       - caddy-data:/data
       - caddy-config:/config
+    # 공개 포트를 받는 컨테이너라 root 로 돌리지 않는다. 80·443 은 네임스페이스 sysctl 로 연다.
+    # 기존 볼륨은 소유자를 1000 으로 바꾼 뒤 이 설정으로 띄운다(docs/deploy-gce.md).
+    user: "1000:1000"
+    sysctls:
+      net.ipv4.ip_unprivileged_port_start: 0
     restart: unless-stopped
     mem_limit: 256m
 
