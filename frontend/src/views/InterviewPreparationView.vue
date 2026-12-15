@@ -65,7 +65,7 @@ function proceed(role: string) {
 </script>
 
 <template>
-  <div class="page">
+  <div class="page preparation-page">
     <div class="page-heading">
       <h1>면접 사전정보</h1>
       <p>지원 직무와 자료를 입력하고, 답변에서 짚어볼 내용을 확인해 보세요.</p>

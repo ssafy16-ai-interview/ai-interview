@@ -38,21 +38,12 @@ function enterDemo() {
   <div class="page login-page">
     <div class="login-grid">
       <section class="intro">
-        <h1>연습은 편안하게.<br>다음 면접은 자신 있게.</h1>
-        <p class="intro-copy">질문에 답하고, 내 말과 행동을 돌아보세요.<br>나에게 필요한 피드백으로 다음 연습을 준비해요.</p>
-        <section class="panel panel--tint intro-steps">
-          <h2>한 번의 연습, 세 번의 성장</h2>
-          <ol>
-            <li>질문 하나로 시작하기</li>
-            <li>영상 근거와 함께 피드백 확인하기</li>
-            <li>꼬리질문으로 최대 두 번 더 연습하기</li>
-          </ol>
-        </section>
+        <h1>다음 면접을<br>위한 연습.</h1>
+        <p class="intro-copy">질문에 답하고, 촬영한 영상과 피드백을 함께 확인하세요.</p>
       </section>
 
       <section class="panel auth-panel" aria-labelledby="login-title">
-        <h2 id="login-title">다시 만나서 반가워요</h2>
-        <p class="muted">로그인하고 나의 연습을 이어가세요.</p>
+        <h2 id="login-title">로그인</h2>
         <p v-if="auth.expired" class="form-error" role="alert">로그인 시간이 만료됐어요. 다시 로그인해 주세요.</p>
         <p v-if="auth.enabled" class="preview-note">실험용 계정으로 면접 연습을 미리 볼 수 있어요.</p>
         <form class="form" @submit.prevent="submit" @input="error = ''">

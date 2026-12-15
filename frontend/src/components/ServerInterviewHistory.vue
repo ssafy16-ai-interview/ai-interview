@@ -202,11 +202,11 @@ function change(key: 'from' | 'to' | 'status', event: Event) {
         variant="secondary">이전 연습 확인</AppButton>
     </section>
     <AppButton v-if="sessionId" :to="{ name: 'history', query: route.query }" variant="secondary">내 면접 기록으로</AppButton>
-    <div v-else class="report-stack">
+    <div v-else class="report-stack history-rows">
       <section v-for="item in entries" :key="item.id" class="panel history-session history-session-heading">
         <div>
-          <h2>{{ item.title || `${interviewDate.format(new Date(item.created_at))} 면접` }}</h2>
-          <p class="muted">{{ labels[item.status] }} · 답변 {{ item.round_count }}개</p>
+          <h2>{{ item.title || `면접 연습` }}</h2>
+          <p class="muted">{{ interviewDate.format(new Date(item.created_at)) }} · {{ labels[item.status] }} · 답변 {{ item.round_count }}개</p>
         </div>
         <div class="actions">
           <AppButton :to="{ name: 'history-session', params: { sessionId: item.id }, query: route.query }"

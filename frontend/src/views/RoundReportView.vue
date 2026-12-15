@@ -73,56 +73,63 @@ function finish() {
     </div>
     <p class="preview-note report-notice"><strong>예시 데이터</strong> · 미리 준비한 답변과 피드백을 보여 드려요.</p>
     <div class="report-stack">
-      <nav class="actions" aria-label="피드백 화면">
+      <nav class="feedback-nav" aria-label="피드백 화면">
         <AppButton :to="feedbackLink(false)" :variant="nonverbal ? 'secondary' : 'primary'">언어 피드백</AppButton>
         <AppButton :to="feedbackLink(true)" :variant="nonverbal ? 'primary' : 'secondary'">비언어 피드백</AppButton>
       </nav>
-      <section class="report-evidence">
-        <h2>이번 연습의 질문</h2>
-        <p class="report-question">{{ result.question }}</p>
-      </section>
+      <div class="review-layout">
+        <div class="review-content">
+          <template v-if="!nonverbal">
+            <section class="panel report-feedback">
+              <h2>잘한 점</h2>
+              <p>{{ result.language.strength }}</p>
+            </section>
+            <section class="panel report-feedback">
+              <h2>다음 답변에서 보완할 점</h2>
+              <p>{{ result.language.coaching }}</p>
+            </section>
+            <section class="panel report-feedback">
+              <h2>답변 전문 <span class="muted">· 예시</span></h2>
+              <p class="answer-transcript">{{ result.language.transcript }}</p>
+            </section>
+            <section v-if="!inHistory && practice.nextFollowup" class="panel panel--tint report-feedback">
+              <h2>예시 꼬리질문</h2>
+              <p><strong>{{ practice.nextFollowup.question }}</strong></p>
+              <p class="muted">{{ practice.nextFollowup.reason }}</p>
+            </section>
+          </template>
+          <section v-else class="panel report-feedback" aria-live="polite">
+            <template v-if="result.scenario === 'partial'">
+              <h2>비언어 피드백을 확인할 수 없어요</h2>
+              <p class="muted">관측 정보가 부족한 상황의 예시입니다. 언어 피드백은 확인할 수 있어요.</p>
+            </template>
+            <template v-else-if="nonverbalReady">
+              <h2>고개 방향 살펴보기</h2>
+              <p>{{ result.nonverbal.observation }} {{ result.nonverbal.coaching }}</p>
+              <p class="muted">{{ result.nonverbal.note }} 이번 연습 영상은 저장되지 않았어요.</p>
+            </template>
+            <template v-else>
+              <h2>비언어 피드백 준비 중</h2>
+              <p class="muted">예시 결과가 준비되면 이 화면에 표시돼요. 기다리는 동안 언어 피드백을 볼 수 있어요.</p>
+            </template>
+          </section>
+        </div>
+        <aside class="review-media" aria-label="질문과 답변 영상">
+          <section class="report-evidence">
+            <h2>이번 연습의 질문</h2>
+            <p class="report-question">{{ result.question }}</p>
+          </section>
 
-      <template v-if="!nonverbal">
-        <section class="panel report-feedback">
-          <h2>답변 전문 <span class="muted">· 예시</span></h2>
-          <p class="answer-transcript">{{ result.language.transcript }}</p>
-        </section>
-        <section class="panel report-feedback">
-          <h2>잘한 점</h2>
-          <p>{{ result.language.strength }}</p>
-        </section>
-        <section class="panel report-feedback">
-          <h2>다음 답변에서 보완할 점</h2>
-          <p>{{ result.language.coaching }}</p>
-        </section>
-        <section v-if="!inHistory && practice.nextFollowup" class="panel panel--tint report-feedback">
-          <h2>예시 꼬리질문</h2>
-          <p><strong>{{ practice.nextFollowup.question }}</strong></p>
-          <p class="muted">{{ practice.nextFollowup.reason }}</p>
-        </section>
-      </template>
-      <section v-else class="panel report-feedback" aria-live="polite">
-        <template v-if="result.scenario === 'partial'">
-          <h2>비언어 피드백을 확인할 수 없어요</h2>
-          <p class="muted">관측 정보가 부족한 상황의 예시입니다. 언어 피드백은 확인할 수 있어요.</p>
-        </template>
-        <template v-else-if="nonverbalReady">
-          <h2>고개 방향 살펴보기</h2>
-          <p>{{ result.nonverbal.observation }} {{ result.nonverbal.coaching }}</p>
-          <p class="muted">{{ result.nonverbal.note }} 이번 연습 영상은 저장되지 않았어요.</p>
-        </template>
-        <template v-else>
-          <h2>비언어 피드백 준비 중</h2>
-          <p class="muted">예시 결과가 준비되면 이 화면에 표시돼요. 기다리는 동안 언어 피드백을 볼 수 있어요.</p>
-        </template>
-      </section>
-      <InterviewPlayback :key="result.number" :src="inHistory ? undefined : practice.recordingUrl"
-        :seconds="result.durationSeconds" :expired="result.scenario === 'expired'" />
+          <InterviewPlayback :key="result.number" :src="inHistory ? undefined : practice.recordingUrl"
+            :seconds="result.durationSeconds" :expired="result.scenario === 'expired'" />
 
-      <div v-if="inHistory" class="actions">
+        </aside>
+      </div>
+
+      <div v-if="inHistory" class="actions report-actions">
         <AppButton :to="{ name: 'history-session', params: { sessionId: route.params.sessionId }, query: { ...route.query, feedback: undefined } }" variant="secondary">세션 상세로</AppButton>
       </div>
-      <div v-else class="actions">
+      <div v-else class="actions report-actions">
         <AppButton v-if="practice.nextFollowup" @click="followupDialog = true">꼬리질문으로 연습하기</AppButton>
         <AppButton v-if="practice.canRetry" variant="secondary" @click="retryAnswer">같은 질문 다시 답하기</AppButton>
         <AppButton :variant="practice.nextFollowup ? 'secondary' : 'primary'" @click="finish">
