@@ -189,7 +189,7 @@ def create_app(settings: Settings | None = None, analyzer_factory: Callable[[], 
                     # The language evaluation waits for the transcript, so the transcript is on the
                     # report's critical path and video observation is not. Running both at once on the
                     # 4 vCPU (2-core hyper-threaded) VM roughly doubled the transcript time, and lowering
-                    # the video thread's priority did not help. Transcribing first lets the evaluation
+                    # the video thread's priority saved only about 3 s. Transcribing first lets the evaluation
                     # overlap the observation (docs/research/media-02-mp4.md, 2026-12-15).
                     span_count = await language()
                     batches = await run_in_threadpool(observe, recording)
