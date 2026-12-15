@@ -260,117 +260,123 @@ watch(() => [route.params.sessionId, route.params.roundNumber, refresh.value], a
   <div class="page">
     <div class="page-heading"><h1>{{ props.nonverbal ? '비언어 피드백' : '언어 피드백' }}</h1><p>{{ question }}</p></div>
     <div class="report-stack">
-      <nav class="actions" aria-label="피드백 화면">
+      <nav class="feedback-nav" aria-label="피드백 화면">
         <AppButton :to="feedbackLink(false)" :variant="props.nonverbal ? 'secondary' : 'primary'">언어 피드백</AppButton>
         <AppButton :to="feedbackLink(true)" :variant="props.nonverbal ? 'primary' : 'secondary'">비언어 피드백</AppButton>
       </nav>
-      <section v-if="error" class="panel" role="alert">
-        <p>{{ error }}</p><AppButton variant="secondary" @click="refresh++">다시 불러오기</AppButton>
-      </section>
-      <section v-else-if="waiting || !report" class="panel" aria-live="polite">
-        <h2 v-if="failed">언어 분석을 완료하지 못했어요</h2>
-        <h2 v-else-if="cancelled">취소된 답변이에요</h2>
-        <h2 v-else-if="status?.status === 'CREATED' || status?.status === 'RECORDING'">답변이 아직 끝나지 않았어요</h2>
-        <template v-else>
-          <h2>{{ waiting ? '분석 상태를 불러오는 중' : '피드백 준비 중' }}</h2>
-          <p v-if="waitingTooLong">분석에 시간이 더 걸리고 있어요. 면접 기록에서 다시 확인할 수 있어요.</p>
-          <p v-else-if="status?.status === 'FINALIZING'">답변 종료가 저장됐어요. 분석 결과가 도착하면 여기에 표시돼요.</p>
-          <AppButton v-if="waitingTooLong" variant="secondary" @click="refresh++">상태 새로고침</AppButton>
-        </template>
-      </section>
-      <template v-else-if="!props.nonverbal">
-        <p v-if="mockReport" class="preview-note">모의 분석 결과입니다. 실제 답변을 전사하거나 평가한 결과는 아니에요.</p>
-        <section v-if="speechMetrics && !mockReport" class="panel" aria-labelledby="speech-metrics-heading">
-          <h2 id="speech-metrics-heading">말하기 지표</h2>
-          <dl class="speech-metrics">
-            <div><dt>발화 시간</dt><dd>{{ speechNumber.format(speechMetrics.speaking_ms / 1000) }}초</dd></div>
-            <div><dt>말 속도</dt><dd>{{ speechNumber.format(speechMetrics.syllables_per_min) }}음절/분</dd></div>
-            <div><dt>군말</dt><dd>{{ speechMetrics.filler_count }}회</dd></div>
-            <div><dt>3초 이상 침묵</dt><dd>{{ speechMetrics.long_silence_count }}회</dd></div>
-          </dl>
-          <p class="muted">전사에서 인식한 발화 구간 기준이며, 침묵은 발화 사이에서 셉니다.</p>
-        </section>
-        <section v-if="speechMetrics && !mockReport" class="panel" aria-labelledby="previous-answer-heading">
-          <h2 id="previous-answer-heading">이전 답변 비교</h2>
-          <template v-if="previousAnswer && comparisonRows.length">
-            <p>같은 질문에 답한 {{ answerDate.format(new Date(previousAnswer.ended_at)) }} 기록과 비교했어요.</p>
+      <div class="review-layout">
+        <div class="review-content">
+          <section v-if="error" class="panel" role="alert">
+            <p>{{ error }}</p><AppButton variant="secondary" @click="refresh++">다시 불러오기</AppButton>
+          </section>
+          <section v-else-if="waiting || !report" class="panel" aria-live="polite">
+            <h2 v-if="failed">언어 분석을 완료하지 못했어요</h2>
+            <h2 v-else-if="cancelled">취소된 답변이에요</h2>
+            <h2 v-else-if="status?.status === 'CREATED' || status?.status === 'RECORDING'">답변이 아직 끝나지 않았어요</h2>
+            <template v-else>
+              <h2>{{ waiting ? '분석 상태를 불러오는 중' : '피드백 준비 중' }}</h2>
+              <p v-if="waitingTooLong">분석에 시간이 더 걸리고 있어요. 면접 기록에서 다시 확인할 수 있어요.</p>
+              <p v-else-if="status?.status === 'FINALIZING'">답변 종료가 저장됐어요. 분석 결과가 도착하면 여기에 표시돼요.</p>
+              <AppButton v-if="waitingTooLong" variant="secondary" @click="refresh++">상태 새로고침</AppButton>
+            </template>
+          </section>
+          <template v-else-if="!props.nonverbal">
+            <p v-if="mockReport" class="preview-note">모의 분석 결과입니다. 실제 답변을 전사하거나 평가한 결과는 아니에요.</p>
+            <section class="panel"><h2>종합 피드백</h2><p>{{ report.summary }}</p></section>
+            <section v-if="speechMetrics && !mockReport" class="panel" aria-labelledby="speech-metrics-heading">
+              <h2 id="speech-metrics-heading">말하기 지표</h2>
+              <dl class="speech-metrics">
+                <div><dt>발화 시간</dt><dd>{{ speechNumber.format(speechMetrics.speaking_ms / 1000) }}초</dd></div>
+                <div><dt>말 속도</dt><dd>{{ speechNumber.format(speechMetrics.syllables_per_min) }}음절/분</dd></div>
+                <div><dt>군말</dt><dd>{{ speechMetrics.filler_count }}회</dd></div>
+                <div><dt>3초 이상 침묵</dt><dd>{{ speechMetrics.long_silence_count }}회</dd></div>
+              </dl>
+              <p class="muted">전사에서 인식한 발화 구간 기준이며, 침묵은 발화 사이에서 셉니다.</p>
+            </section>
+            <section v-if="speechMetrics && !mockReport" class="panel" aria-labelledby="previous-answer-heading">
+              <h2 id="previous-answer-heading">이전 답변 비교</h2>
+              <template v-if="previousAnswer && comparisonRows.length">
+                <p>같은 질문에 답한 {{ answerDate.format(new Date(previousAnswer.ended_at)) }} 기록과 비교했어요.</p>
+                <div class="comparison-table">
+                  <table>
+                    <thead><tr><th scope="col">지표</th><th scope="col">이전</th><th scope="col">이번</th><th scope="col">차이</th></tr></thead>
+                    <tbody>
+                      <tr v-for="row in comparisonRows" :key="row.label">
+                        <th scope="row">{{ row.label }}</th>
+                        <td>{{ speechNumber.format(row.previous) }}{{ row.unit }}</td>
+                        <td>{{ speechNumber.format(row.current) }}{{ row.unit }}</td>
+                        <td>{{ differenceNumber.format(row.current - row.previous) }}{{ row.unit }}</td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+                <AppButton variant="secondary" :to="{ name: 'history-round', params: { sessionId: previousAnswer.session_id, roundNumber: previousAnswer.sequence_no } }">
+                  이전 보고서 열기
+                </AppButton>
+              </template>
+              <p v-else class="muted">비교할 수 있는 같은 질문의 이전 기록이 아직 없어요.</p>
+            </section>
+            <section v-if="transcript" class="panel"><h2>답변 전문</h2><p class="answer-transcript">{{ transcript }}</p></section>
+            <section v-if="report.strengths.length" class="panel">
+              <h2>잘한 점</h2><ul><li v-for="(strength, index) in report.strengths" :key="index">{{ strength }}</li></ul>
+            </section>
+            <section v-for="card in report.items.filter(item => item.category === 'VERBAL')" :key="card.id" class="panel">
+              <h2>{{ card.observation }}</h2><p>{{ card.explanation }}</p><p>{{ card.suggestion }}</p>
+            </section>
+          </template>
+          <section v-else class="panel">
+            <h2>비언어 피드백</h2>
+            <p v-if="mockReport">모의 면접에서는 언어 피드백과 답변 영상을 확인할 수 있어요. 비언어 관측은 제공되지 않아요.</p>
+            <template v-else-if="nonverbalItems.length">
+              <div v-for="card in nonverbalItems" :key="card.id" class="nonverbal-card">
+                <p><strong>{{ card.observation }}</strong></p><p>{{ card.explanation }}</p><p>{{ card.suggestion }}</p>
+                <BehaviorScenePreview v-if="card.evidence?.[0] && replay" :key="replay.url" :scene="card.evidence[0]"
+                  :url="replay.url" :active="activeScene === card.id" @play="activeScene = card.id" />
+              </div>
+            </template>
+            <template v-else-if="nonverbalUnavailable || report.status === 'READY'">
+              <p>표시할 수 있는 비언어 피드백이 없어요.</p>
+              <p class="muted">얼굴이 화면에 충분히 보이지 않았거나 관찰할 수 있는 시간이 짧으면 비언어 피드백을 만들지 않아요.
+                다음 답변에서는 얼굴과 어깨가 화면 가운데에 밝게 보이도록 촬영해 보세요.</p>
+            </template>
+            <template v-else>
+              <p role="status">{{ waitingTooLong ? '비언어 분석에 시간이 더 걸리고 있어요. 면접 기록에서 다시 확인할 수 있어요.' : '비언어 피드백을 준비하고 있어요.' }}</p>
+              <AppButton v-if="waitingTooLong" variant="secondary" @click="refresh++">상태 새로고침</AppButton>
+            </template>
+          </section>
+          <section v-if="report && props.nonverbal && nonverbalComparisons.length" class="panel"
+            aria-labelledby="nonverbal-comparison-heading">
+            <h2 id="nonverbal-comparison-heading">같은 질문의 이전 답변과 비교</h2>
             <div class="comparison-table">
               <table>
-                <thead><tr><th scope="col">지표</th><th scope="col">이전</th><th scope="col">이번</th><th scope="col">차이</th></tr></thead>
+                <thead><tr><th scope="col">지표</th><th scope="col">이전</th><th scope="col">이번</th><th scope="col">판정</th></tr></thead>
                 <tbody>
-                  <tr v-for="row in comparisonRows" :key="row.label">
+                  <tr v-for="row in nonverbalComparisons" :key="row.metric_key">
                     <th scope="row">{{ row.label }}</th>
-                    <td>{{ speechNumber.format(row.previous) }}{{ row.unit }}</td>
-                    <td>{{ speechNumber.format(row.current) }}{{ row.unit }}</td>
-                    <td>{{ differenceNumber.format(row.current - row.previous) }}{{ row.unit }}</td>
+                    <td>{{ metricValue(row.baseline_value, row.unit) }}</td>
+                    <td>{{ metricValue(row.value, row.unit) }}</td>
+                    <td>{{ comparisonResult[row.result] ?? row.result }}</td>
                   </tr>
                 </tbody>
               </table>
             </div>
-            <AppButton variant="secondary" :to="{ name: 'history-round', params: { sessionId: previousAnswer.session_id, roundNumber: previousAnswer.sequence_no } }">
-              이전 보고서 열기
-            </AppButton>
-          </template>
-          <p v-else class="muted">비교할 수 있는 같은 질문의 이전 기록이 아직 없어요.</p>
-        </section>
-        <section v-if="transcript" class="panel"><h2>답변 전문</h2><p class="answer-transcript">{{ transcript }}</p></section>
-        <section class="panel"><h2>종합 피드백</h2><p>{{ report.summary }}</p></section>
-        <section v-if="report.strengths.length" class="panel">
-          <h2>잘한 점</h2><ul><li v-for="(strength, index) in report.strengths" :key="index">{{ strength }}</li></ul>
-        </section>
-        <section v-for="card in report.items.filter(item => item.category === 'VERBAL')" :key="card.id" class="panel">
-          <h2>{{ card.observation }}</h2><p>{{ card.explanation }}</p><p>{{ card.suggestion }}</p>
-        </section>
-      </template>
-      <section v-else class="panel">
-        <h2>비언어 피드백</h2>
-        <p v-if="mockReport">모의 면접에서는 언어 피드백과 답변 영상을 확인할 수 있어요. 비언어 관측은 제공되지 않아요.</p>
-        <template v-else-if="nonverbalItems.length">
-          <div v-for="card in nonverbalItems" :key="card.id" class="nonverbal-card">
-            <p><strong>{{ card.observation }}</strong></p><p>{{ card.explanation }}</p><p>{{ card.suggestion }}</p>
-            <BehaviorScenePreview v-if="card.evidence?.[0] && replay" :key="replay.url" :scene="card.evidence[0]"
-              :url="replay.url" :active="activeScene === card.id" @play="activeScene = card.id" />
-          </div>
-        </template>
-        <template v-else-if="nonverbalUnavailable || report.status === 'READY'">
-          <p>표시할 수 있는 비언어 피드백이 없어요.</p>
-          <p class="muted">얼굴이 화면에 충분히 보이지 않았거나 관찰할 수 있는 시간이 짧으면 비언어 피드백을 만들지 않아요.
-            다음 답변에서는 얼굴과 어깨가 화면 가운데에 밝게 보이도록 촬영해 보세요.</p>
-        </template>
-        <template v-else>
-          <p role="status">{{ waitingTooLong ? '비언어 분석에 시간이 더 걸리고 있어요. 면접 기록에서 다시 확인할 수 있어요.' : '비언어 피드백을 준비하고 있어요.' }}</p>
-          <AppButton v-if="waitingTooLong" variant="secondary" @click="refresh++">상태 새로고침</AppButton>
-        </template>
-      </section>
-      <section v-if="report && props.nonverbal && nonverbalComparisons.length" class="panel"
-        aria-labelledby="nonverbal-comparison-heading">
-        <h2 id="nonverbal-comparison-heading">같은 질문의 이전 답변과 비교</h2>
-        <div class="comparison-table">
-          <table>
-            <thead><tr><th scope="col">지표</th><th scope="col">이전</th><th scope="col">이번</th><th scope="col">판정</th></tr></thead>
-            <tbody>
-              <tr v-for="row in nonverbalComparisons" :key="row.metric_key">
-                <th scope="row">{{ row.label }}</th>
-                <td>{{ metricValue(row.baseline_value, row.unit) }}</td>
-                <td>{{ metricValue(row.value, row.unit) }}</td>
-                <td>{{ comparisonResult[row.result] ?? row.result }}</td>
-              </tr>
-            </tbody>
-          </table>
+            <p class="muted">얼굴·손이 보인 시간 1분당 횟수예요. 판정 기준을 검증하기 전이라 좋아졌는지는 판단하지 않아요.</p>
+          </section>
+          <ReportChat v-if="report && !props.nonverbal" :key="report.report_id" :report-id="report.report_id" />
         </div>
-        <p class="muted">얼굴·손이 보인 시간 1분당 횟수예요. 판정 기준을 검증하기 전이라 좋아졌는지는 판단하지 않아요.</p>
-      </section>
-      <ReportChat v-if="report && !props.nonverbal" :key="report.report_id" :report-id="report.report_id" />
-      <section v-if="mediaId" class="panel report-feedback">
-        <h2>저장된 답변 영상</h2>
-        <video v-if="showFullReplay && replay" :key="replay.url" :src="replay.url" class="report-video" controls playsinline
-          preload="metadata" referrerpolicy="no-referrer" @error="replayError = '영상을 재생하지 못했어요. 재생 주소를 다시 받을 수 있어요.'" />
-        <AppButton variant="secondary" :disabled="openingReplay" @click="openReplay">
-          {{ showFullReplay && replay ? '재생 주소 갱신' : '영상 재생 열기' }}
-        </AppButton>
-        <p v-if="replayError" class="form-error" role="alert">{{ replayError }}</p>
-      </section>
-      <div class="actions">
+        <aside v-if="mediaId" class="review-media" aria-label="답변 영상">
+          <section v-if="mediaId" class="panel report-feedback">
+            <h2>저장된 답변 영상</h2>
+            <video v-if="showFullReplay && replay" :key="replay.url" :src="replay.url" class="report-video" controls playsinline
+              preload="metadata" referrerpolicy="no-referrer" @error="replayError = '영상을 재생하지 못했어요. 재생 주소를 다시 받을 수 있어요.'" />
+            <AppButton variant="secondary" :disabled="openingReplay" @click="openReplay">
+              {{ showFullReplay && replay ? '재생 주소 갱신' : '영상 재생 열기' }}
+            </AppButton>
+            <p v-if="replayError" class="form-error" role="alert">{{ replayError }}</p>
+          </section>
+        </aside>
+      </div>
+      <div class="actions report-actions">
         <AppButton v-if="activeSession && followupStatus?.eligible && report && !props.nonverbal" :disabled="committing"
           @click="followupOpen = true">꼬리질문 확인</AppButton>
         <AppButton v-if="activeSession && (report || failed)" :disabled="committing" variant="secondary"
