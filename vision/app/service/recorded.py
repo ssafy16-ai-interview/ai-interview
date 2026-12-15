@@ -70,7 +70,13 @@ def check_original(path: Recording) -> None:
             raise InvalidRecording("MP4 exceeds the recording limit")
 
 
-def transcribe_file(path: Recording, claims: dict, transcribe: TranscribeFn) -> dict:
+def transcribe_file(path: Recording, claims: dict, transcribe: TranscribeFn,
+                    video_may_run: threading.Event | None = None) -> dict:
+    """Collect the audio track, then transcribe it.
+
+    Collecting mostly waits for the upload. Only the model step needs the CPU, so
+    `video_may_run` is cleared for that step and video observation pauses meanwhile.
+    """
     import av
 
     limit = SAMPLE_RATE * MAX_AUDIO_MS // 1000
@@ -105,7 +111,13 @@ def transcribe_file(path: Recording, claims: dict, transcribe: TranscribeFn) -> 
         raise InvalidRecording("No audio samples")
     recorded = getattr(transcribe, "transcribe_recording", None)
     audio = samples[:audio_end]
-    segments, model_version = recorded(audio) if recorded else (transcribe(audio), MODEL_VERSION)
+    if video_may_run is not None:
+        video_may_run.clear()
+    try:
+        segments, model_version = recorded(audio) if recorded else (transcribe(audio), MODEL_VERSION)
+    finally:
+        if video_may_run is not None:
+            video_may_run.set()
     spans = [Segment(round(start * 1000), round(end * 1000), text) for start, end, text in segments]
     if not spans:
         raise InvalidRecording("No speech detected")
@@ -184,12 +196,26 @@ def prefetched(items: Iterable, size: int = PREFETCH_FRAMES) -> Iterator:
         thread.join()
 
 
-def observe_file(path: Recording, claims: dict, analyze: Analyze) -> list[dict]:
+def held_while_paused(items: Iterable, may_run: threading.Event) -> Iterator:
+    """Hand out the next frame only while `may_run` is set.
+
+    The decode thread stops once its buffer is full and queued hand frames drain,
+    so the CPU goes to the transcriber within a few frames.
+    """
+    for item in items:
+        may_run.wait()
+        yield item
+
+
+def observe_file(path: Recording, claims: dict, analyze: Analyze,
+                 may_run: threading.Event | None = None) -> list[dict]:
     session = StreamSession(claims["round_id"], claims["stream_id"], claims["input_revision"], analyze,
                             frame_s=FRAME_MS / 1000)
     analyze_recording = getattr(analyze, "analyze_recording_images", None)
     analyze_image = getattr(analyze, "analyze_image", None)
     frames = prefetched(sampled_frames(path))
+    if may_run is not None:
+        frames = held_while_paused(frames, may_run)
     if analyze_recording is not None:
         session.rows.extend(analyze_recording(frames))
     else:

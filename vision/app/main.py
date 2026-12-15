@@ -129,12 +129,20 @@ def create_app(settings: Settings | None = None, analyzer_factory: Callable[[], 
             await reply({"type": "error", "code": "ANALYZER_BUSY"}, 1013)
             return
 
+        # The language evaluation waits for the transcript, so the transcript is on the report's
+        # critical path. On the 4 vCPU (2-core hyper-threaded) VM, running the transcription model
+        # beside video observation roughly doubled its time and a lower video priority saved only
+        # about 3 s. Video therefore runs while the transcriber only waits for upload bytes and
+        # pauses during the model step (docs/research/media-02-mp4.md, 2026-12-15).
+        video_may_run = threading.Event()
+        video_may_run.set()
+
         def observe(path):
             started = perf_counter()
             mp4_log.info("video started round=%s", claims["round_id"])
             analyzer = analyzer_factory()
             try:
-                batches = observe_file(path, claims, analyzer)
+                batches = observe_file(path, claims, analyzer, video_may_run)
                 mp4_log.info("video observed round=%s seconds=%.3f", claims["round_id"], perf_counter() - started)
                 return batches
             finally:
@@ -176,7 +184,8 @@ def create_app(settings: Settings | None = None, analyzer_factory: Callable[[], 
                     async def language():
                         started = perf_counter()
                         transcribe = await run_in_threadpool(stt_factory)
-                        payload = await run_in_threadpool(transcribe_file, recording, claims, transcribe)
+                        payload = await run_in_threadpool(transcribe_file, recording, claims, transcribe,
+                                                          video_may_run)
                         if confirmed is not None:
                             await confirmed
                         status = await run_in_threadpool(transcript_sender, claims["round_id"], payload)
@@ -186,13 +195,11 @@ def create_app(settings: Settings | None = None, analyzer_factory: Callable[[], 
                                      perf_counter() - started)
                         return len(payload["spans"])
 
-                    # The language evaluation waits for the transcript, so the transcript is on the
-                    # report's critical path and video observation is not. Running both at once on the
-                    # 4 vCPU (2-core hyper-threaded) VM roughly doubled the transcript time, and lowering
-                    # the video thread's priority saved only about 3 s. Transcribing first lets the evaluation
-                    # overlap the observation (docs/research/media-02-mp4.md, 2026-12-15).
-                    span_count = await language()
-                    batches = await run_in_threadpool(observe, recording)
+                    batches, span_count = await asyncio.gather(run_in_threadpool(observe, recording), language(),
+                                                               return_exceptions=True)
+                    for outcome in (batches, span_count):
+                        if isinstance(outcome, BaseException):
+                            raise outcome
                     statuses = await run_in_threadpool(sender, claims["round_id"], batches)
                     if isinstance(statuses, list) and any(not 200 <= status < 300 for status in statuses):
                         raise RuntimeError("Observations rejected")

@@ -123,6 +123,45 @@ class RecordedMp4Test(unittest.TestCase):
             self.assertEqual(times, [0, 200, 400])
             self.assertTrue(observations[-1]["quality"])
 
+    def test_video_waits_while_paused_and_resumes_in_order(self):
+        with tempfile.TemporaryDirectory() as directory:
+            file = Path(directory) / "answer.mp4"
+            write_mp4(file)
+            times = []
+            may_run = threading.Event()
+            worker = threading.Thread(target=observe_file, args=(file, CLAIMS,
+                                      lambda _jpeg, _rotation, ms: times.append(ms) or row(ms / 1_000), may_run))
+            worker.start()
+            worker.join(0.3)
+            self.assertEqual(times, [])
+            may_run.set()
+            worker.join(5)
+            self.assertFalse(worker.is_alive())
+            self.assertEqual(times, [0, 200, 400])
+
+    def test_transcription_pauses_video_only_for_the_model_step(self):
+        with tempfile.TemporaryDirectory() as directory:
+            file = Path(directory) / "answer.mp4"
+            write_mp4(file)
+            may_run = threading.Event()
+            may_run.set()
+            seen = []
+
+            def transcribe(samples):
+                seen.append(may_run.is_set())
+                return [(0.05, 0.5, "답변")]
+
+            transcribe_file(file, CLAIMS, transcribe, may_run)
+            self.assertEqual(seen, [False])
+            self.assertTrue(may_run.is_set())
+
+            def broken(samples):
+                raise RuntimeError("model failed")
+
+            with self.assertRaises(RuntimeError):
+                transcribe_file(file, CLAIMS, broken, may_run)
+            self.assertTrue(may_run.is_set())
+
     def test_rejects_video_without_audio(self):
         with tempfile.TemporaryDirectory() as directory:
             file = Path(directory) / "silent.mp4"
