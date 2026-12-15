@@ -4,9 +4,9 @@ export const MAX_MP4_MIB = 300
 const MAX_FILE_BYTES = MAX_MP4_MIB * 1024 * 1024
 
 export async function checkRecordedVideo(file: File) {
-  if (!/\.mp4$/i.test(file.name) || !file.size || file.size > MAX_FILE_BYTES) {
-    throw new Error(`${MAX_MP4_MIB} MiB 이하의 MP4 파일을 선택해 주세요.`)
-  }
+  if (!/\.mp4$/i.test(file.name)) throw new Error('MP4 파일만 올릴 수 있어요. 확장자가 .mp4인 파일을 선택해 주세요.')
+  if (!file.size) throw new Error('빈 파일이에요. 영상이 들어 있는 MP4 파일을 선택해 주세요.')
+  if (file.size > MAX_FILE_BYTES) throw new Error(`${MAX_MP4_MIB} MiB 이하의 MP4 파일을 선택해 주세요.`)
   const video = document.createElement('video')
   const url = URL.createObjectURL(file)
   const timeout = AbortSignal.timeout(8000)
