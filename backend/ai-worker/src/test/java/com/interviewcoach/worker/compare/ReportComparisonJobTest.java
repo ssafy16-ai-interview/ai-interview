@@ -24,8 +24,10 @@ class ReportComparisonJobTest {
     private final String user = id();
     private final String session = id();
     private final String laterSession = id();
+    private final String thirdSession = id();
     private final String firstRound = id();
     private final String secondRound = id();
+    private final String thirdRound = id();
     private JdbcTemplate sql;
     private ReportComparisonJob job;
 
@@ -46,7 +48,7 @@ class ReportComparisonJobTest {
         job =new ReportComparisonJob(sql, new TransactionTemplate(new DataSourceTransactionManager(source)),
             JsonMapper.builder().build());
         sql.update("INSERT INTO users (id, provider, provider_subject) VALUES (?, 'GOOGLE', ?)", user, user);
-        for (String id : List.of(session, laterSession)) {
+        for (String id : List.of(session, laterSession, thirdSession)) {
             sql.update("INSERT INTO sessions (id, user_id, settings_snapshot, policy_version) VALUES (?, ?, JSON_OBJECT(), 'test')",
                 id, user);
         }
@@ -58,7 +60,7 @@ class ReportComparisonJobTest {
         sql.update("DELETE c FROM feedback_comparisons c JOIN feedback_baselines b ON b.id=c.baseline_id WHERE b.user_id=?",
             user);
         sql.update("DELETE FROM feedback_baselines WHERE user_id=?", user);
-        for (String round : List.of(firstRound, secondRound)) {
+        for (String round : List.of(firstRound, secondRound, thirdRound)) {
             sql.update("DELETE m FROM report_metrics m JOIN reports p ON p.id=m.report_id WHERE p.round_id=?", round);
             sql.update("DELETE FROM reports WHERE round_id=?", round);
             sql.update("DELETE FROM behavior_events WHERE round_id=?", round);
@@ -68,7 +70,7 @@ class ReportComparisonJobTest {
             sql.update("DELETE FROM transcript_revisions WHERE round_id=?", round);
             sql.update("DELETE FROM rounds WHERE id=?", round);
         }
-        sql.update("DELETE FROM sessions WHERE id IN (?, ?)", session, laterSession);
+        sql.update("DELETE FROM sessions WHERE id IN (?, ?, ?)", session, laterSession, thirdSession);
         sql.update("DELETE FROM users WHERE id=?", user);
     }
 
@@ -108,6 +110,29 @@ class ReportComparisonJobTest {
         assertThat(results).filteredOn(r -> "SPEECH_RATE".equals(r.get("metric_key"))).singleElement()
             .satisfies(r -> assertThat(r.get("result")).isEqualTo("NOT_COMPARABLE"));  // 말 속도는 방향이 없다
         assertThat(job.pending()).doesNotContain(firstReport, secondReport);
+    }
+
+    /** 운영 12-15: 세 번째 답변에서 활성 기준선 고유키(uq_goals_active_metric)가 겹쳐 3초마다 실패를 반복했다. */
+    @Test
+    void thirdAnswerArchivesThePreviousBaselineInsteadOfFailing() {
+        readyRound(firstRound, session, 1, 3, "음 저는 배포 오류를 맡았습니다. 어 로그를 정리했습니다.");
+        readyRound(secondRound, laterSession, 2, 1, "저는 배포 직전 로그인 오류를 맡아 로그로 원인을 찾았습니다.");
+        job.run();
+        String thirdReport = readyRound(thirdRound, thirdSession, 3, 2, "로그를 모아 원인을 좁히고 배포를 다시 했습니다.");
+
+        job.run();
+
+        assertThat(metricCount(thirdReport)).isEqualTo(5);
+        assertThat(sql.queryForObject("SELECT COUNT(*) FROM feedback_comparisons WHERE report_id=?", Integer.class,
+            thirdReport)).isEqualTo(5);
+        // 지표마다 활성 기준선은 최신 하나(두 번째 답변)이고, 앞선 기준선은 보관된다
+        var active = sql.queryForList("""
+            SELECT b.baseline_round_id FROM feedback_baselines b WHERE b.user_id=? AND b.status='ACTIVE'
+            """, String.class, user);
+        assertThat(active).hasSize(5).containsOnly(secondRound);
+        assertThat(sql.queryForObject("SELECT COUNT(*) FROM feedback_baselines WHERE user_id=? AND status='ARCHIVED'",
+            Integer.class, user)).isEqualTo(5);
+        assertThat(job.pending()).doesNotContain(thirdReport);
     }
 
     private String readyRound(String round, String inSession, int sequence, int handEvents, String text) {
