@@ -215,6 +215,14 @@ public class ReportComparisonJob {
     private void insertComparison(Target target, Previous previous, Definition definition, Row current, Row before,
                                   FeedbackComparator.Comparison comparison) {
         String baselineId = UUID.randomUUID().toString();
+        String status = before == null || before.value() == null ? "BASELINE_MISSING" : "ACTIVE";
+        if ("ACTIVE".equals(status)) {
+            // 지표마다 활성 기준선은 하나다(uq_goals_active_metric). 새 비교의 기준선이 최신이므로 앞선 것은 보관한다.
+            jdbc.update("""
+                UPDATE feedback_baselines SET status='ARCHIVED', updated_at=UTC_TIMESTAMP(6)
+                WHERE user_id=? AND metric_id=? AND status='ACTIVE'
+                """, target.userId(), definition.id());
+        }
         jdbc.update("""
             INSERT INTO feedback_baselines (id, user_id, metric_id, baseline_round_id, baseline_report_id,
                                             baseline_value, baseline_context, status)
@@ -223,7 +231,7 @@ public class ReportComparisonJob {
             before == null ? null : before.value(),
             json.writeValueAsString(Map.of("report_version", previous.version(),
                 "valid_duration_ms", before == null ? 0 : before.validMs())),
-            before == null || before.value() == null ? "BASELINE_MISSING" : "ACTIVE");
+            status);
         jdbc.update("""
             INSERT INTO feedback_comparisons (id, baseline_id, report_id, metric_id, value, valid_duration_ms,
                                               comparable, result, reason_codes)
