@@ -1,6 +1,7 @@
 package com.interviewcoach.api.session;
 
 import java.util.List;
+import org.apache.ibatis.annotations.Delete;
 import org.apache.ibatis.annotations.Insert;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
@@ -38,6 +39,43 @@ interface SessionDeletionMapper {
         ORDER BY requested_at DESC,id DESC LIMIT 1
         """)
     Job forSession(@Param("session") String session, @Param("user") String user);
+
+    // 하루가 지나도록 시작하지 않았거나 원본 업로드를 끝내지 못한 답변. 사용자당 진행 중 라운드는 하나라서
+    // (uq_rounds_active_user_guard) 남겨 두면 새 면접이 막힌다. 업로드 원본도 24시간 뒤 만료되므로 같은 기준을 쓴다.
+    @Update("""
+        UPDATE rounds r JOIN sessions s ON s.id=r.session_id
+        SET r.status='CANCELLED',r.ended_at=CASE WHEN r.started_at IS NULL THEN NULL
+            ELSE COALESCE(r.ended_at,GREATEST(r.started_at,UTC_TIMESTAMP(6))) END
+        WHERE s.status='ACTIVE' AND s.deleted_at IS NULL AND (
+          (r.status='CREATED' AND r.created_at<=UTC_TIMESTAMP(6)-INTERVAL 24 HOUR)
+          OR (r.status IN ('RECORDING','FINALIZING') AND r.capture_config->>'$.mode'='LOCAL_PREVIEW'
+              AND r.started_at<=UTC_TIMESTAMP(6)-INTERVAL 24 HOUR))
+        """)
+    int cancelAbandonedRounds();
+
+    // 기본 질문이 취소되면 면접도 취소다(SessionService.cancel 과 같은 규칙).
+    @Update("""
+        UPDATE sessions s JOIN rounds r ON r.session_id=s.id AND r.kind='ROOT'
+        SET s.status='CANCELLED',s.ended_at=UTC_TIMESTAMP(6)
+        WHERE s.status='ACTIVE' AND r.status='CANCELLED'
+        """)
+    int cancelSessionsOfCancelledRoots();
+
+    // 취소된 답변에는 보고서가 없으니 원본을 30일 동안 둘 이유가 없다. MediaRetention 이 다음 정리 때 지운다.
+    @Update("""
+        UPDATE media_assets a JOIN rounds r ON r.id=a.round_id
+        SET a.expires_at=UTC_TIMESTAMP(6)
+        WHERE r.status='CANCELLED' AND a.status='READY' AND a.deleted_at IS NULL AND a.expires_at>UTC_TIMESTAMP(6)
+        """)
+    int expireCancelledMedia();
+
+    // 관찰 배치는 중복 수신을 막는 해시라서 라운드가 끝나면 필요 없다(스키마: 완료 후 24시간 이내 정리).
+    @Delete("""
+        DELETE FROM observation_batches WHERE expires_at<=UTC_TIMESTAMP(6)
+          AND round_id IN (SELECT id FROM rounds WHERE status IN ('READY','FAILED','CANCELLED'))
+        LIMIT 1000
+        """)
+    int purgeExpiredObservations();
 
     @Select("SELECT id,status,progress FROM deletion_jobs WHERE id=#{id} AND user_id=#{user} AND target_type='SESSION'")
     Job ownedJob(@Param("id") String id, @Param("user") String user);
