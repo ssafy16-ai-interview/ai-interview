@@ -52,14 +52,14 @@ class VisionApiTest(unittest.TestCase):
     def tearDown(self):
         self.models.cleanup()
 
-    def client(self, sender=None, stt=None):
+    def client(self, sender=None, stt=None, transcript_sender=None):
         def make():
             a = FakeAnalyzer()
             self.analyzers.append(a)
             return a
         return TestClient(create_app(self.settings, make, sender or (lambda r, b: self.sent.append((r, b))),
                                      stt or (lambda: fake_transcribe),
-                                     lambda r, t: self.transcripts.append((r, t))))
+                                     transcript_sender or (lambda r, t: self.transcripts.append((r, t)))))
 
     def send_audio(self, ws, seconds, start_seq=0):
         for i in range(seconds):
@@ -199,6 +199,46 @@ class VisionApiTest(unittest.TestCase):
             ws.send_json({"type": "end"})
             self.assertEqual(ws.receive_json(), {"type": "error", "code": "SEND_FAILED"})
 
+    def test_rejected_observations_report_send_failed_without_transcript(self):
+        def reject(r, b):
+            self.sent.append((r, b))
+            return [422]
+        with self.client(reject).websocket_connect("/ws/video") as ws:
+            self.stream(ws, 3)
+            self.send_audio(ws, 2)
+            ws.send_json({"type": "end"})
+            self.assertEqual(ws.receive_json(), {"type": "error", "code": "SEND_FAILED"})
+            with self.assertRaises(WebSocketDisconnect) as cm:
+                ws.receive_json()
+            self.assertEqual(cm.exception.code, 1011)
+        self.assertEqual(len(self.sent), 1)
+        self.assertEqual(self.transcripts, [])
+
+    def test_rejected_transcript_reports_send_failed(self):
+        def reject(r, t):
+            self.transcripts.append((r, t))
+            return 409
+        with self.client(transcript_sender=reject).websocket_connect("/ws/video") as ws:
+            self.stream(ws, 3)
+            self.send_audio(ws, 2)
+            ws.send_json({"type": "end"})
+            self.assertEqual(ws.receive_json(), {"type": "error", "code": "SEND_FAILED"})
+            with self.assertRaises(WebSocketDisconnect) as cm:
+                ws.receive_json()
+            self.assertEqual(cm.exception.code, 1011)
+        self.assertEqual(len(self.sent), 1)
+        self.assertEqual(len(self.transcripts), 1)
+
+    def test_accepted_statuses_report_done(self):
+        def accept(r, b):
+            self.sent.append((r, b))
+            return [202]
+        with self.client(accept, transcript_sender=lambda r, t: 201).websocket_connect("/ws/video") as ws:
+            self.stream(ws, 3)
+            self.send_audio(ws, 2)
+            ws.send_json({"type": "end"})
+            self.assertEqual(ws.receive_json(), {"type": "done", "batches": 1, "transcript_spans": 1})
+
 
 class FakeApi(BaseHTTPRequestHandler):
     replies: list = []
@@ -317,11 +357,20 @@ class StoredMp4ScheduleTest(unittest.TestCase):
     def test_failed_transcript_reports_invalid_mp4(self):
         def transcribe(path, claims, engine, video_may_run):
             self.model_started.set()
-            raise InvalidRecording("No speech detected")
+            raise InvalidRecording("No audio samples")
 
         self.assertEqual(self.analyze(transcribe), {"type": "error", "code": "INVALID_MP4"})
         self.assertNotIn("transcript sent", self.events)
         self.assertNotIn("batches sent", self.events)
+
+    def test_recording_without_speech_still_sends_observations(self):
+        def transcribe(path, claims, engine, video_may_run):
+            self.model_started.set()
+            return {"spans": []}
+
+        self.assertEqual(self.analyze(transcribe), {"type": "done", "batches": 1, "transcript_spans": 0})
+        self.assertIn("transcript sent", self.events)
+        self.assertEqual(self.events[-1], "batches sent")
 
 
 if __name__ == "__main__":
