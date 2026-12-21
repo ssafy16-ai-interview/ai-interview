@@ -46,7 +46,7 @@ class CardEvidenceSmokeTest {
 
     /** 한 번의 평가 결과에서 집계에 쓰는 것만 남긴다. */
     record Run(Map<Cell, Verdict> verdicts, int answers, int failures, int cards, int cardsWithEvidence,
-               int answersWithoutCards, int followups, List<String> details) {
+               int answersWithoutCards, int followups, int plainCards, List<String> details) {
     }
 
     @Test
@@ -68,10 +68,10 @@ class CardEvidenceSmokeTest {
         out.add("");
         out.add("model=" + modelName + " answers=" + answers.size() + " repeat=" + repeat + " (합성 답변)");
         out.add("");
-        out.add("| 프롬프트 | 호출 성공/전체 | 카드 | 근거 있는 카드 | 비율 | 카드 0개 답변 | 꼬리질문 있음 | 같은 프롬프트 반복 판정 일치 |");
-        out.add("|---|---|---|---|---|---|---|---|");
+        out.add("| 프롬프트 | 호출 성공/전체 | 카드 | 근거 있는 카드 | 비율 | 카드 0개 답변 | 꼬리질문 있음 | 반말로 끝난 카드 | 같은 프롬프트 반복 판정 일치 |");
+        out.add("|---|---|---|---|---|---|---|---|---|");
         for (var e : runs.entrySet()) {
-            int ok = 0, all = 0, cards = 0, withEvidence = 0, noCards = 0, followups = 0;
+            int ok = 0, all = 0, cards = 0, withEvidence = 0, noCards = 0, followups = 0, plain = 0;
             for (Run r : e.getValue()) {
                 all += r.answers();
                 ok += r.answers() - r.failures();
@@ -79,9 +79,10 @@ class CardEvidenceSmokeTest {
                 withEvidence += r.cardsWithEvidence();
                 noCards += r.answersWithoutCards();
                 followups += r.followups();
+                plain += r.plainCards();
             }
             out.add("| " + e.getKey() + " | " + ok + "/" + all + " | " + cards + " | " + withEvidence + " | "
-                + pct(withEvidence, cards) + " | " + noCards + " | " + followups + " | "
+                + pct(withEvidence, cards) + " | " + noCards + " | " + followups + " | " + plain + " | "
                 + agreement(e.getValue().get(0).verdicts(), e.getValue().get(e.getValue().size() - 1).verdicts()) + " |");
         }
         out.add("");
@@ -119,7 +120,7 @@ class CardEvidenceSmokeTest {
 
     private static Run run(LanguageFeedbackService service, Map<String, RubricAgreementSmokeTest.Answer> answers) {
         Map<Cell, Verdict> verdicts = new HashMap<>();
-        int failures = 0, cards = 0, withEvidence = 0, noCards = 0, followups = 0;
+        int failures = 0, cards = 0, withEvidence = 0, noCards = 0, followups = 0, plain = 0;
         List<String> details = new ArrayList<>();
         for (var e : answers.entrySet()) {
             LanguageFeedback f;
@@ -143,12 +144,21 @@ class CardEvidenceSmokeTest {
                 if (!c.evidence().isEmpty()) {
                     withEvidence++;
                 }
+                if (plainEnding(c.observation()) || plainEnding(c.explanation()) || plainEnding(c.suggestion())) {
+                    plain++;
+                }
                 String cited = c.evidence().stream().map(s -> s.id() + " \"" + s.text() + "\"")
                     .collect(Collectors.joining(", "));
                 details.add("- " + e.getKey() + " · " + c.observation() + " → " + (cited.isEmpty() ? "(근거 없음)" : cited));
             }
         }
-        return new Run(verdicts, answers.size(), failures, cards, withEvidence, noCards, followups, details);
+        return new Run(verdicts, answers.size(), failures, cards, withEvidence, noCards, followups, plain, details);
+    }
+
+    /** "~없다."처럼 반말로 끝나는 문장. "~습니다", "~요"는 존댓말로 본다. */
+    static boolean plainEnding(String text) {
+        String t = text == null ? "" : text.strip().replaceAll("[.!?。\\s]+$", "");
+        return t.endsWith("다") && !t.endsWith("니다");
     }
 
     private static String pct(int part, int whole) {

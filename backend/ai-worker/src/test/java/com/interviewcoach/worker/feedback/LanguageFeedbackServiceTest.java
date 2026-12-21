@@ -116,7 +116,8 @@ class LanguageFeedbackServiceTest {
         var current = new FakeChatModel("{}");
         new LanguageFeedbackService(current, "fake").evaluate("질문",
             List.of(new TranscriptSpan("s1", 0, 5_000, "저는 직접 고쳤습니다")));
-        assertThat(current.prompts.get(0).getSystemMessage().getText()).contains("카드마다 evidenceSpanIds");
+        assertThat(current.prompts.get(0).getSystemMessage().getText()).contains("카드마다 evidenceSpanIds")
+            .contains("판정의 근거는 그 항목의 내용을 직접 보여 주는 발화").contains("\"~습니다\"나 \"~요\"로 끝낸다");
 
         // 실측에서 v4 와 나란히 비교할 수 있어야 한다. 결과에는 실제로 쓴 버전이 남는다.
         var previous = new FakeChatModel("{}");
