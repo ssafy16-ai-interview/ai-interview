@@ -83,7 +83,7 @@ class CardEvidenceSmokeTest {
             }
             out.add("| " + e.getKey() + " | " + ok + "/" + all + " | " + cards + " | " + withEvidence + " | "
                 + pct(withEvidence, cards) + " | " + noCards + " | " + followups + " | " + plain + " | "
-                + agreement(e.getValue().get(0).verdicts(), e.getValue().get(e.getValue().size() - 1).verdicts()) + " |");
+                + (repeat < 2 ? "-" : agreement(e.getValue().get(0).verdicts(), e.getValue().get(1).verdicts())) + " |");
         }
         out.add("");
         out.add("이전과 현재 프롬프트 첫 회 판정 일치: "
