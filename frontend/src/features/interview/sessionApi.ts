@@ -58,6 +58,7 @@ export interface MetricComparison {
   baseline_value: number | null
   result: 'IMPROVED' | 'SIMILAR' | 'NEEDS_PRACTICE' | 'NOT_COMPARABLE' | 'PENDING_CRITERIA'
 }
+/** 발화가 없으면 API(ReportController.SpeechSummary)는 이 객체 전체를 null 로 보낸다. 값이 비면 화면은 0이 아니라 「측정 못 함」을 보인다. */
 export interface SpeechMetrics {
   speaking_ms: number
   syllables_per_min: number
