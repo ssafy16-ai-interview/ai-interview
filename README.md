@@ -46,21 +46,19 @@ SSAFY 16기 1학기 최종 관통 프로젝트 · 2명 · 2026-11-24 설계 시�
 ## 구조
 
 ```mermaid
-flowchart LR
-    B["브라우저<br/>Vue 3"] -->|HTTPS| C["Caddy<br/>Vue 정적 파일 + 프록시"]
+flowchart TB
+    B["브라우저 · Vue 3"] -->|HTTPS| C["Caddy<br/>정적 파일 · 프록시"]
     C -->|"/api"| A["Spring Boot API"]
-    C -->|"/ws/video<br/>JPEG 10fps + PCM 16kHz"| V["Vision<br/>FastAPI · MediaPipe · faster-whisper"]
-    V -->|"/internal 관측·전사 전송, MP4 원본 읽기"| A
+    C -->|"/ws/video<br/>JPEG 10fps · PCM 16kHz"| V["Vision · FastAPI<br/>MediaPipe · faster-whisper"]
+    V -->|"/internal<br/>관측·전사"| A
+    B -.->|"서명 URL 재생"| G
+    A --> G[("Cloud Storage<br/>원본 영상")]
     A --> DB[("MySQL 8.4")]
-    A -->|"원본 저장·서명 URL"| G[("Cloud Storage")]
-    B -.->|"서명 URL로 재생"| G
-    A -->|"outbox → 평가 작업"| MQ[("RabbitMQ")]
-    MQ -->|"작업"| W["ai-worker<br/>Spring AI"]
-    W -->|"평가 결과"| MQ
-    MQ -->|"결과"| A
-    W -->|"작업 claim·전사 읽기·코치 답변 저장"| DB
-    W -->|"면접 가이드 검색"| Q[("Qdrant")]
-    W -->|"질문·전사·지표만"| L["LLM API<br/>Claude Haiku 4.5"]
+    A <-->|"outbox → 작업 / 결과"| MQ[("RabbitMQ")]
+    MQ <--> W["ai-worker · Spring AI"]
+    W --> DB
+    W -->|"가이드 검색"| Q[("Qdrant")]
+    W -->|"질문·전사·지표만"| L["Claude Haiku 4.5"]
 ```
 
 서울 리전 Compute Engine VM 한 대(e2-standard-4)에서 Docker Compose로 7개 컨테이너(Caddy, API, ai-worker, Vision, MySQL, RabbitMQ, Qdrant)를 돌린다. 공개 포트는 Caddy의 80·443뿐이고, `/internal`은 밖으로 넘기지 않는다.
