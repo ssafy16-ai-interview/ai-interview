@@ -47,6 +47,16 @@ export interface ServerReport {
   items: { id: string; category: string; observation: string; explanation: string; suggestion: string;
     evidence?: BehaviorScene[] }[]
   versions?: { model: string }
+  metric_comparisons?: MetricComparison[]
+}
+/** 직전 답변(같은 질문) 대비 지표. 판정 기준 검증 전에는 result 가 PENDING_CRITERIA 다. */
+export interface MetricComparison {
+  metric_key: string
+  label: string
+  unit: 'COUNT_PER_MIN' | 'RATIO' | 'RUBRIC'
+  value: number | null
+  baseline_value: number | null
+  result: 'IMPROVED' | 'SIMILAR' | 'NEEDS_PRACTICE' | 'NOT_COMPARABLE' | 'PENDING_CRITERIA'
 }
 export interface SpeechMetrics {
   speaking_ms: number

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import AppButton from './AppButton.vue'
 import { sessionRequest } from '../features/interview/sessionApi'
 
@@ -9,6 +9,7 @@ interface Message {
   id: string
   role: 'USER' | 'ASSISTANT'
   content: string
+  status: 'QUEUED' | 'GENERATING' | 'RETRY_WAIT' | 'COMPLETED' | 'FAILED' | 'CANCELLED'
   response_mode: string | null
   model_version: string | null
 }
@@ -22,6 +23,40 @@ const citations = ref<Record<string, Citation[]>>({})
 const openedSource = ref('')
 const citationError = ref('')
 let pending: { question: string; key: string } | undefined
+let pollTimer: number | undefined
+let unmounted = false
+// AI 코치 답은 ai-worker 가 조금씩 저장한다. 끝날 때까지 메시지 상태를 다시 받아 이어 보여 준다.
+const working = ['QUEUED', 'GENERATING', 'RETRY_WAIT']
+const answering = computed(() => messages.value.some(message => working.includes(message.status)))
+
+function schedulePoll() {
+  window.clearTimeout(pollTimer)
+  if (unmounted || !answering.value) return
+  pollTimer = window.setTimeout(async () => {
+    try {
+      await Promise.all(messages.value.filter(message => working.includes(message.status)).map(async message => {
+        const latest = await sessionRequest<Message>(`/chat/messages/${encodeURIComponent(message.id)}`)
+        const index = messages.value.findIndex(item => item.id === latest.id)
+        if (index >= 0) messages.value[index] = latest
+      }))
+    } catch {
+      // 다음 주기에 다시 받는다
+    }
+    schedulePoll()
+  }, 700)
+}
+
+onBeforeUnmount(() => {
+  unmounted = true
+  window.clearTimeout(pollTimer)
+})
+
+function speaker(message: Message) {
+  if (message.role === 'USER') return '내 질문'
+  if (message.model_version === 'mock-local') return '모의 답변'
+  if (message.model_version === 'lexical-v1') return '근거 검색 결과'
+  return 'AI 코치'
+}
 
 async function showSources(id: string) {
   if (openedSource.value === id) {
@@ -51,6 +86,7 @@ async function load() {
     cursor = page.next_cursor
   } while (cursor !== null)
   messages.value = all
+  schedulePoll()
 }
 
 onMounted(async () => {
@@ -67,7 +103,7 @@ onMounted(async () => {
 
 async function send() {
   const text = question.value.trim()
-  if (!text || busy.value) return
+  if (!text || busy.value || answering.value) return
   error.value = ''
   busy.value = true
   if (pending?.question !== text) pending = { question: text, key: crypto.randomUUID() }
@@ -96,12 +132,16 @@ async function send() {
 <template>
   <section class="panel">
     <h2>보고서에 질문하기</h2>
-    <p class="muted">저장된 보고서와 면접 가이드에서 질문과 관련된 문장을 찾아 보여드려요.</p>
+    <p class="muted">저장된 보고서와 면접 가이드를 근거로 답해요. 답의 [번호]는 인용 근거 순서예요.</p>
     <ol v-if="messages.length" class="report-stack" aria-live="polite">
       <li v-for="message in messages" :key="message.id">
-        <strong>{{ message.role === 'USER' ? '내 질문' : message.model_version === 'mock-local' ? '모의 답변' : '근거 검색 결과' }}</strong>
-        <p class="answer-transcript">{{ message.content }}</p>
-        <template v-if="message.role === 'ASSISTANT' && message.response_mode !== 'NO_EVIDENCE'">
+        <strong>{{ speaker(message) }}</strong>
+        <p v-if="message.content" class="answer-transcript">{{ message.content }}</p>
+        <p v-if="working.includes(message.status)" class="muted" role="status">
+          {{ message.status === 'RETRY_WAIT' ? '답변을 다시 만들고 있어요.' : '답변을 만드는 중이에요.' }}
+        </p>
+        <template v-else-if="message.role === 'ASSISTANT' && message.status === 'COMPLETED'
+          && message.response_mode !== 'NO_EVIDENCE'">
           <AppButton variant="secondary" :aria-expanded="openedSource === message.id" @click="showSources(message.id)">
             {{ openedSource === message.id ? '근거 접기' : '인용 근거 보기' }}
           </AppButton>
@@ -120,7 +160,7 @@ async function send() {
     </ol>
     <form class="form" @submit.prevent="send">
       <label class="field">내 질문<textarea v-model="question" rows="2" maxlength="2000" :disabled="busy"></textarea></label>
-      <AppButton type="submit" :disabled="busy || !question.trim()">질문 보내기</AppButton>
+      <AppButton type="submit" :disabled="busy || answering || !question.trim()">질문 보내기</AppButton>
       <p v-if="error" class="form-error" role="alert">{{ error }}</p>
     </form>
   </section>

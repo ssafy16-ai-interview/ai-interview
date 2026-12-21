@@ -94,6 +94,14 @@ class LanguageFeedbackServiceTest {
     }
 
     @Test
+    void userMessageGivesCodeCountedWordsSoShortAnswersAreNotMiscounted() {
+        var spans = List.of(new TranscriptSpan("s1", 0, 1_000, " 팀  프로젝트 "),
+            new TranscriptSpan("s2", 1_000, 2_000, "했습니다"));
+        String msg = LanguageFeedbackService.userMessage("질문", spans, SpeechMetrics.of(spans));
+        assertThat(msg).contains("- 어절 수: 3개");
+    }
+
+    @Test
     void systemPromptTreatsTranscriptAsData() {
         var model = new FakeChatModel("{}");
         new LanguageFeedbackService(model, "fake").evaluate("질문",

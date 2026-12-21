@@ -13,12 +13,14 @@ interface ReportMapper {
                   String reportId, boolean languageRetryable, String originalMediaId) {}
     record Report(String id, int version, int revision, String status, String summary, String strengths,
                   String limitations, String model, String prompt, String rubric, Integer observationRevision) {}
-    record Card(String id, String category, String observation, String explanation, String suggestion) {}
+    record Card(String id, String category, String observation, String explanation, String suggestion, String metricKey) {}
     record Span(String span_id, int sequence, int start_ms, int end_ms, String text) implements SpeechMetrics.Span {
         @Override public int startMs() { return start_ms; }
         @Override public int endMs() { return end_ms; }
     }
     record Transcript(String id, int revision) {}
+    record MetricComparison(String metric_key, String label, String unit, java.math.BigDecimal value,
+                            java.math.BigDecimal baseline_value, String result) {}
     record PreviousAnswer(String sessionId, int sequence, LocalDateTime endedAt, String transcriptId) {}
 
     @Select("""
@@ -46,10 +48,20 @@ interface ReportMapper {
     Report report(@Param("round") String round, @Param("revision") int revision, @Param("version") Integer version);
 
     @Select("""
-        SELECT id, category, observation, explanation, suggestion FROM feedback_items
-        WHERE report_id = #{report} ORDER BY priority, id
+        SELECT f.id, f.category, f.observation, f.explanation, f.suggestion, d.metric_key
+        FROM feedback_items f LEFT JOIN metric_definitions d ON d.id = f.metric_id
+        WHERE f.report_id = #{report} ORDER BY f.priority, f.id
         """)
     List<Card> cards(String report);
+
+    /** COMPARE-01: ai-worker 가 READY 뒤에 남긴 직전 답변 대비 지표 비교. 아직 없으면 빈 목록이다. */
+    @Select("""
+        SELECT d.metric_key, d.label, d.unit, c.value, b.baseline_value, c.result
+        FROM feedback_comparisons c JOIN feedback_baselines b ON b.id = c.baseline_id
+        JOIN metric_definitions d ON d.id = c.metric_id
+        WHERE c.report_id = #{report} ORDER BY d.definition_version, d.metric_key
+        """)
+    List<MetricComparison> comparisons(String report);
 
     @Select("""
         SELECT t.id, t.revision_no

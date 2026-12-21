@@ -15,11 +15,11 @@ const retryCount = computed(() => practice.rounds.filter(round => round.kind ===
 <template>
   <div v-if="practice.result" class="page">
     <div class="page-heading">
-      <h1>오늘의 연습을 잘 마쳤어요.</h1>
+      <h1>면접 연습 완료</h1>
       <p>완료한 질문과 총 연습 시간을 확인해 보세요.</p>
     </div>
     <section class="panel panel--tint completion-highlight">
-      <h2>한 번 더 연습한 만큼, 다음은 더 편안하게.</h2>
+      <h2>이번 연습 요약</h2>
       <p class="completion-count">기본 질문 1개 · 꼬리질문 {{ followupCount }}개 완료<span v-if="retryCount"> · 다시 답변 {{ retryCount }}개</span></p>
       <div>
         <h3>예시 피드백</h3>

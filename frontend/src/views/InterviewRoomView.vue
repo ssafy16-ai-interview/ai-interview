@@ -179,7 +179,7 @@ onUnmounted(() => {
       <div class="page-heading">
         <p class="practice-label">{{ practice.kind === 'retry' ? '다시 답변' : practice.kind === 'followup' ? `꼬리질문 ${practice.followupsUsed}` : '면접 질문' }}</p>
         <h1>{{ practice.question }}</h1>
-        <p v-if="practice.serverRound && practice.kind === 'root'" class="muted">면접 세션과 첫 질문을 저장했어요.</p>
+
       </div>
       <section class="panel timer-panel" aria-label="답변 시간">
         <h2>남은 시간</h2>
@@ -193,7 +193,7 @@ onUnmounted(() => {
           {{ recordingStopped ? '카메라가 꺼졌어요.' : hidePreview && practice.stream ? '카메라 연결은 유지되고 있어요.' : '카메라를 다시 켜려면 설정 화면으로 돌아가 주세요.' }}
         </CameraPreview>
         <div class="actions">
-          <p class="camera-state" role="status">{{ phase === 'starting' ? '촬영 준비 중' : phase === 'recording' ? '녹화 중'
+          <p class="camera-state room-recording" :class="{ 'is-recording': phase === 'recording' }" role="status">{{ phase === 'starting' ? '촬영 준비 중' : phase === 'recording' ? '녹화 중'
             : phase === 'ending' ? '답변 종료 저장 중' : phase === 'end-error' ? '종료 저장 필요'
             : phase === 'uploading' ? '영상 저장 중' : phase === 'upload-error' ? '영상 저장 필요' : '촬영 시작 대기' }} · {{ elapsed }} / {{ formatTime(answerLimit) }}</p>
           <AppButton v-if="practice.stream" variant="secondary" @click="hidePreview = !hidePreview">
@@ -207,7 +207,7 @@ onUnmounted(() => {
         <p class="muted">남은 시간이 다 되면 답변을 자동으로 종료해요.</p>
       </section>
       <aside class="panel practice-tip">
-        <h2>지금은 답변에 집중하세요</h2>
+        <h2>답변 안내</h2>
         <p><strong>본인의 경험과 행동, 결과를 차례로 이야기해 주세요.</strong></p>
         <p class="muted">{{ roundId ? '답변을 마치면 영상을 저장해요.' : '녹화는 이 탭에서만 재생할 수 있어요.' }}</p>
         <div class="actions">

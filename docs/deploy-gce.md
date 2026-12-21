@@ -53,6 +53,8 @@ fi
 
 Claude로 언어 평가를 실행하려면 VM의 `.env`에 `CHAT_PROVIDER=anthropic`, `ANTHROPIC_API_KEY`, `ANTHROPIC_CHAT_MODEL=claude-haiku-4-5-20251001`을 설정하고 `ai-worker`를 다시 시작한다. SSAFY GMS는 `CHAT_PROVIDER=openai`, `OPENAI_API_KEY`, `OPENAI_BASE_URL`, `CHAT_MODEL`을 사용한다. 언어 평가 입력은 질문, 전사 텍스트, 말하기 지표이며 원본 영상과 관측 프레임은 영상 분석 경로에서 처리한다.
 
+보고서 질문(CHAT-01)의 답을 ai-worker가 만들게 하려면 `.env`에 `CHAT_ANSWER_WORKER=true`를 두고 `api`와 `ai-worker`를 다시 시작한다. 면접 가이드 벡터 검색까지 쓰려면 `CHAT_QDRANT_HOST=qdrant`, `EMBEDDING_PROVIDER=openai`와 GMS `OPENAI_API_KEY`를 함께 준다. 검색을 켜지 않으면 보고서 요약과 피드백 카드만 근거로 답한다. LLM에 보내는 입력은 질문, 보고서 요약, 피드백 카드, 가이드 청크이며 영상과 전사 원문은 보내지 않는다.
+
 저장소 루트에서 VM 전용 설정 파일 `.env.gce-storage.yml`을 만든다. 이 파일은 Git 무시 대상이다.
 
 ```yaml
@@ -91,9 +93,20 @@ Caddy는 도메인으로 접속하면 TLS 인증서를 관리한다. API는 Cadd
 "${compose[@]}" exec mysql sh -c 'MYSQL_PWD="$MYSQL_PASSWORD" mysql -u "$MYSQL_USER" "$MYSQL_DATABASE" -e "SELECT kind, status, started_at, ended_at FROM rounds ORDER BY created_at DESC LIMIT 5;"'
 ```
 
-설정을 바꾸거나 받은 커밋을 재배포할 때는 같은 Compose 명령으로 다시 빌드한다. 종료는 `"${compose[@]}" down`을 사용한다. 데이터 볼륨과 인증서 볼륨은 유지된다.
+설정을 바꾸거나 받은 커밋을 재배포할 때는 같은 Compose 명령으로 다시 빌드한다. 코드를 받을 때(`git pull`, `git checkout`)는 3절의 `umask 077` 셸을 쓰지 않는다. 바뀐 파일이 `600` 권한으로 써지고, 비루트로 도는 Vision 컨테이너가 그 파일을 읽지 못한다(2026-12-15 사고, [MEDIA-02](research/media-02-mp4.md)). 종료는 `"${compose[@]}" down`을 사용한다. 데이터 볼륨과 인증서 볼륨은 유지된다.
 
 12-09 검증에서는 Edge 합성 장치와 Vision WebSocket 대역으로 입장권 인증, JPEG·PCM 전송, 종료, 로컬 원본 업로드와 재생을 확인했다. 샘플 Compose 설정으로 API 컨테이너의 버킷·서비스 계정 변수 전달과 게이트웨이 포트만 공개되는 것도 확인했다. 실제 GCE VM과 GCS 버킷에서 이 절의 종단 검증은 남아 있다.
+
+### Qdrant 업그레이드와 비root 실행 (12-15)
+
+운영 Qdrant는 `v1.18.3-unprivileged`(UID 1000)로, 게이트웨이(Caddy)는 UID 1000으로 실행한다. Qdrant는 저장소 호환을 바로 다음 마이너 버전까지만 보장하므로, 여러 버전을 건너뛸 때는 마이너마다 최신 패치를 차례로 띄운다. [Qdrant 업그레이드](https://qdrant.tech/documentation/guides/upgrades/) 기존 볼륨에서 옮길 때는 다음 순서를 따른다.
+
+1. 분석 중인 작업이 없는지 확인하고, `qdrant`와 `gateway`를 멈춘다. Qdrant 볼륨은 `docker cp`로 백업한다.
+2. 같은 볼륨으로 `qdrant/qdrant:v1.16.3`, `v1.17.1`을 차례로 띄운다. 각 버전에서 `/readyz`와 컬렉션별 점 개수가 이전과 같은지 확인한다.
+3. 같은 이미지로 `chown -R 1000:1000`을 실행해 Qdrant 볼륨과 Caddy의 `/data`·`/config` 볼륨 소유자를 바꾼다.
+4. 이 저장소의 Compose 파일 조합으로 `qdrant`와 `gateway`를 다시 올리고 점 개수, HTTPS 응답, Caddy 로그의 권한 오류를 확인한다.
+
+로컬 연습(1.15.5 → 1.16.3 → 1.17.1 → 1.18.3-unprivileged)에서 점 개수·벡터·payload·최근접 검색 결과가 단계마다 같았고, 업그레이드 뒤 쓰기도 성공했다. 로컬 개발용 `compose.local.yml`은 1.15.5를 그대로 쓴다.
 
 브라우저 연결은 2026-12-09 확인한 Web Audio API의 `AudioWorkletNode`와 WebSocket의 `bufferedAmount`를 사용한다. [AudioWorkletNode](https://developer.mozilla.org/en-US/docs/Web/API/AudioWorkletNode) · [WebSocket bufferedAmount](https://developer.mozilla.org/en-US/docs/Web/API/WebSocket/bufferedAmount)
 

@@ -1,25 +1,34 @@
 <script setup lang="ts">
+import { computed } from 'vue'
+import { useRoute } from 'vue-router'
 import { usePreviewAuth } from './features/auth/preview'
 
 const auth = usePreviewAuth()
+const route = useRoute()
+const navigation = [
+  { name: 'home', label: '홈', path: '/home' },
+  { name: 'practice-preparation', label: '면접 연습', path: '/practice' },
+  { name: 'history', label: '내 면접 기록', path: '/history' },
+]
+const initial = computed(() => auth.user?.name.trim().slice(0, 1) || '나')
 </script>
 
 <template>
   <a class="skip-link" href="#content">본문으로 건너뛰기</a>
   <header class="site-header">
     <div class="shell header-inner">
-      <RouterLink :to="{ name: auth.user ? 'home' : 'login' }" class="wordmark">다음 <span>/</span> 면접 연습</RouterLink>
+      <RouterLink :to="{ name: auth.user ? 'home' : 'login' }" class="wordmark" aria-label="면뽀 면접 연습">
+        <span class="brand-mark" aria-hidden="true">면</span><span class="brand-name">면뽀</span>
+      </RouterLink>
       <nav v-if="auth.user" class="main-nav" aria-label="주 메뉴">
-        <RouterLink :to="{ name: 'home' }">홈</RouterLink>
-        <RouterLink :to="{ name: 'practice-preparation' }">면접 연습</RouterLink>
-        <RouterLink :to="{ name: 'history' }">내 면접 기록</RouterLink>
-        <RouterLink :to="{ name: 'account' }">마이페이지</RouterLink>
+        <RouterLink v-for="item in navigation" :key="item.name" :to="{ name: item.name }"
+          :class="{ 'nav-current': route.path === item.path || route.path.startsWith(item.path + '/') }">{{ item.label }}</RouterLink>
       </nav>
-      <span v-if="auth.user" class="header-caption">{{ auth.user.name }} 님</span>
-      <span v-else class="header-caption">나의 다음 면접을 준비하는 시간</span>
+      <RouterLink v-if="auth.user" class="account-link" :to="{ name: 'account' }" aria-label="마이페이지">
+        <span class="account-initial" aria-hidden="true">{{ initial }}</span><span class="account-label">마이페이지</span>
+      </RouterLink>
+      <span v-else class="header-caption">면접 연습</span>
     </div>
   </header>
-  <main id="content" class="shell" tabindex="-1">
-    <RouterView />
-  </main>
+  <main id="content" class="shell" tabindex="-1"><RouterView /></main>
 </template>

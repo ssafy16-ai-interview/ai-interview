@@ -81,7 +81,7 @@ class SessionPurge {
                 purge(target);
             });
         } catch (RuntimeException unable) {
-            log.warn("Session purge failed (attempt {})", target.attempt() + 1);
+            log.warn("Session purge failed (attempt {}: {})", target.attempt() + 1, reason(unable));
             db.update("""
                 UPDATE deletion_jobs SET status=?, attempt=attempt+1,
                     next_attempt_at=UTC_TIMESTAMP(6)+INTERVAL 10 SECOND
@@ -131,12 +131,19 @@ class SessionPurge {
                     """, target.id());
             });
         } catch (RuntimeException unable) {
-            log.warn("Account purge failed (attempt {})", target.attempt() + 1);
+            log.warn("Account purge failed (attempt {}: {})", target.attempt() + 1, reason(unable));
             db.update("""
                 UPDATE deletion_jobs SET status=?,attempt=attempt+1,next_attempt_at=UTC_TIMESTAMP(6)+INTERVAL 10 SECOND
                 WHERE id=? AND status='QUEUED' AND attempt=?
                 """, target.attempt() >= 2 ? "FAILED" : "QUEUED", target.id(), target.attempt());
         }
+    }
+
+    // 정리 실패의 가장 안쪽 원인. 사용자용 문구가 아니라 저장소 응답 코드 같은 운영 단서를 로그에 남긴다.
+    static String reason(Throwable failure) {
+        Throwable root = failure;
+        while (root.getCause() != null && root.getCause() != root) root = root.getCause();
+        return root.getMessage() == null ? root.getClass().getSimpleName() : root.getMessage();
     }
 
     private void removeFiles(String session) {

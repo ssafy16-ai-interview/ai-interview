@@ -125,7 +125,7 @@ async function closeEditor(saved: boolean) {
         <AppButton v-if="!isPreview" :to="{ name: 'history' }" variant="secondary">서버 면접 기록</AppButton>
       </div>
       <p v-if="history.unavailable" class="form-error" role="alert">이 브라우저에서 면접 기록을 불러올 수 없어요.</p>
-      <div v-else-if="history.records.length || fromDate || toDate || state" class="report-stack">
+      <div v-else-if="history.records.length || fromDate || toDate || state" class="report-stack history-rows">
         <section class="panel history-filters" aria-label="면접 기록 필터">
           <label class="field"><span>시작 날짜</span><input type="date" :value="fromDate" @change="updateFilter('from', $event)"></label>
           <label class="field"><span>종료 날짜</span><input type="date" :value="toDate" @change="updateFilter('to', $event)"></label>
