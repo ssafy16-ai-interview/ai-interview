@@ -134,9 +134,9 @@ API 경로의 앞부분 `/api/v1`은 뺐다. `Idempotency-Key` 헤더를 받는 
 | UC-27 감지 결과에 맞음·틀림 표시 | 지원자 | 없음 | 없음 | **미구현.** DB에 `behavior_events.user_label` 컬럼만 있다 |
 | UC-28 면접 가이드 자료 관리 | 팀(운영자) | 없음 | 없음 | **미구현.** 관리 화면·API는 없다. 자료 6개는 마이그레이션 V8로 게시했고, ai-worker가 10분마다 Qdrant에 없는 청크만 올린다(`QdrantKnowledge.sync`) |
 
-## 운영에서 쓰지 않는 라우트
+## 개발 미리보기 흐름의 라우트
 
-`/practice/processing`, `/practice/result`, `/practice/result/nonverbal`, `/practice/complete`, `/practice/followup`, `/practice/retry`는 백엔드 없이 화면을 보는 개발 미리보기(`npm run dev`, 「실험용 계정으로 시작」, 브라우저 안 예시 데이터)용이다. 서버 계정으로 녹화하면 `InterviewRoomView`가 업로드 뒤 `/history/:sessionId/:roundNumber`로 보내고, 꼬리질문·다시 답하기는 `ServerRoundReport`가 `/practice/setup`으로 보낸다(코드 확인). `/progress`는 `/history`로 넘긴다.
+`/practice/processing`, `/practice/result`, `/practice/result/nonverbal`, `/practice/complete`, `/practice/followup`, `/practice/retry`는 주로 백엔드 없이 화면을 보는 개발 미리보기(`npm run dev`, 「실험용 계정으로 시작」, 브라우저 안 예시 데이터) 흐름에서 쓴다. 위 UC 표에는 넣지 않았다. 서버 계정으로 녹화하면 `InterviewRoomView`가 업로드 뒤 `/history/:sessionId/:roundNumber`로 보내고, 꼬리질문·다시 답하기는 `ServerRoundReport`가 `/practice/setup`으로 보낸다(코드 확인). `/progress`는 `/history`로 넘긴다.
 
 ## 서버 내부 API (사용자 화면 없음)
 
