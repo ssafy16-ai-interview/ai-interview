@@ -19,6 +19,9 @@ MIN_POINTS_INSIDE = 3       # 손 관절 21개 중 3개 이상
 OCCLUSION_PALM_RATIO = 0.70
 GAP_MERGE_S = 0.4
 MIN_DURATION_S = 1.0
+# 프레임이 아예 오지 않은 틈(행 없음)은 이 길이 [임시] 까지 앞뒤 관측으로 잇는다. 브라우저는 vision 이 밀리면
+# 프레임을 건너뛰어 12-21 리허설에서는 16초 뒤부터 0.3~0.6초 간격(약 2fps)으로만 왔다(ai-02-behavior.md 9차).
+DROPPED_GAP_S = 1.0
 
 # Face Mesh 랜드마크 번호
 FOREHEAD_TOP, CHIN = 10, 152
@@ -109,21 +112,28 @@ class Segment:
 
 
 def to_segments(times_s: list[float], flags: list[bool], frame_s: float,
-                gap_s: float = GAP_MERGE_S, min_s: float = MIN_DURATION_S) -> list[Segment]:
+                gap_s: float = GAP_MERGE_S, min_s: float = MIN_DURATION_S,
+                dropped_gap_s: float = DROPPED_GAP_S) -> list[Segment]:
     """참인 프레임을 구간으로 묶는다. gap_s 이하로 끊긴 틈은 잇고, min_s 미만 구간은 버린다.
 
+    두 참 프레임 사이에 행이 하나도 없으면(프레임이 오지 않음) dropped_gap_s 까지 잇는다.
+    사이에 거짓 프레임이 있으면 관측했는데 아니었던 것이라 gap_s 만 쓴다.
     구간 끝은 마지막 참 프레임 시각 + frame_s(그 프레임이 화면에 있던 시간)다.
     """
     if len(times_s) != len(flags):
         raise ValueError("times_s 와 flags 길이가 다르다")
     raw: list[Segment] = []
+    seen_false = False
     for t, f in zip(times_s, flags):
         if not f:
+            seen_false = True
             continue
-        if raw and t - raw[-1].end_s <= gap_s + 1e-9:
+        hole = t - raw[-1].end_s if raw else None
+        if hole is not None and hole <= (gap_s if seen_false else max(gap_s, dropped_gap_s)) + 1e-9:
             raw[-1].end_s = t + frame_s
         else:
             raw.append(Segment(t, t + frame_s))
+        seen_false = False
     return [s for s in raw if s.duration_s + 1e-9 >= min_s]
 
 

@@ -116,5 +116,69 @@ class ReviewRegressionTest(unittest.TestCase):
         out = observe([row(1.0), row(1.0)])
         self.assertIn("summary", out)
 
+
+class DroppedFramesTest(unittest.TestCase):
+    """12-21 리허설(라운드 a251b8ac): 브라우저가 16초 뒤부터 약 2fps 로만 프레임을 보냈다.
+
+    빠진 프레임은 행이 아예 없다. 행이 없는 1초 이하의 틈은 앞뒤 관측으로 잇는다(관측했는데 행동이 없던 프레임은 잇지 않는다).
+    """
+
+    @staticmethod
+    def sparse(n_dense=40, until=10.0, step=0.6, **flags):
+        # 0~4초는 10fps(기준값), 그 뒤 until 까지 step 초 간격(리허설 실측 프레임 간격 0.5~0.6초). flags: 이름 → (시작, 끝) 초
+        times = [i / 10 for i in range(n_dense)]
+        t = n_dense / 10
+        while t < until:
+            times.append(round(t, 3))
+            t += step
+        out = []
+        for tt in times:
+            kw = {}
+            for name, (a, b) in flags.items():
+                on = a <= tt < b
+                if name == "yaw":
+                    kw["yaw"] = 30.0 if on else 0.0
+                elif name == "near":
+                    kw.update(near=on, region="chin_cheek" if on else None, points=10 if on else 0)
+                else:
+                    kw[name] = on
+            out.append(row(tt, **kw))
+        return out
+
+    def events(self, rows, kind):
+        return [(e["start_ms"], e["end_ms"]) for e in observe(rows)["events"] if e["type"] == kind]
+
+    def test_sparse_frames_keep_head_turn_chin_rest_and_hair(self):
+        # 리허설 재현: 고개 돌림·턱 괴기·머리 만지기를 0.6초 간격 프레임으로만 봤다
+        rows = self.sparse(until=16.0, yaw=(5.0, 7.5), near=(8.0, 11.0), hair=(12.0, 13.5))
+        self.assertEqual(self.events(rows, "HEAD_TURN"), [(5200, 7100)])
+        self.assertEqual(self.events(rows, "HAND_NEAR_FACE"), [(8200, 10700)])
+        # 한 동작이 프레임 하나짜리 조각으로 쪼개지거나 사라지지 않는다
+        self.assertEqual(self.events(rows, "HAIR_TOUCH"), [(12400, 13100)])
+
+    def test_observed_frame_without_behavior_still_splits(self):
+        # 0.4초 간격으로 참·거짓·참·참: 거짓 프레임은 관측한 것이라 그 앞뒤를 잇지 않는다
+        rows = [row(i / 10) for i in range(40)] + [row(t, hair=h) for t, h in
+                                                   ((5.0, True), (5.4, False), (5.8, True), (6.2, True), (6.6, False))]
+        self.assertEqual(self.events(rows, "HAIR_TOUCH"), [(5800, 6300)])
+
+    def test_long_drop_is_not_bridged(self):
+        # 1초 넘게 프레임이 오지 않은 틈은 잇지 않는다: 1.5초 간격이면 고개 돌림 구간을 만들지 않는다
+        rows = self.sparse(until=12.0, step=1.5, yaw=(4.0, 12.0))
+        self.assertEqual(self.events(rows, "HEAD_TURN"), [])
+
+    def test_sparse_quality_reports_real_fps(self):
+        # 이어 붙인 유효 구간의 fps 는 실제 도착 fps(2fps)라 LOW_FPS 가 붙는다(전에는 프레임마다 0.1초 구간이라 10fps 로 보였다)
+        rows = [row(i / 2) for i in range(20)]
+        q = {x["metric_key"]: x for x in observe(rows)["quality"]}["HAIR_TOUCH"]
+        self.assertEqual(q["valid_intervals"], [[0, 9600]])
+        self.assertIn("LOW_FPS", q["quality_flags"])
+
+    def test_face_loss_rows_are_not_bridged(self):
+        # 행이 있는데 얼굴이 없는 프레임은 관측 못 함으로 남는다(이어 붙이지 않는다)
+        rows = [row(i / 2, face=i != 5) for i in range(10)]
+        q = observe(rows)["quality"][0]
+        self.assertEqual(len(q["valid_intervals"]), 2)
+
 if __name__ == "__main__":
     unittest.main()
