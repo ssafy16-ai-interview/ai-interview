@@ -5,6 +5,10 @@ import type { InterviewPreparation } from './preparation.ts'
 import { previewPhase, type PreviewScenario } from './capture.ts'
 
 export const ANSWER_LIMIT_SECONDS = 300
+// 카메라 촬영 답변 시간은 이 네 가지 중에서만 고른다. MP4 업로드는 영상 길이로 정하므로 ANSWER_LIMIT_SECONDS까지 허용한다.
+export const ANSWER_TIME_OPTIONS = [30, 60, 90, 120] as const
+export type AnswerTimeOption = typeof ANSWER_TIME_OPTIONS[number]
+export const DEFAULT_ANSWER_TIME: AnswerTimeOption = 120
 export const QUESTION_LIMIT = 2000
 export const FOLLOWUP_LIMIT = 2
 const RETRY_LIMIT = 3
@@ -52,6 +56,16 @@ export function remainingSeconds(deadline: number, now: number) {
 
 export function formatTime(seconds: number) {
   return [Math.floor(seconds / 60), seconds % 60].map(part => String(part).padStart(2, '0')).join(':')
+}
+
+export function isAnswerTimeOption(value: unknown): value is AnswerTimeOption {
+  return ANSWER_TIME_OPTIONS.some(option => option === value)
+}
+
+export function answerTimeLabel(seconds: number) {
+  const minutes = Math.floor(seconds / 60)
+  const rest = seconds % 60
+  return [minutes ? `${minutes}분` : '', rest ? `${rest}초` : ''].filter(Boolean).join(' ')
 }
 
 export const useInterviewPractice = defineStore('interview-practice', () => {

@@ -12,7 +12,8 @@ import { checkRecordedVideo, MAX_MP4_MIB } from '../features/interview/recordedV
 import { sessionApi, type CreatedSession, type ServerSession, type SessionInput } from '../features/interview/sessionApi'
 import { uploadAnswerVideo } from '../features/interview/videoUpload'
 import {
-  ANSWER_LIMIT_SECONDS, QUESTION_LIMIT, deviceLabels, deviceMessages, sampleQuestions, useInterviewPractice,
+  ANSWER_TIME_OPTIONS, DEFAULT_ANSWER_TIME, QUESTION_LIMIT, answerTimeLabel, deviceLabels, deviceMessages, isAnswerTimeOption,
+  sampleQuestions, useInterviewPractice, type AnswerTimeOption,
 } from '../features/interview/practice'
 
 const router = useRouter()
@@ -23,8 +24,8 @@ const auth = usePreviewAuth()
 const questionSource = ref<'sample' | 'custom'>(practice.preparedQuestion ? 'custom' : 'sample')
 const sample = ref<string>(sampleQuestions[0])
 const customQuestion = ref(practice.preparedQuestion)
-const answerLimit = ref(120)
-const validLimit = computed(() => Number.isInteger(answerLimit.value) && answerLimit.value >= 30 && answerLimit.value <= ANSWER_LIMIT_SECONDS)
+const answerLimit = ref<AnswerTimeOption>(DEFAULT_ANSWER_TIME)
+const validLimit = computed(() => isAnswerTimeOption(answerLimit.value))
 const busy = ref(false)
 const startError = ref('')
 const pendingSession = ref<ServerSession | null>(null)
@@ -322,8 +323,10 @@ async function cancelPending() {
           </select>
         </label>
         <label v-if="!retry && !followup && !uploadingFile" class="field">
-          <span>답변 시간 (초)</span>
-          <input v-model.number="answerLimit" type="number" min="30" max="300" step="1" :disabled="busy">
+          <span>답변 시간</span>
+          <select v-model="answerLimit" :disabled="busy">
+            <option v-for="seconds in ANSWER_TIME_OPTIONS" :key="seconds" :value="seconds">{{ answerTimeLabel(seconds) }}</option>
+          </select>
         </label>
         <label v-if="!storesVideo" class="field">
           <span>분석 미리보기 시나리오</span>
