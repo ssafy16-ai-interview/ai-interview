@@ -39,13 +39,23 @@ export type NewRoundInput =
   | { kind: 'FOLLOWUP'; parent_round_id: string; expected_report_id: string }
   | { kind: 'RETRY'; retry_of_round_id: string }
 export interface BehaviorScene { source_type: 'BEHAVIOR'; start_ms: number; end_ms: number }
+/** 언어 카드의 근거 발화. 서버가 저장 때 검증한 전사 구간이고, 시각은 녹화 시작 기준 전사 구간의 값이다. */
+export interface TranscriptEvidence { source_type: 'TRANSCRIPT'; span_id: string; start_ms: number; end_ms: number; text: string }
+export interface TranscriptSpan { span_id: string; sequence: number; start_ms: number; end_ms: number; text: string }
+export interface ReportItem {
+  id: string
+  category: string
+  observation: string
+  explanation: string
+  suggestion: string
+  evidence?: (BehaviorScene | TranscriptEvidence)[]
+}
 export interface ServerReport {
   report_id: string
   status: 'PARTIAL' | 'READY'
   summary: string
   strengths: string[]
-  items: { id: string; category: string; observation: string; explanation: string; suggestion: string;
-    evidence?: BehaviorScene[] }[]
+  items: ReportItem[]
   versions?: { model: string }
   metric_comparisons?: MetricComparison[]
 }
@@ -123,7 +133,7 @@ export const sessionApi = {
   roundStatus: (id: string) => request<RoundStatus>(`/rounds/${encodeURIComponent(id)}/status`),
   report: (id: string) => request<ServerReport>(`/rounds/${encodeURIComponent(id)}/report`),
   transcript: (id: string) => request<{
-    spans: { span_id: string; text: string }[]
+    spans: TranscriptSpan[]
     speech_metrics?: SpeechMetrics | null
     previous_answer_comparison?: PreviousAnswerComparison | null
   }>(`/rounds/${encodeURIComponent(id)}/transcript`),

@@ -1,8 +1,13 @@
 // 가입 없이 보는 샘플 보고서(/sample)의 고정 데이터. 답변·피드백·관측은 모두 합성한 예시다(AGENTS.md 2절).
 // 말하기 지표와 비언어 문장은 손으로 적지 않고 실제 서비스와 같은 규칙으로 아래 함수가 계산한다.
+// 언어 카드의 근거 발화도 실제 API 처럼 전사 구간을 id 로 골라 그 구간의 글과 시각을 그대로 쓴다.
+import type { TranscriptEvidence } from '../interview/sessionApi.ts'
+import { clock } from '../report/languageEvidence.ts'
+
+export { clock }
 
 export interface SampleSpan {
-  id: string
+  span_id: string
   start_ms: number
   end_ms: number
   text: string
@@ -15,12 +20,13 @@ export interface SampleSpeechMetrics {
   long_silence_count: number
 }
 
-/** 실제 API 의 언어 피드백 카드와 같은 모양(observation·explanation·suggestion). */
+/** 실제 API 의 언어 피드백 카드와 같은 모양(observation·explanation·suggestion·근거 발화). */
 export interface SampleImprovement {
   id: string
   observation: string
   explanation: string
   suggestion: string
+  evidence: TranscriptEvidence[]
 }
 
 export interface SampleBehaviorEvent {
@@ -106,30 +112,25 @@ export function nonverbalCardsOf(events: readonly SampleBehaviorEvent[]) {
   })
 }
 
-export function clock(ms: number) {
-  const seconds = Math.floor(ms / 1000)
-  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
-}
-
 const spans: SampleSpan[] = [
-  { id: 's1', start_ms: 600, end_ms: 7800, text: '네, 팀 프로젝트로 만든 스터디 모임 예약 서비스에서 있었던 일입니다.' },
-  { id: 's2', start_ms: 8200, end_ms: 16900, text: '발표 전에 부하 테스트를 했는데, 모임 목록 조회 응답이 2초 넘게 걸렸습니다.' },
-  { id: 's3', start_ms: 17300, end_ms: 22000, text: '음, 처음에는 서버 사양 문제라고 생각했습니다.' },
-  { id: 's4', start_ms: 22400, end_ms: 31500, text: '그런데 쿼리 로그를 켜 보니까 목록 한 번에 쿼리가 수십 개씩 나가고 있었습니다.' },
-  { id: 's5', start_ms: 35000, end_ms: 43600, text: '어, 모임마다 참여자 수를 따로 조회하는 N+1 문제였습니다.' },
-  { id: 's6', start_ms: 44000, end_ms: 53800, text: '제가 조회 쿼리를 맡아서, 참여자 수를 조인과 그룹 바이로 한 번에 가져오도록 바꿨습니다.' },
-  { id: 's7', start_ms: 54200, end_ms: 60900, text: '목록 화면에 필요한 값만 담는 응답 객체도 따로 만들었습니다.' },
-  { id: 's8', start_ms: 61300, end_ms: 68400, text: '그 결과 같은 조건에서 응답 시간이 2초대에서 0.3초 정도로 줄었습니다.' },
-  { id: 's9', start_ms: 68800, end_ms: 74600, text: '음, 이 일로 느릴 때는 쿼리부터 측정해 보는 습관이 생겼습니다.' },
+  { span_id: 's1', start_ms: 600, end_ms: 7800, text: '네, 팀 프로젝트로 만든 스터디 모임 예약 서비스에서 있었던 일입니다.' },
+  { span_id: 's2', start_ms: 8200, end_ms: 16900, text: '발표 전에 부하 테스트를 했는데, 모임 목록 조회 응답이 2초 넘게 걸렸습니다.' },
+  { span_id: 's3', start_ms: 17300, end_ms: 22000, text: '음, 처음에는 서버 사양 문제라고 생각했습니다.' },
+  { span_id: 's4', start_ms: 22400, end_ms: 31500, text: '그런데 쿼리 로그를 켜 보니까 목록 한 번에 쿼리가 수십 개씩 나가고 있었습니다.' },
+  { span_id: 's5', start_ms: 35000, end_ms: 43600, text: '어, 모임마다 참여자 수를 따로 조회하는 N+1 문제였습니다.' },
+  { span_id: 's6', start_ms: 44000, end_ms: 53800, text: '제가 조회 쿼리를 맡아서, 참여자 수를 조인과 그룹 바이로 한 번에 가져오도록 바꿨습니다.' },
+  { span_id: 's7', start_ms: 54200, end_ms: 60900, text: '목록 화면에 필요한 값만 담는 응답 객체도 따로 만들었습니다.' },
+  { span_id: 's8', start_ms: 61300, end_ms: 68400, text: '그 결과 같은 조건에서 응답 시간이 2초대에서 0.3초 정도로 줄었습니다.' },
+  { span_id: 's9', start_ms: 68800, end_ms: 74600, text: '음, 이 일로 느릴 때는 쿼리부터 측정해 보는 습관이 생겼습니다.' },
 ]
 
 /** 같은 질문에 먼저 답했던 합성 답변. 지표 비교에만 쓴다. */
 const previousSpans: SampleSpan[] = [
-  { id: 'p1', start_ms: 900, end_ms: 6200, text: '음, 스터디 예약 서비스를 만들 때 조회가 느렸던 적이 있습니다.' },
-  { id: 'p2', start_ms: 6800, end_ms: 13000, text: '어, 그래서 쿼리를 좀 고쳐서 빠르게 만들었습니다.' },
-  { id: 'p3', start_ms: 16400, end_ms: 23500, text: '음, 정확히는 참여자 수를 가져오는 부분이 문제였던 것 같습니다.' },
-  { id: 'p4', start_ms: 24000, end_ms: 30200, text: '어, 조인으로 바꿔서 한 번에 가져오게 했고요.' },
-  { id: 'p5', start_ms: 34100, end_ms: 40000, text: '음, 그래서 속도가 많이 빨라졌습니다.' },
+  { span_id: 'p1', start_ms: 900, end_ms: 6200, text: '음, 스터디 예약 서비스를 만들 때 조회가 느렸던 적이 있습니다.' },
+  { span_id: 'p2', start_ms: 6800, end_ms: 13000, text: '어, 그래서 쿼리를 좀 고쳐서 빠르게 만들었습니다.' },
+  { span_id: 'p3', start_ms: 16400, end_ms: 23500, text: '음, 정확히는 참여자 수를 가져오는 부분이 문제였던 것 같습니다.' },
+  { span_id: 'p4', start_ms: 24000, end_ms: 30200, text: '어, 조인으로 바꿔서 한 번에 가져오게 했고요.' },
+  { span_id: 'p5', start_ms: 34100, end_ms: 40000, text: '음, 그래서 속도가 많이 빨라졌습니다.' },
 ]
 
 const behaviorEvents: SampleBehaviorEvent[] = [
@@ -138,18 +139,26 @@ const behaviorEvents: SampleBehaviorEvent[] = [
   { metric_key: 'GAZE_AWAY', start_ms: 22600, end_ms: 24000 },
 ]
 
+/** 서버 ReportController 처럼 인용한 전사 구간을 시간순으로, 구간의 글·시각 그대로 근거로 붙인다. */
+function evidenceOf(...ids: string[]): TranscriptEvidence[] {
+  return spans.filter(span => ids.includes(span.span_id)).sort((a, b) => a.start_ms - b.start_ms)
+    .map(({ span_id, start_ms, end_ms, text }) => ({ source_type: 'TRANSCRIPT', span_id, start_ms, end_ms, text }))
+}
+
 const improvements: SampleImprovement[] = [
   {
     id: 'result-measure',
     observation: '줄어든 응답 시간을 어떻게 측정했는지가 빠져 있어요.',
     explanation: '응답 시간이 2초대에서 0.3초 정도로 줄었다고 했지만, 어떤 도구로 어떤 조건에서 잰 값인지는 말하지 않았어요. 숫자가 있는 결과일수록 측정 방법을 묻는 질문이 이어지기 쉬워요.',
     suggestion: '결과 문장 뒤에 측정 도구와 조건을 한 문장 덧붙여 보세요. 실제로 확인한 조건만 말하면 돼요.',
+    evidence: evidenceOf('s8'),
   },
   {
     id: 'root-cause',
-    observation: '원인을 좁힌 과정이 한 문장으로 끝나요.',
-    explanation: '서버 사양을 의심했다가 쿼리 로그를 보고 N+1 문제로 넘어가는데, 로그에서 무엇을 보고 쿼리가 원인이라고 판단했는지는 드러나지 않아요.',
+    observation: '원인을 좁힌 과정이 짧게 지나가요.',
+    explanation: '쿼리가 수십 개씩 나간다는 것을 본 뒤 바로 N+1 문제라고 결론 내려, 모임마다 참여자 수를 따로 조회한다는 것을 어떻게 확인했는지는 드러나지 않아요.',
     suggestion: '로그에서 확인한 사실 하나를 말한 뒤 원인으로 넘어가 보세요. 문제를 푸는 순서가 더 잘 보여요.',
+    evidence: evidenceOf('s4', 's5'),
   },
 ]
 

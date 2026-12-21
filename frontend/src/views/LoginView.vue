@@ -17,6 +17,7 @@ const pending = ref(false)
 // 첫 화면의 보고서 미리보기는 샘플 보고서(/sample)와 같은 합성 데이터에서 가져온다.
 const preview = {
   improvement: sampleReport.improvements[0].observation,
+  evidence: sampleReport.improvements[0].evidence[0],
   scene: sampleReport.nonverbal[0],
   fillers: [sampleReport.previousSpeech.filler_count, sampleReport.speech.filler_count],
   silences: [sampleReport.previousSpeech.long_silence_count, sampleReport.speech.long_silence_count],
@@ -50,7 +51,7 @@ function enterDemo() {
         <p class="intro-copy">공고와 자기소개서로 질문을 만들고 웹캠으로 답하면, 답변 전사와 행동 관측을 바탕으로 보고서를 만들어요.</p>
         <figure class="intro-specimen">
           <dl>
-            <div><dt>언어 피드백</dt><dd>{{ preview.improvement }}</dd></div>
+            <div><dt>언어 피드백</dt><dd>{{ preview.improvement }}<span class="intro-evidence">근거 발화 {{ clock(preview.evidence.start_ms) }} “{{ preview.evidence.text }}”</span></dd></div>
             <div><dt>비언어 피드백</dt><dd>고개를 숙인 순간 {{ preview.scene.count }}번, {{ clock(preview.scene.scene.start_ms) }} 장면부터 영상으로 다시 보기</dd></div>
             <div><dt>다시 답변 비교</dt><dd>군말 {{ preview.fillers[0] }}회에서 {{ preview.fillers[1] }}회, 3초 이상 침묵 {{ preview.silences[0] }}회에서 {{ preview.silences[1] }}회</dd></div>
           </dl>
@@ -132,6 +133,7 @@ function enterDemo() {
 .intro-specimen dl > div { display: grid; grid-template-columns: 7.2em minmax(0, 1fr); gap: 12px; align-items: baseline; }
 .intro-specimen dt { color: #c9dccd; font-size: .84rem; font-weight: 650; }
 .intro-specimen dd { margin: 0; font-size: .98rem; font-weight: 600; line-height: 1.5; font-variant-numeric: tabular-nums; }
+.intro-specimen .intro-evidence { display: block; margin-top: 3px; color: #e2ece2; font-size: .86rem; font-weight: 450; }
 .intro-specimen figcaption { margin-top: 12px; padding-top: 10px; border-top: 1px solid rgb(255 253 248 / 18%); color: #c9dccd; font-size: .82rem; }
 
 .intro-flow { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin: 0; padding: 0; list-style: none; counter-reset: flow; }

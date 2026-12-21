@@ -1,10 +1,13 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { useRoute } from 'vue-router'
+import AnswerTranscript from '../components/AnswerTranscript.vue'
 import AppButton from '../components/AppButton.vue'
 import AppDialog from '../components/AppDialog.vue'
+import LanguageImprovementCard from '../components/LanguageImprovementCard.vue'
 import { usePreviewAuth } from '../features/auth/preview'
-import { clock, sampleReport as report } from '../features/sample/sampleReport'
+import { citedSpanIds, prioritized } from '../features/report/languageEvidence'
+import { clock, sampleReport as report, type SampleImprovement } from '../features/sample/sampleReport'
 
 // 실제 보고서(ServerRoundReport.vue)와 같은 항목·순서로 그린다. 이 화면은 API를 부르지 않고,
 // 모든 값은 합성 데이터와 그 데이터에서 계산한 값이다.
@@ -17,6 +20,15 @@ const difference = new Intl.NumberFormat('ko-KR', { maximumFractionDigits: 1, si
 const answerDate = new Intl.DateTimeFormat('ko-KR', { dateStyle: 'medium' })
 const sourcesOpen = ref(false)
 const followupOpen = ref(false)
+const improvements = prioritized(report.improvements)
+const citedSpans = citedSpanIds(report.improvements)
+const answerTranscript = ref<InstanceType<typeof AnswerTranscript>>()
+
+// 실제 보고서와 같은 카드. 샘플에는 영상이 없어 「이 부분 다시 보기」는 눌리지 않는다.
+function improvementProps(card: SampleImprovement) {
+  const { observation, explanation, suggestion, evidence } = card
+  return { observation, explanation, suggestion, evidence, replay: 'disabled' as const, replayNote: '샘플에는 영상이 없어요' }
+}
 
 const comparisonRows = [
   { label: '발화 시간', previous: report.previousSpeech.speaking_ms / 1000, current: report.speech.speaking_ms / 1000, unit: '초' },
@@ -51,6 +63,21 @@ function feedbackLink(toNonverbal: boolean) {
         <div class="review-content">
           <template v-if="!nonverbal">
             <section class="panel"><h2>종합 피드백</h2><p>{{ report.summary }}</p></section>
+            <section v-if="improvements.lead" class="panel" aria-labelledby="lead-improvement-heading">
+              <h2 id="lead-improvement-heading">가장 먼저 고칠 점</h2>
+              <LanguageImprovementCard v-bind="improvementProps(improvements.lead)" lead
+                @locate="answerTranscript?.reveal($event)" />
+            </section>
+            <section v-if="improvements.rest.length" class="panel" aria-labelledby="more-improvements-heading">
+              <h2 id="more-improvements-heading">더 고칠 점</h2>
+              <div class="sample-improvement-list">
+                <LanguageImprovementCard v-for="card in improvements.rest" :key="card.id" v-bind="improvementProps(card)"
+                  @locate="answerTranscript?.reveal($event)" />
+              </div>
+            </section>
+            <section class="panel">
+              <h2>잘한 점</h2><ul><li v-for="strength in report.strengths" :key="strength">{{ strength }}</li></ul>
+            </section>
             <section class="panel" aria-labelledby="speech-metrics-heading">
               <h2 id="speech-metrics-heading">말하기 지표</h2>
               <dl class="sample-metrics">
@@ -82,12 +109,9 @@ function feedbackLink(toNonverbal: boolean) {
                 <span id="previous-report-note" class="muted">샘플에서는 열 수 없어요</span>
               </div>
             </section>
-            <section class="panel"><h2>답변 전문</h2><p class="answer-transcript">{{ report.transcript }}</p></section>
-            <section class="panel">
-              <h2>잘한 점</h2><ul><li v-for="strength in report.strengths" :key="strength">{{ strength }}</li></ul>
-            </section>
-            <section v-for="card in report.improvements" :key="card.id" class="panel">
-              <h2>{{ card.observation }}</h2><p>{{ card.explanation }}</p><p>{{ card.suggestion }}</p>
+            <section class="panel" aria-labelledby="answer-transcript-heading">
+              <h2 id="answer-transcript-heading">답변 전문</h2>
+              <AnswerTranscript ref="answerTranscript" :spans="report.spans" :cited="citedSpans" />
             </section>
 
             <section class="panel" aria-labelledby="sample-coach-heading">
@@ -179,6 +203,9 @@ function feedbackLink(toNonverbal: boolean) {
 .comparison-table :is(th, td) { padding: .5rem; text-align: left; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .sample-inline-action { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
 .sample-inline-action .muted { font-size: .88rem; }
+
+.sample-improvement-list { display: grid; gap: 24px; }
+.sample-improvement-list > * + * { padding-top: 24px; border-top: 1px solid var(--border); }
 
 .sample-chat { display: grid; gap: 16px; margin: 16px 0 0; padding: 0; list-style: none; }
 .sample-chat > li > p { margin-top: 4px; }
