@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import AppButton from './AppButton.vue'
+import { COACH_HEADING, COACH_HELP, COACH_QUESTION_LIMIT, COACH_SUGGESTIONS, coachSuggestionState } from '../features/interview/coachChat'
 import { sessionRequest } from '../features/interview/sessionApi'
 
 const props = defineProps<{ reportId: string }>()
@@ -19,6 +20,8 @@ const messages = ref<Message[]>([])
 const question = ref('')
 const busy = ref(false)
 const error = ref('')
+const loaded = ref(false)
+const loadFailed = ref(false)
 const citations = ref<Record<string, Citation[]>>({})
 const openedSource = ref('')
 const citationError = ref('')
@@ -28,6 +31,9 @@ let unmounted = false
 // AI 코치 답은 ai-worker 가 조금씩 저장한다. 끝날 때까지 메시지 상태를 다시 받아 이어 보여 준다.
 const working = ['QUEUED', 'GENERATING', 'RETRY_WAIT']
 const answering = computed(() => messages.value.some(message => working.includes(message.status)))
+const suggestions = computed(() => coachSuggestionState({
+  loaded: loaded.value, loadFailed: loadFailed.value, messageCount: messages.value.length, busy: busy.value, answering: answering.value,
+}))
 
 function schedulePoll() {
   window.clearTimeout(pollTimer)
@@ -97,12 +103,16 @@ onMounted(async () => {
     conversation.value = page.items[0]
     await load()
   } catch {
+    loadFailed.value = true
     error.value = '저장된 질문을 불러오지 못했어요.'
+  } finally {
+    loaded.value = true
   }
 })
 
-async function send() {
-  const text = question.value.trim()
+// 직접 쓴 질문과 제안 질문 모두 같은 길로 보낸다. AI 응답 동의(CHAT_AI)는 서버가 대화 생성·질문 전송마다 확인한다.
+async function send(suggested?: string) {
+  const text = (suggested ?? question.value).trim()
   if (!text || busy.value || answering.value) return
   error.value = ''
   busy.value = true
@@ -120,7 +130,7 @@ async function send() {
     })
     await load()
     pending = undefined
-    question.value = ''
+    if (suggested === undefined) question.value = ''
   } catch (failure) {
     error.value = failure instanceof Error ? failure.message : '질문을 전송하지 못했어요.'
   } finally {
@@ -131,8 +141,15 @@ async function send() {
 
 <template>
   <section class="panel">
-    <h2>보고서에 질문하기</h2>
-    <p class="muted">저장된 보고서와 면접 가이드를 근거로 답해요. 답의 [번호]는 인용 근거 순서예요.</p>
+    <h2>{{ COACH_HEADING }}</h2>
+    <p class="muted">{{ COACH_HELP }}</p>
+    <div v-if="suggestions.show" class="coach-suggestions" role="group" aria-label="이런 질문으로 시작해 보세요">
+      <p class="muted">이런 질문으로 시작해 보세요</p>
+      <div class="actions">
+        <AppButton v-for="item in COACH_SUGGESTIONS" :key="item" variant="secondary" :disabled="suggestions.disabled"
+          @click="send(item)">{{ item }}</AppButton>
+      </div>
+    </div>
     <ol v-if="messages.length" class="report-stack" aria-live="polite">
       <li v-for="message in messages" :key="message.id">
         <strong>{{ speaker(message) }}</strong>
@@ -147,21 +164,28 @@ async function send() {
           </AppButton>
           <template v-if="openedSource === message.id">
             <p v-if="citationError" role="alert">{{ citationError }}</p>
-            <ul v-else-if="citations[message.id]?.length">
+            <ol v-else-if="citations[message.id]?.length" class="coach-sources">
               <li v-for="source in citations[message.id]" :key="source.id">
                 <strong>{{ source.source_type === 'KNOWLEDGE' ? '면접 가이드' : '내 보고서' }} · {{ source.title }}</strong>
                 <blockquote>{{ source.excerpt }}</blockquote>
               </li>
-            </ul>
+            </ol>
             <p v-else-if="!citations[message.id]" role="status">인용 근거를 불러오는 중이에요.</p>
           </template>
         </template>
       </li>
     </ol>
-    <form class="form" @submit.prevent="send">
-      <label class="field">내 질문<textarea v-model="question" rows="2" maxlength="2000" :disabled="busy"></textarea></label>
+    <form class="form" @submit.prevent="send()">
+      <label class="field">내 질문<textarea v-model="question" rows="2" :maxlength="COACH_QUESTION_LIMIT" :disabled="busy"></textarea></label>
       <AppButton type="submit" :disabled="busy || answering || !question.trim()">질문 보내기</AppButton>
       <p v-if="error" class="form-error" role="alert">{{ error }}</p>
     </form>
   </section>
 </template>
+
+<style scoped>
+.coach-suggestions { display: grid; gap: 8px; margin-block: 14px 18px; }
+.coach-suggestions .muted { font-size: .88rem; }
+.coach-suggestions .button { min-height: 40px; padding: 8px 14px; border-color: var(--border); border-radius: 999px; font-weight: 600; text-align: left; }
+.coach-sources { padding-inline-start: 1.4em; }
+</style>
