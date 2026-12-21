@@ -44,7 +44,7 @@ export async function analyzeOriginal(ticket: VisionTicket, signal: AbortSignal)
           resolve()
         } else if (message?.type === 'error') {
           if (message.code === 'ANALYZER_BUSY') fail('분석 서버가 다른 영상을 처리 중이에요. 잠시 뒤 다시 시도해 주세요.')
-          else if (message.code === 'INVALID_MP4') fail('재생 가능한 영상과 말소리가 들어 있는 MP4 파일을 선택해 주세요.')
+          else if (message.code === 'INVALID_MP4') fail('재생 가능한 영상과 소리가 함께 녹음된 MP4 파일을 선택해 주세요.')
           else unavailable()
         }
       }, options)
