@@ -60,7 +60,8 @@ export interface MetricComparison {
 }
 export interface SpeechMetrics {
   speaking_ms: number
-  syllables_per_min: number
+  /** 발화가 없으면 서버(SpeechMetrics)가 null 로 보낸다. 0 으로 보이지 않는다(POL-20). */
+  syllables_per_min: number | null
   filler_count: number
   long_silence_count: number
 }

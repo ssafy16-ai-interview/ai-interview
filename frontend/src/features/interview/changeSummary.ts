@@ -10,9 +10,20 @@ export interface ChangeRow {
   label: string
   previous: number | null | undefined
   current: number | null | undefined
-  /** 숫자 뒤에 붙는 단위. 표와 문장이 같은 단위를 쓴다. */
+  /** 표에서 숫자 뒤에 붙는 단위. */
   unit: string
   kind: ChangeKind
+  /** 문장에서 쓰는 말. 표 라벨이 명사형(「고개 돌림」)이라 그대로 주어로 쓰면 어색한 지표에 준다. */
+  phrase?: ChangePhrase
+}
+
+export interface ChangePhrase {
+  /** 문장의 주어. 예: 고개를 돌린 횟수 */
+  subject: string
+  /** 숫자 앞에 붙는 말. 예: '분당 ' */
+  prefix?: string
+  /** 문장에서 숫자 뒤에 붙는 단위. 없으면 표 단위를 쓴다. */
+  unit?: string
 }
 
 const VERBS: Record<ChangeKind, readonly [up: string, down: string]> = {
@@ -33,6 +44,11 @@ function shown(value: number) {
   return Number(value.toFixed(1))
 }
 
+/** 서버가 비워 보낸 ms 를 0초로 바꾸지 않는다(POL-20). */
+export function secondsOf(ms: number | null | undefined) {
+  return measured(ms) ? ms / 1000 : null
+}
+
 export function formatChangeValue(value: number | null | undefined, unit: string) {
   return measured(value) ? `${number.format(shown(value))}${unit}` : '측정 못 함'
 }
@@ -43,16 +59,40 @@ export function formatChangeDifference(row: ChangeRow) {
   return `${difference.format(shown(shown(row.current) - shown(row.previous)))}${row.unit === '%' ? '%p' : row.unit}`
 }
 
+/**
+ * 비언어 지표(contracts/openapi/internal.yaml MetricKey, V7__nonverbal_metrics.sql)를 문장에서 부르는 말.
+ * 횟수 지표는 「…한 횟수」, 비율 지표는 「…한 시간 비율」로 쓴다. 표는 DB 라벨을 그대로 보인다.
+ */
+export const NONVERBAL_ACTIONS: Readonly<Record<string, string>> = {
+  HAND_NEAR_FACE: '얼굴 쪽으로 손이 간',
+  HEAD_TURN: '고개를 돌린',
+  HEAD_DOWN: '고개를 숙인',
+  GAZE_AWAY: '시선이 벗어난',
+  HAIR_TOUCH: '머리를 만진',
+  GLASSES_TOUCH: '안경을 고쳐 쓴',
+  HEAD_DIRECTION_CHANGE: '고개를 흔든',
+  BODY_SWAY: '몸이 흔들린',
+  SMILE: '미소 지은',
+  BROW_DOWN: '미간을 찌푸린',
+}
+
 /** 보고서 API 의 비언어 지표 비교 줄. 서버가 비교할 수 없다고 한 줄(정의 버전 변경 등)은 값이 있어도 비교하지 않는다. */
-export function nonverbalChangeRow(row: Pick<MetricComparison, 'label' | 'unit' | 'value' | 'baseline_value' | 'result'>): ChangeRow {
+export function nonverbalChangeRow(
+  row: Pick<MetricComparison, 'metric_key' | 'label' | 'unit' | 'value' | 'baseline_value' | 'result'>,
+): ChangeRow {
   const comparable = row.result !== 'NOT_COMPARABLE' && row.unit !== 'RUBRIC'
-  const scale = row.unit === 'RATIO' ? 100 : 1
+  const ratio = row.unit === 'RATIO'
+  const scale = ratio ? 100 : 1
+  const action = NONVERBAL_ACTIONS[row.metric_key]
+  // 모르는 지표(새로 추가된 정의)는 라벨을 「…」 지표로 감싸 조사가 어긋나지 않게 한다.
+  const name = action ? `${action} ${ratio ? '시간 비율' : '횟수'}` : `「${row.label}」 지표`
   return {
     label: row.label,
     previous: comparable && measured(row.baseline_value) ? row.baseline_value * scale : null,
     current: comparable && measured(row.value) ? row.value * scale : null,
-    unit: row.unit === 'RATIO' ? '%' : '회/분',
+    unit: ratio ? '%' : '회/분',
     kind: 'count',
+    phrase: ratio ? { subject: name } : { subject: name, prefix: '분당 ', unit: '회' },
   }
 }
 
@@ -69,8 +109,8 @@ function finalConsonant(text: string): 'none' | 'rieul' | 'other' {
   return 'none'
 }
 
-function subject(label: string, topic: boolean) {
-  const name = label.replace(/\s*\([^)]*\)$/, '')
+function subject(row: ChangeRow, topic: boolean) {
+  const name = row.phrase?.subject ?? row.label.replace(/\s*\([^)]*\)$/, '')
   const batchim = finalConsonant(name) !== 'none'
   return name + (topic ? (batchim ? '은' : '는') : (batchim ? '이' : '가'))
 }
@@ -102,9 +142,10 @@ export function describeChange(rows: readonly ChangeRow[], limit = 3): string | 
   }
   return [...groups].map(([verb, items], order) => {
     const clauses = items.map(({ row, previous, current }) => {
+      const unit = row.phrase?.unit ?? row.unit
       // 「음절/분」처럼 긴 단위는 앞 숫자에서 생략한다: 203에서 216음절/분으로
-      const from = `${number.format(previous)}${row.unit.includes('/') ? '' : row.unit}`
-      return `${subject(row.label, order > 0)} ${from}에서 ${towards(`${number.format(current)}${row.unit}`)}`
+      const from = `${row.phrase?.prefix ?? ''}${number.format(previous)}${unit.includes('/') ? '' : unit}`
+      return `${subject(row, order > 0)} ${from}에서 ${towards(`${number.format(current)}${unit}`)}`
     })
     return `${order === 0 ? '이전 답변보다 ' : ''}${clauses.join(', ')} ${verb}.`
   }).join(' ')

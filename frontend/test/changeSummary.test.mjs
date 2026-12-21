@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { describeChange, formatChangeDifference, formatChangeValue, nonverbalChangeRow } from '../src/features/interview/changeSummary.ts'
+import { readFileSync } from 'node:fs'
+import { describeChange, formatChangeDifference, formatChangeValue, NONVERBAL_ACTIONS, nonverbalChangeRow, secondsOf } from '../src/features/interview/changeSummary.ts'
 
 const row = (label, previous, current, unit, kind = 'count') => ({ label, previous, current, unit, kind })
 
@@ -43,6 +44,9 @@ test('a metric missing on either side is skipped, never read as 0', () => {
   assert.equal(describeChange([]), null)
   assert.equal(formatChangeValue(null, '음절/분'), '측정 못 함')
   assert.equal(formatChangeDifference(row('말 속도', null, 216, '음절/분', 'speed')), '비교할 수 없음')
+  assert.equal(secondsOf(null), null)
+  assert.equal(secondsOf(67700), 67.7)
+  assert.equal(formatChangeValue(secondsOf(undefined), '초'), '측정 못 함')
 })
 
 test('rounds like the table (one decimal place) for the sentence, equality and the difference column', () => {
@@ -58,7 +62,6 @@ test('rounds like the table (one decimal place) for the sentence, equality and t
 
 test('Korean particles follow the last syllable or digit reading', () => {
   assert.equal(describeChange([row('말 속도', 213, 216, '음절/분', 'speed')]), '이전 답변보다 말 속도가 213에서 216음절/분으로 빨라졌어요.')
-  assert.equal(describeChange([row('얼굴에 손이 감', 3, 1, '회/분')]), '이전 답변보다 얼굴에 손이 감이 3에서 1회/분으로 줄었어요.')
   assert.equal(describeChange([row('자연스러운 미소', 12, 18, '%')]), '이전 답변보다 자연스러운 미소가 12%에서 18%로 늘었어요.')
   assert.equal(describeChange([row('미간 찌푸림(참고값)', 10, 4, '%')]), '이전 답변보다 미간 찌푸림이 10%에서 4%로 줄었어요.')
 })
@@ -70,10 +73,59 @@ test('nonverbal API rows keep units, scale ratios to %, and drop rows the server
     { metric_key: 'GAZE_AWAY', label: '시선 이탈', unit: 'COUNT_PER_MIN', value: 3, baseline_value: 1, result: 'NOT_COMPARABLE' },
     { metric_key: 'HEAD_DOWN', label: '고개 숙임', unit: 'COUNT_PER_MIN', value: null, baseline_value: 1, result: 'PENDING_CRITERIA' },
   ].map(nonverbalChangeRow)
-  assert.deepEqual(rows[0], { label: '고개 돌림', previous: 2.1, current: 0.8, unit: '회/분', kind: 'count' })
+  assert.deepEqual(rows[0], {
+    label: '고개 돌림', previous: 2.1, current: 0.8, unit: '회/분', kind: 'count',
+    phrase: { subject: '고개를 돌린 횟수', prefix: '분당 ', unit: '회' },
+  })
   assert.equal(rows[2].previous, null)
   assert.equal(rows[3].current, null)
   assert.equal(formatChangeDifference(rows[1]), '+6%p')
   assert.equal(formatChangeDifference(rows[2]), '비교할 수 없음')
-  assert.equal(describeChange(rows), '이전 답변보다 고개 돌림이 2.1에서 0.8회/분으로 줄었어요. 자연스러운 미소는 12%에서 18%로 늘었어요.')
+  assert.equal(describeChange(rows), '이전 답변보다 고개를 돌린 횟수가 분당 2.1회에서 0.8회로 줄었어요. 미소 지은 시간 비율은 12%에서 18%로 늘었어요.')
+})
+
+// V7__nonverbal_metrics.sql 의 라벨과 단위. 표는 이 라벨을 그대로 쓰고, 문장은 행동 표현을 쓴다.
+const NONVERBAL = [
+  ['HAND_NEAR_FACE', '얼굴에 손이 감', 'COUNT_PER_MIN', '얼굴 쪽으로 손이 간 횟수가', '얼굴 쪽으로 손이 간 횟수는'],
+  ['HEAD_TURN', '고개 돌림', 'COUNT_PER_MIN', '고개를 돌린 횟수가', '고개를 돌린 횟수는'],
+  ['HEAD_DOWN', '고개 숙임', 'COUNT_PER_MIN', '고개를 숙인 횟수가', '고개를 숙인 횟수는'],
+  ['GAZE_AWAY', '시선 이탈', 'COUNT_PER_MIN', '시선이 벗어난 횟수가', '시선이 벗어난 횟수는'],
+  ['HAIR_TOUCH', '머리 만지기', 'COUNT_PER_MIN', '머리를 만진 횟수가', '머리를 만진 횟수는'],
+  ['GLASSES_TOUCH', '안경 고쳐 쓰기', 'COUNT_PER_MIN', '안경을 고쳐 쓴 횟수가', '안경을 고쳐 쓴 횟수는'],
+  ['HEAD_DIRECTION_CHANGE', '고개 흔들림', 'COUNT_PER_MIN', '고개를 흔든 횟수가', '고개를 흔든 횟수는'],
+  ['BODY_SWAY', '몸 흔들림', 'COUNT_PER_MIN', '몸이 흔들린 횟수가', '몸이 흔들린 횟수는'],
+  ['SMILE', '자연스러운 미소', 'RATIO', '미소 지은 시간 비율이', '미소 지은 시간 비율은'],
+  ['BROW_DOWN', '미간 찌푸림(참고값)', 'RATIO', '미간을 찌푸린 시간 비율이', '미간을 찌푸린 시간 비율은'],
+]
+
+test('every nonverbal metric in the vision contract has a sentence phrase', () => {
+  const contract = readFileSync(new URL('../../contracts/openapi/internal.yaml', import.meta.url), 'utf8')
+  const keys = contract.match(/MetricKey:[\s\S]*?enum: \[([^\]]+)\]/)[1].split(',').map(key => key.trim())
+  assert.deepEqual([...keys].sort(), Object.keys(NONVERBAL_ACTIONS).sort())
+  const migration = readFileSync(new URL('../../backend/api/src/main/resources/db/migration/V7__nonverbal_metrics.sql', import.meta.url), 'utf8')
+  for (const [key, label, unit] of NONVERBAL) {
+    assert.ok(migration.includes(`'${key}',`) && migration.includes(`'${label}',`), key)
+    assert.match(migration, new RegExp(`'${key}',[^\\n]*'${unit}'`), key)
+  }
+  assert.deepEqual(NONVERBAL.map(([key]) => key).sort(), [...keys].sort())
+})
+
+test('each nonverbal metric reads as natural Korean with the right particles, units and verbs', () => {
+  for (const [metric_key, label, unit, asSubject, asTopic] of NONVERBAL) {
+    const ratio = unit === 'RATIO'
+    const [before, after] = ratio ? [0.12, 0.05] : [3, 1]
+    const changeRow = nonverbalChangeRow({ metric_key, label, unit, value: after, baseline_value: before, result: 'PENDING_CRITERIA' })
+    const values = ratio ? '12%에서 5%로' : '분당 3회에서 1회로'
+    assert.equal(describeChange([changeRow]), `이전 답변보다 ${asSubject} ${values} 줄었어요.`)
+    // 두 번째 문장(다른 방향)에서는 은/는
+    const other = row('군말', 1, 4, '회')
+    assert.equal(describeChange([other, changeRow]), `이전 답변보다 군말이 1회에서 4회로 늘었어요. ${asTopic} ${values} 줄었어요.`)
+    assert.equal(formatChangeDifference(changeRow), ratio ? '-7%p' : '-2회/분')
+    assert.doesNotMatch(describeChange([changeRow]), new RegExp(label.replace(/[()]/g, '\\$&')))
+  }
+})
+
+test('an unknown nonverbal metric falls back to a quoted label so particles stay grammatical', () => {
+  const unknown = nonverbalChangeRow({ metric_key: 'NEW_METRIC', label: '어깨 들썩임', unit: 'COUNT_PER_MIN', value: 2, baseline_value: 1, result: 'PENDING_CRITERIA' })
+  assert.equal(describeChange([unknown]), '이전 답변보다 「어깨 들썩임」 지표가 분당 1회에서 2회로 늘었어요.')
 })

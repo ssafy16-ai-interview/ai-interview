@@ -50,6 +50,8 @@ test('sample comparison summary uses the same helper and states only measured ch
   const view = readFileSync(new URL('../src/views/SampleReportView.vue', import.meta.url), 'utf8')
   assert.match(view, /describeChange\(comparisonRows\)/)
   assert.doesNotMatch(view, /판정 기준 검증 전/)
+  // 측정 못 한 값을 0으로 채우지 않는다(POL-20)
+  assert.doesNotMatch(view, /\?\? 0|speaking_ms \/ 1000/)
 })
 
 test('nonverbal sentences count events and report the first one like the server cards', () => {

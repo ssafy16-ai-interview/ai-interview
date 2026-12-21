@@ -4,7 +4,7 @@ import { useRoute } from 'vue-router'
 import AppButton from '../components/AppButton.vue'
 import AppDialog from '../components/AppDialog.vue'
 import { usePreviewAuth } from '../features/auth/preview'
-import { describeChange, formatChangeDifference, formatChangeValue, type ChangeRow } from '../features/interview/changeSummary'
+import { describeChange, formatChangeDifference, formatChangeValue, secondsOf, type ChangeRow } from '../features/interview/changeSummary'
 import { clock, sampleReport as report } from '../features/sample/sampleReport'
 
 // 실제 보고서(ServerRoundReport.vue)와 같은 항목·순서로 그린다. 이 화면은 API를 부르지 않고,
@@ -13,13 +13,12 @@ const auth = usePreviewAuth()
 const route = useRoute()
 const nonverbal = computed(() => route.query.feedback === 'nonverbal')
 const start = computed(() => auth.user ? { name: 'practice-preparation' } : { name: 'signup' })
-const number = new Intl.NumberFormat('ko-KR', { maximumFractionDigits: 1 })
 const answerDate = new Intl.DateTimeFormat('ko-KR', { dateStyle: 'medium' })
 const sourcesOpen = ref(false)
 const followupOpen = ref(false)
 
 const comparisonRows: ChangeRow[] = [
-  { label: '발화 시간', previous: report.previousSpeech.speaking_ms / 1000, current: report.speech.speaking_ms / 1000, unit: '초', kind: 'duration' },
+  { label: '발화 시간', previous: secondsOf(report.previousSpeech.speaking_ms), current: secondsOf(report.speech.speaking_ms), unit: '초', kind: 'duration' },
   { label: '말 속도', previous: report.previousSpeech.syllables_per_min, current: report.speech.syllables_per_min, unit: '음절/분', kind: 'speed' },
   { label: '군말', previous: report.previousSpeech.filler_count, current: report.speech.filler_count, unit: '회', kind: 'count' },
   { label: '3초 이상 침묵', previous: report.previousSpeech.long_silence_count, current: report.speech.long_silence_count, unit: '회', kind: 'count' },
@@ -55,10 +54,10 @@ function feedbackLink(toNonverbal: boolean) {
             <section class="panel" aria-labelledby="speech-metrics-heading">
               <h2 id="speech-metrics-heading">말하기 지표</h2>
               <dl class="sample-metrics">
-                <div><dt>발화 시간</dt><dd>{{ number.format(report.speech.speaking_ms / 1000) }}초</dd></div>
-                <div><dt>말 속도</dt><dd>{{ number.format(report.speech.syllables_per_min ?? 0) }}음절/분</dd></div>
-                <div><dt>군말</dt><dd>{{ report.speech.filler_count }}회</dd></div>
-                <div><dt>3초 이상 침묵</dt><dd>{{ report.speech.long_silence_count }}회</dd></div>
+                <div><dt>발화 시간</dt><dd>{{ formatChangeValue(secondsOf(report.speech.speaking_ms), '초') }}</dd></div>
+                <div><dt>말 속도</dt><dd>{{ formatChangeValue(report.speech.syllables_per_min, '음절/분') }}</dd></div>
+                <div><dt>군말</dt><dd>{{ formatChangeValue(report.speech.filler_count, '회') }}</dd></div>
+                <div><dt>3초 이상 침묵</dt><dd>{{ formatChangeValue(report.speech.long_silence_count, '회') }}</dd></div>
               </dl>
               <p class="muted">전사에서 인식한 발화 구간 기준이며, 침묵은 발화 사이에서 셉니다.</p>
             </section>

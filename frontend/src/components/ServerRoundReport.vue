@@ -6,7 +6,7 @@ import AppDialog from './AppDialog.vue'
 import BehaviorScenePreview from './BehaviorScenePreview.vue'
 import ReportChat from './ReportChat.vue'
 import { openPlayback, sessionApi, type FollowupStatus, type NewRoundInput, type PreviousAnswerComparison, type RoundStatus, type ServerReport, type SpeechMetrics } from '../features/interview/sessionApi'
-import { describeChange, formatChangeDifference, formatChangeValue, nonverbalChangeRow, type ChangeRow } from '../features/interview/changeSummary'
+import { describeChange, formatChangeDifference, formatChangeValue, nonverbalChangeRow, secondsOf, type ChangeRow } from '../features/interview/changeSummary'
 
 const props = defineProps<{ nonverbal?: boolean }>()
 const route = useRoute()
@@ -24,7 +24,7 @@ const comparisonRows = computed((): ChangeRow[] => {
   const previous = previousAnswer.value?.speech_metrics
   if (!current || !previous) return []
   return [
-    { label: '발화 시간', previous: previous.speaking_ms / 1000, current: current.speaking_ms / 1000, unit: '초', kind: 'duration' },
+    { label: '발화 시간', previous: secondsOf(previous.speaking_ms), current: secondsOf(current.speaking_ms), unit: '초', kind: 'duration' },
     { label: '말 속도', previous: previous.syllables_per_min, current: current.syllables_per_min, unit: '음절/분', kind: 'speed' },
     { label: '군말', previous: previous.filler_count, current: current.filler_count, unit: '회', kind: 'count' },
     { label: '3초 이상 침묵', previous: previous.long_silence_count, current: current.long_silence_count, unit: '회', kind: 'count' },
@@ -286,10 +286,10 @@ watch(() => [route.params.sessionId, route.params.roundNumber, refresh.value], a
             <section v-if="speechMetrics && !mockReport" class="panel" aria-labelledby="speech-metrics-heading">
               <h2 id="speech-metrics-heading">말하기 지표</h2>
               <dl class="speech-metrics">
-                <div><dt>발화 시간</dt><dd>{{ speechNumber.format(speechMetrics.speaking_ms / 1000) }}초</dd></div>
-                <div><dt>말 속도</dt><dd>{{ speechNumber.format(speechMetrics.syllables_per_min) }}음절/분</dd></div>
-                <div><dt>군말</dt><dd>{{ speechMetrics.filler_count }}회</dd></div>
-                <div><dt>3초 이상 침묵</dt><dd>{{ speechMetrics.long_silence_count }}회</dd></div>
+                <div><dt>발화 시간</dt><dd>{{ formatChangeValue(secondsOf(speechMetrics.speaking_ms), '초') }}</dd></div>
+                <div><dt>말 속도</dt><dd>{{ formatChangeValue(speechMetrics.syllables_per_min, '음절/분') }}</dd></div>
+                <div><dt>군말</dt><dd>{{ formatChangeValue(speechMetrics.filler_count, '회') }}</dd></div>
+                <div><dt>3초 이상 침묵</dt><dd>{{ formatChangeValue(speechMetrics.long_silence_count, '회') }}</dd></div>
               </dl>
               <p class="muted">전사에서 인식한 발화 구간 기준이며, 침묵은 발화 사이에서 셉니다.</p>
             </section>
