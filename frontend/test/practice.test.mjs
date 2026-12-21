@@ -200,3 +200,17 @@ test('a retry keeps the same question and has a separate three-attempt limit', a
   assert.equal(practice.prepareRetry(), false)
   assert.equal(practice.followupsUsed, 0)
 })
+
+test('leaving a practice keeps the typed preparation draft but forgets the confirmed question', () => {
+  const practice = useInterviewPractice(createPinia())
+  practice.preparation = { role: '백엔드 개발자', posting: '주요 업무\n- API 설계', introduction: '결제 API를 개선했습니다.', requirements: 'API 설계' }
+  practice.practiceRole = '백엔드 개발자'
+  practice.preparedQuestion = '결제 API 개선 경험을 설명해 주세요.'
+  practice.preparationConfirmed = true
+  practice.reset()
+  assert.equal(practice.preparation.posting, '주요 업무\n- API 설계')
+  assert.equal(practice.preparation.introduction, '결제 API를 개선했습니다.')
+  assert.equal(practice.preparationConfirmed, false)
+  assert.equal(practice.practiceRole, '')
+  assert.equal(practice.preparedQuestion, '')
+})

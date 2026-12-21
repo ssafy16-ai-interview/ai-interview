@@ -20,7 +20,7 @@ export const sampleQuestions = [
   '최근에 배운 것을 실제 과제에 적용했던 경험을 이야기해 주세요.',
 ] as const
 
-type DeviceError = 'permission' | 'missing' | 'unavailable' | 'unsupported' | 'ended'
+export type DeviceError = 'permission' | 'missing' | 'unavailable' | 'unsupported' | 'ended'
 export const deviceLabels = { camera: '카메라', microphone: '마이크' } as const
 type Device = keyof typeof deviceLabels
 export interface PracticeResult {
@@ -35,12 +35,25 @@ export interface PracticeResult {
   scenario?: PreviewScenario
 }
 
+// 운영체제·브라우저 이름 없이, 사용자가 바로 할 수 있는 일 하나만 적는다.
 export const deviceMessages: Record<DeviceError, string> = {
-  permission: '권한 요청이 차단됐어요. 사이트 설정과 Windows 개인정보 설정에서 접근을 확인해 주세요.',
-  missing: '연결된 장치를 찾지 못했어요. 연결을 확인한 뒤 다시 시도해 주세요.',
-  unavailable: '장치를 열지 못했어요. 이 장치를 사용 중인 다른 앱을 닫고 다시 시도해 주세요.',
-  unsupported: '이 환경에서 장치에 접근할 수 없어요. Chrome 또는 Edge에서 미리보기 주소를 직접 열어 보세요.',
-  ended: '연결이 끊겼어요. 장치를 다시 연결해 주세요.',
+  permission: '사용 권한이 차단돼 있어요. 브라우저 주소창 왼쪽의 사이트 설정에서 카메라·마이크를 허용한 뒤 다시 시도해 주세요.',
+  missing: '연결된 장치를 찾지 못했어요. 장치를 연결한 뒤 다시 시도해 주세요.',
+  unavailable: '장치를 열지 못했어요. 화상회의처럼 장치를 쓰고 있는 다른 프로그램을 닫고 다시 시도해 주세요.',
+  unsupported: '이 브라우저에서는 카메라·마이크를 쓸 수 없어요. 다른 브라우저에서 이 페이지를 열어 주세요.',
+  ended: '장치 연결이 끊겼어요. 연결 상태를 확인하고 다시 시도해 주세요.',
+}
+
+// 장치 점검이 막혔을 때 무엇을 권할지 정한다. 다시 시도는 권한·연결처럼 사용자가 고칠 수 있는 오류에만,
+// 영상 파일 답변은 이 차례가 파일 제출을 받을 때(fileAllowed)만 권한다.
+export function deviceRecovery(errors: readonly (DeviceError | null)[], state: { recorderAvailable: boolean; fileAllowed: boolean }) {
+  const found = errors.filter((error): error is DeviceError => error !== null)
+  const blocked = found.length > 0 || !state.recorderAvailable
+  return {
+    blocked,
+    retry: state.recorderAvailable && found.some(error => error !== 'unsupported'),
+    fileFallback: blocked && state.fileAllowed,
+  }
 }
 
 function getDeviceError(error: unknown): DeviceError {
@@ -288,7 +301,7 @@ export const useInterviewPractice = defineStore('interview-practice', () => {
     answerLimit.value = ANSWER_LIMIT_SECONDS
     serverRound.value = null
     rounds.value = []
-    preparation.value = { requirements: '', role: '', posting: '', introduction: '' }
+    // The typed posting and résumé text is a draft that outlives one practice; main.ts clears it on sign-out.
     preparationConfirmed.value = false
     practiceRole.value = ''
     preparedQuestion.value = ''

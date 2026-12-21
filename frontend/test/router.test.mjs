@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { createMemoryHistory } from 'vue-router'
-import { createAppRouter } from '../src/router.ts'
+import { createAppRouter, pageTitle, scrollBehavior } from '../src/router.ts'
 
 test('the four account screens resolve to their designated URLs', () => {
   const router = createAppRouter(createMemoryHistory())
@@ -58,4 +58,31 @@ test('saved interviews and their feedback have protected URLs', () => {
   assert.equal(feedback.meta.report, undefined)
   assert.deepEqual({ ...feedback.params }, { sessionId: 'session-id', roundNumber: '2' })
   assert.equal(feedback.query.feedback, 'nonverbal')
+})
+
+test('every named screen has its own tab title', () => {
+  const router = createAppRouter(createMemoryHistory())
+  for (const route of router.getRoutes()) {
+    if (!route.name) continue
+    assert.equal(typeof route.meta.title, 'string', String(route.name))
+    assert.match(pageTitle(route.meta), / · 면뽀$/u)
+  }
+  assert.equal(pageTitle(router.resolve('/history').meta), '내 면접 기록 · 면뽀')
+  assert.equal(pageTitle({}), '면뽀 · AI 면접 연습')
+})
+
+test('back and forward restore the position, anchors scroll to their target, new pages start at the top', () => {
+  const page = (path, hash = '') => ({ path, hash })
+  assert.deepEqual(scrollBehavior(page('/history'), page('/home'), { left: 0, top: 640 }), { left: 0, top: 640 })
+  assert.deepEqual(scrollBehavior(page('/home', '#content'), page('/home'), null), { el: '#content' })
+  assert.deepEqual(scrollBehavior(page('/history'), page('/home'), null), { top: 0 })
+  assert.equal(scrollBehavior(page('/history'), page('/history'), null), false)
+})
+
+test('the sample report is neither an account nor a guest route, so the guard lets everyone in', () => {
+  const sample = createAppRouter(createMemoryHistory()).resolve('/sample')
+  assert.equal(sample.name, 'sample-report')
+  assert.equal(sample.meta.account, undefined)
+  assert.equal(sample.meta.guest, undefined)
+  assert.equal(sample.meta.title, '샘플 보고서')
 })
