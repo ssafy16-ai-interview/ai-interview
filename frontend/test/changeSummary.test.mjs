@@ -29,7 +29,7 @@ test('keeps at most three of the largest relative changes, in table order, and n
   ])
   assert.equal(sentence, '이전 답변보다 말 속도가 200에서 260음절/분으로 빨라졌어요. 군말은 4회에서 2회로 줄었어요. 3초 이상 침묵은 0회에서 1회로 늘었어요.')
   assert.doesNotMatch(sentence, /좋아|나빠|개선|악화|잘했/)
-  assert.equal(describeChange([row('군말', 4, 2, '회'), row('3초 이상 침묵', 0, 1, '회')], 1), '이전 답변보다 3초 이상 침묵이 0회에서 1회로 늘었어요.')
+  assert.equal(describeChange([row('군말', 4, 2, '회'), row('3초 이상 침묵', 0, 1, '회')], { limit: 1 }), '이전 답변보다 3초 이상 침묵이 0회에서 1회로 늘었어요.')
 })
 
 test('equal values say 비슷했어요 only when nothing changed, and are left out otherwise', () => {
@@ -128,4 +128,12 @@ test('each nonverbal metric reads as natural Korean with the right particles, un
 test('an unknown nonverbal metric falls back to a quoted label so particles stay grammatical', () => {
   const unknown = nonverbalChangeRow({ metric_key: 'NEW_METRIC', label: '어깨 들썩임', unit: 'COUNT_PER_MIN', value: 2, baseline_value: 1, result: 'PENDING_CRITERIA' })
   assert.equal(describeChange([unknown]), '이전 답변보다 「어깨 들썩임」 지표가 분당 1회에서 2회로 늘었어요.')
+})
+
+test('the sentence names what it was compared against', () => {
+  assert.equal(describeChange([row('군말', 5, 3, '회')], { against: '지난 면접 답변' }), '지난 면접 답변보다 군말이 5회에서 3회로 줄었어요.')
+  assert.equal(describeChange([row('군말', 3, 3, '회')], { against: '지난 면접 답변' }), '지난 면접 답변과 비교한 수치가 모두 비슷했어요.')
+  assert.equal(describeChange([row('군말', 3, 3, '회')], { against: '바로 전 답변' }), '바로 전 답변과 비교한 수치가 모두 비슷했어요.')
+  assert.equal(describeChange([row('군말', 3, 3, '회')], { against: '지난 기록' }), '지난 기록과 비교한 수치가 모두 비슷했어요.')
+  assert.equal(describeChange([row('군말', 3, 3, '회')], { against: '전 회차' }), '전 회차와 비교한 수치가 모두 비슷했어요.')
 })

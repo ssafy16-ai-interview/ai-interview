@@ -30,7 +30,8 @@ const comparisonRows = computed((): ChangeRow[] => {
     { label: '3초 이상 침묵', previous: previous.long_silence_count, current: current.long_silence_count, unit: '회', kind: 'count' },
   ]
 })
-const speechChange = computed(() => describeChange(comparisonRows.value))
+// 언어 탭은 지난(완료된) 면접에서 같은 질문에 처음 답한 기록과 비교한다(ReportMapper.previousAnswer).
+const speechChange = computed(() => describeChange(comparisonRows.value, { against: '지난 면접 답변' }))
 const waiting = ref(true)
 const error = ref('')
 const refresh = ref(0)
@@ -56,7 +57,9 @@ const nonverbalComparisons = computed(() => (report.value?.metric_comparisons ??
   .filter(row => !speechMetricKeys.includes(row.metric_key)))
 // 판정 기준이 검증되지 않아(result 는 PENDING_CRITERIA) 판정 대신 보이는 두 값의 차이와 한 줄 요약만 보여 준다.
 const nonverbalChangeRows = computed(() => nonverbalComparisons.value.map(nonverbalChangeRow))
-const nonverbalChange = computed(() => describeChange(nonverbalChangeRows.value))
+// 비언어 탭은 같은 질문에 바로 전에 답한 기록(같은 면접의 다시 답변 포함)과 비교한다(ReportComparisonJob.previousReport).
+const nonverbalChange = computed(() => describeChange(nonverbalChangeRows.value, { against: '바로 전 답변' }))
+const nonverbalSkipped = computed(() => nonverbalChangeRows.value.some(row => row.previous == null || row.current == null))
 function metricValue(value: number | null, unit: string) {
   if (value === null) return '측정 못 함'
   return unit === 'RATIO' ? `${speechNumber.format(value * 100)}%` : `${speechNumber.format(value)}회/분`
@@ -297,7 +300,7 @@ watch(() => [route.params.sessionId, route.params.roundNumber, refresh.value], a
               <h2 id="previous-answer-heading">이전 답변 비교</h2>
               <template v-if="previousAnswer && comparisonRows.length">
                 <p v-if="speechChange" class="change-summary">{{ speechChange }}</p>
-                <p>같은 질문에 답한 {{ answerDate.format(new Date(previousAnswer.ended_at)) }} 기록과 비교했어요.</p>
+                <p>지난 면접({{ answerDate.format(new Date(previousAnswer.ended_at)) }})에서 같은 질문에 처음 답한 기록과 비교했어요.</p>
                 <div class="comparison-table">
                   <table>
                     <thead><tr><th scope="col">지표</th><th scope="col">이전</th><th scope="col">이번</th><th scope="col">차이</th></tr></thead>
@@ -315,7 +318,7 @@ watch(() => [route.params.sessionId, route.params.roundNumber, refresh.value], a
                   이전 보고서 열기
                 </AppButton>
               </template>
-              <p v-else class="muted">비교할 수 있는 같은 질문의 이전 기록이 아직 없어요.</p>
+              <p v-else class="muted">지난 면접에서 같은 질문에 처음 답한 기록이 있으면 여기서 말하기 지표를 비교해요.</p>
             </section>
             <section v-if="transcript" class="panel"><h2>답변 전문</h2><p class="answer-transcript">{{ transcript }}</p></section>
             <section v-if="report.strengths.length" class="panel">
@@ -349,6 +352,7 @@ watch(() => [route.params.sessionId, route.params.roundNumber, refresh.value], a
             aria-labelledby="nonverbal-comparison-heading">
             <h2 id="nonverbal-comparison-heading">같은 질문의 이전 답변과 비교</h2>
             <p v-if="nonverbalChange" class="change-summary">{{ nonverbalChange }}</p>
+            <p>같은 질문에 바로 전에 답한 기록(다시 답변 포함)과 비교했어요.</p>
             <div class="comparison-table">
               <table>
                 <thead><tr><th scope="col">지표</th><th scope="col">이전</th><th scope="col">이번</th><th scope="col">차이</th></tr></thead>
@@ -362,7 +366,9 @@ watch(() => [route.params.sessionId, route.params.roundNumber, refresh.value], a
                 </tbody>
               </table>
             </div>
-            <p class="muted">얼굴·손이 보인 시간 1분당 횟수예요. 좋아졌는지는 판단하지 않고 바뀐 수치만 보여 드려요.</p>
+            <p v-if="nonverbalSkipped" class="muted">한쪽에서 측정하지 못했거나 측정 기준이 바뀐 지표는 비교하지 않아요.</p>
+            <p class="muted">횟수는 얼굴·손이 보인 시간 1분당, 미소·미간은 얼굴이 보인 시간 중 그 표정이 나온 비율이에요.
+              좋아졌는지는 판단하지 않고 바뀐 수치만 보여 드려요.</p>
           </section>
           <ReportChat v-if="report && !props.nonverbal" :key="report.report_id" :report-id="report.report_id" />
         </div>

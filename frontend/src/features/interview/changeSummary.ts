@@ -121,14 +121,16 @@ function towards(text: string) {
 
 /**
  * 바뀐 지표 가운데 상대 변화가 큰 것부터 최대 limit 개를 골라 표 순서대로 한두 문장으로 쓴다.
+ * against 는 무엇과 비교했는지를 문장에 그대로 쓴다. 언어 탭(지난 면접의 같은 질문 첫 답변)과
+ * 비언어 탭(같은 질문에 바로 전에 답한 기록)은 비교 대상이 달라 각자 맞는 말을 준다.
  * 비교할 지표가 없으면 null, 모두 표에서 같은 값이면 「비슷했어요」 한 문장이다.
  */
-export function describeChange(rows: readonly ChangeRow[], limit = 3): string | null {
+export function describeChange(rows: readonly ChangeRow[], { against = '이전 답변', limit = 3 } = {}): string | null {
   const comparable = rows.flatMap((row, index) => measured(row.previous) && measured(row.current)
     ? [{ row, index, previous: shown(row.previous), current: shown(row.current) }] : [])
   if (!comparable.length) return null
   const changed = comparable.filter(item => item.previous !== item.current)
-  if (!changed.length) return '이전 답변과 비교한 수치가 모두 비슷했어요.'
+  if (!changed.length) return `${against}${finalConsonant(against) === 'none' ? '와' : '과'} 비교한 수치가 모두 비슷했어요.`
   const ratio = (item: typeof changed[number]) =>
     Math.abs(item.current - item.previous) / Math.max(Math.abs(item.previous), Math.abs(item.current))
   const picked = [...changed]
@@ -147,6 +149,6 @@ export function describeChange(rows: readonly ChangeRow[], limit = 3): string | 
       const from = `${row.phrase?.prefix ?? ''}${number.format(previous)}${unit.includes('/') ? '' : unit}`
       return `${subject(row, order > 0)} ${from}에서 ${towards(`${number.format(current)}${unit}`)}`
     })
-    return `${order === 0 ? '이전 답변보다 ' : ''}${clauses.join(', ')} ${verb}.`
+    return `${order === 0 ? `${against}보다 ` : ''}${clauses.join(', ')} ${verb}.`
   }).join(' ')
 }

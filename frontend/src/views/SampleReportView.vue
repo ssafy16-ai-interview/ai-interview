@@ -23,7 +23,7 @@ const comparisonRows: ChangeRow[] = [
   { label: '군말', previous: report.previousSpeech.filler_count, current: report.speech.filler_count, unit: '회', kind: 'count' },
   { label: '3초 이상 침묵', previous: report.previousSpeech.long_silence_count, current: report.speech.long_silence_count, unit: '회', kind: 'count' },
 ]
-const speechChange = describeChange(comparisonRows)
+const speechChange = describeChange(comparisonRows, { against: '지난 면접 답변' })
 
 function feedbackLink(toNonverbal: boolean) {
   return { name: 'sample-report', query: toNonverbal ? { feedback: 'nonverbal' } : {} }
@@ -64,7 +64,7 @@ function feedbackLink(toNonverbal: boolean) {
             <section class="panel" aria-labelledby="previous-answer-heading">
               <h2 id="previous-answer-heading">이전 답변 비교</h2>
               <p v-if="speechChange" class="change-summary">{{ speechChange }}</p>
-              <p>같은 질문에 답한 {{ answerDate.format(new Date(report.previousAnsweredAt)) }} 기록과 비교했어요.</p>
+              <p>지난 면접({{ answerDate.format(new Date(report.previousAnsweredAt)) }})에서 같은 질문에 처음 답한 기록과 비교했어요.</p>
               <div class="comparison-table">
                 <table>
                   <thead><tr><th scope="col">지표</th><th scope="col">이전</th><th scope="col">이번</th><th scope="col">차이</th></tr></thead>

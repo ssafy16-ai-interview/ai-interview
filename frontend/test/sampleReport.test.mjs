@@ -46,9 +46,10 @@ test('sample comparison summary uses the same helper and states only measured ch
     { label: '말 속도', previous: before.syllables_per_min, current: after.syllables_per_min, unit: '음절/분', kind: 'speed' },
     { label: '군말', previous: before.filler_count, current: after.filler_count, unit: '회', kind: 'count' },
     { label: '3초 이상 침묵', previous: before.long_silence_count, current: after.long_silence_count, unit: '회', kind: 'count' },
-  ]), '이전 답변보다 발화 시간이 30.7초에서 67.7초로 길어졌어요. 군말은 5회에서 3회로, 3초 이상 침묵은 2회에서 1회로 줄었어요.')
+  ], { against: '지난 면접 답변' }), '지난 면접 답변보다 발화 시간이 30.7초에서 67.7초로 길어졌어요. 군말은 5회에서 3회로, 3초 이상 침묵은 2회에서 1회로 줄었어요.')
   const view = readFileSync(new URL('../src/views/SampleReportView.vue', import.meta.url), 'utf8')
-  assert.match(view, /describeChange\(comparisonRows\)/)
+  assert.match(view, /describeChange\(comparisonRows, \{ against: '지난 면접 답변' \}\)/)
+  assert.match(view, /지난 면접\(.*\)에서 같은 질문에 처음 답한 기록과 비교했어요/)
   assert.doesNotMatch(view, /판정 기준 검증 전/)
   // 측정 못 한 값을 0으로 채우지 않는다(POL-20)
   assert.doesNotMatch(view, /\?\? 0|speaking_ms \/ 1000/)
