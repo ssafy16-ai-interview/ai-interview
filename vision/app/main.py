@@ -8,7 +8,8 @@
 2. {"type": "frame", ...} 다음에 JPEG 바이너리, {"type": "audio", ...} 다음에 PCM 바이너리 — 섞여서 반복
 3. {"type": "end"}                      녹화 종료
 vision → 브라우저: {"type": "ready"}, 잘못된 메시지마다 {"type": "error", "code"},
-마지막에 {"type": "done", "batches": n, "transcript_spans": k(음성을 받았을 때만)}
+마지막에 {"type": "done", "batches": n, "transcript_spans": k(음성을 받았을 때만)}.
+api 가 관찰이나 전사를 받지 않으면(전송 실패·2xx 아닌 응답) done 대신 {"type": "error", "code": "SEND_FAILED"} 뒤 1011 로 닫는다.
 vision → api: 관찰 배치(/observations) 다음에 전사(/transcripts). STT 는 녹화 중 20초 조각(DECISIONS 12-07).
 """
 
@@ -317,12 +318,20 @@ def create_app(settings: Settings | None = None, analyzer_factory: Callable[[], 
         if connected:
             for code in stt.new_errors():  # 마지막 메시지 뒤에 난 전사 실패도 done 전에 알린다
                 await ws.send_json({"type": "error", "code": code})
+        # api 가 4xx 로 거절해도 done 을 보내지 않는다(MP4 경로와 같다). 관찰이 거절되면 전사도 보내지 않는다
+        sent = False
         try:
-            await run_in_threadpool(sender, session.round_id, batches)
-            if transcript is not None:
-                await run_in_threadpool(transcript_sender, session.round_id, transcript)
+            statuses = await run_in_threadpool(sender, session.round_id, batches)
+            if _rejected(statuses):
+                log.warning("관찰 배치 거절 round=%s statuses=%s", session.round_id, statuses)
+            elif transcript is not None and _rejected(
+                    status := await run_in_threadpool(transcript_sender, session.round_id, transcript)):
+                log.warning("전사 거절 round=%s status=%s", session.round_id, status)
+            else:
+                sent = True
         except Exception:  # noqa: BLE001 - 전송 실패는 기록하고 클라이언트에 알린다
             log.exception("결과 전송 실패 round=%s", session.round_id)
+        if not sent:
             if connected:
                 await ws.send_json({"type": "error", "code": "SEND_FAILED"})
                 await _close(ws, 1011)
@@ -408,6 +417,13 @@ class _SttWorker:
     def _fail(self) -> None:
         self.failed = True
         self._errors.append("STT_UNAVAILABLE")
+
+
+def _rejected(status: object) -> bool:
+    """api 가 받지 않았는지(2xx 가 아닌 HTTP 상태). 상태가 아닌 값(보내지 않음·테스트 가짜)은 거절로 보지 않는다."""
+    if isinstance(status, list):
+        return any(_rejected(s) for s in status)
+    return isinstance(status, int) and not 200 <= status < 300
 
 
 def _message_type(text: str) -> str | None:
