@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
 
+import com.interviewcoach.api.media.AnalysisVideoSource;
 import java.security.SecureRandom;
 import java.time.Duration;
 import java.util.Base64;
@@ -27,9 +28,11 @@ class NonverbalOnlyReportTest {
     private final String session = id();
     private final String round = id();
     private final String stream = id();
+    private final String media = id();
 
     @Autowired JdbcTemplate sql;
     @Autowired InternalIntake intake;
+    @Autowired AnalysisVideoSource originals;
 
     @DynamicPropertySource
     static void signingKey(DynamicPropertyRegistry properties) {
@@ -54,8 +57,10 @@ class NonverbalOnlyReportTest {
         sql.update("DELETE s FROM transcript_spans s JOIN transcript_revisions t ON s.transcript_revision_id = t.id "
             + "WHERE t.round_id = ?", round);
         sql.update("DELETE FROM transcript_revisions WHERE round_id = ?", round);
+        sql.update("DELETE FROM media_assets WHERE round_id = ?", round);
         sql.update("DELETE FROM rounds WHERE id = ?", round);
         sql.update("DELETE FROM sessions WHERE id = ?", session);
+        sql.update("DELETE FROM consent_records WHERE user_id = ?", user);
         sql.update("DELETE FROM users WHERE id = ?", user);
     }
 
@@ -98,6 +103,38 @@ class NonverbalOnlyReportTest {
         assertThat(sql.queryForObject("SELECT JSON_CONTAINS(limitations, '\"LANGUAGE_UNAVAILABLE\"') FROM reports "
             + "WHERE round_id = ? AND status = 'READY'", Integer.class, round)).isEqualTo(1);
         assertThat(sql.queryForObject("SELECT COUNT(*) FROM reports WHERE round_id = ?", Integer.class, round)).isEqualTo(1);
+    }
+
+    @Test
+    void visionCanRetryTheMp4AfterLanguageFailureUntilNonverbalIsObserved() {
+        // MP4 조기 분석이 전사만 보내고 실패한 뒤 언어 평가가 실패했다. 브라우저는 원본으로 다시 분석을 요청한다.
+        insertRound("ANALYZING", "JSON_OBJECT('upload','SUCCEEDED','transcript','SUCCEEDED','language','QUEUED')");
+        sql.update("INSERT INTO consent_records (id, user_id, purpose, policy_version, accepted) "
+            + "VALUES (?, ?, 'RECORDING_STORAGE', 'test', TRUE)", id(), user);
+        sql.update("""
+            INSERT INTO media_assets (id, round_id, kind, mime_type, object_key, status, size_bytes, duration_ms, checksum)
+            VALUES (?, ?, 'ORIGINAL_VIDEO', 'video/mp4', ?, 'READY', 1024, 60000, REPEAT('a', 64))
+            """, media, round, "test/" + media + ".mp4");
+        String spoken = """
+            {"schema_version":"1","input_revision":1,"stream_id":"%s","model_version":"test",
+             "spans":[{"sequence":0,"start_ms":0,"end_ms":1000,"text":"답변입니다."}]}
+            """.formatted(stream);
+        intake.transcript(round, spoken);
+        // StoredAnalysisResultHandler 가 언어 평가 FAILED 결과로 남기는 상태(StoredAnalysisResultTest 에서 검증)
+        sql.update("UPDATE rounds SET status = 'FAILED', stage_status = JSON_SET(stage_status, '$.language', 'FAILED') "
+            + "WHERE id = ?", round);
+
+        assertThat(originals.available(round, media, 1)).isTrue();
+        assertThat(intake.transcript(round, spoken).duplicate()).isTrue();
+        assertThatThrownBy(() -> intake.transcript(round, spoken.replace(stream, id())))
+            .isInstanceOf(InternalIntake.Rejected.class);
+
+        intake.observations(round, observation());
+
+        awaitReady();
+        assertThat(sql.queryForObject("SELECT JSON_CONTAINS(limitations, '\"LANGUAGE_UNAVAILABLE\"') FROM reports "
+            + "WHERE round_id = ? AND status = 'READY'", Integer.class, round)).isEqualTo(1);
+        assertThat(originals.available(round, media, 1)).isFalse();
     }
 
     @Test

@@ -96,10 +96,12 @@ class InternalIntake {
         String model = text(body.path("model_version").isString() ? body.path("model_version").asString() : null, 100);
         JsonNode spans = body.path("spans");
         if (!spans.isArray() || spans.size() > 1000) throw new Rejected(422, "INVALID_SPAN", "spans 형식");
-        lockCurrent(roundId, revision, false);
-
         String id = UUID.nameUUIDFromBytes(("stt:" + roundId + ":" + stream).getBytes(StandardCharsets.UTF_8)).toString();
-        if (store.transcriptExists(id, roundId) > 0) return new Stored(id, true);
+        // vision 이 MP4 를 다시 분석하면 같은 stream 의 전사를 다시 보낸다. 언어 실패로 FAILED 가 된 라운드라도
+        // 이미 받은 전사의 재전송은 중복으로 받아야 vision 이 이어서 관측을 보낸다. 새 전사는 계속 거절한다.
+        boolean resent = store.transcriptExists(id, roundId) > 0;
+        lockCurrent(roundId, revision, resent);
+        if (resent) return new Stored(id, true);
         int previousStart = 0;
         for (int i = 0; i < spans.size(); i++) {
             JsonNode span = spans.get(i);
@@ -127,13 +129,13 @@ class InternalIntake {
     }
 
     /**
-     * 라운드가 FAILED 가 되는 것은 언어 평가 실패(기한 초과·발행 실패)뿐이다. 비언어 관측은 그 뒤에도 받아
-     * 비언어만의 READY 보고서를 만든다(NonverbalReports.assembleWithoutLanguage).
+     * 라운드가 FAILED 가 되는 것은 언어 평가 실패(결과 FAILED·기한 초과·발행 실패)뿐이다. 비언어 관측(과 이미 받은
+     * 전사의 재전송)은 그 뒤에도 받아 비언어만의 READY 보고서를 만든다(NonverbalReports.assembleWithoutLanguage).
      */
-    private void lockCurrent(String roundId, int revision, boolean observation) {
+    private void lockCurrent(String roundId, int revision, boolean acceptFailed) {
         var round = Ids.valid(roundId) ? store.lockRound(roundId) : null;
         if (round == null) throw new Rejected(404, "NOT_FOUND", "라운드가 없다");
-        boolean closed = CLOSED.contains(round.status()) && !(observation && "FAILED".equals(round.status()));
+        boolean closed = CLOSED.contains(round.status()) && !(acceptFailed && "FAILED".equals(round.status()));
         if (round.revision() != revision || closed) {
             throw new Rejected(409, "REVISION_CONFLICT", "최신 입력이 아니거나 끝난 라운드");
         }
