@@ -88,6 +88,13 @@ class CardEvidenceSmokeTest {
         out.add("이전과 현재 프롬프트 첫 회 판정 일치: "
             + agreement(runs.get(PREVIOUS).get(0).verdicts(), runs.get(LanguageFeedbackService.PROMPT_VERSION).get(0).verdicts()));
         out.add("");
+        out.add("## 이전과 현재 프롬프트에서 판정이 달라진 칸(첫 회)");
+        Map<Cell, Verdict> before = runs.get(PREVIOUS).get(0).verdicts();
+        Map<Cell, Verdict> after = runs.get(LanguageFeedbackService.PROMPT_VERSION).get(0).verdicts();
+        before.keySet().stream().filter(after::containsKey).filter(c -> before.get(c) != after.get(c))
+            .sorted(java.util.Comparator.comparing(Cell::answerId).thenComparing(Cell::key))
+            .forEach(c -> out.add("- " + c.answerId() + " " + c.key() + ": " + before.get(c) + " → " + after.get(c)));
+        out.add("");
         out.add("## 판정 분포(첫 회)");
         for (var e : runs.entrySet()) {
             Map<Verdict, Long> dist = e.getValue().get(0).verdicts().values().stream()
