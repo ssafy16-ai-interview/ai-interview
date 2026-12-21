@@ -12,7 +12,8 @@ interface ReportMapper {
     record Status(String id, String status, int revision, String stages, long elapsed,
                   String reportId, boolean languageRetryable, String originalMediaId) {}
     record Report(String id, int version, int revision, String status, String summary, String strengths,
-                  String limitations, String model, String prompt, String rubric, Integer observationRevision) {}
+                  String limitations, String model, String prompt, String rubric, Integer observationRevision,
+                  String transcriptId, String snapshot) {}
     record Card(String id, String category, String observation, String explanation, String suggestion, String metricKey) {}
     record Span(String span_id, int sequence, int start_ms, int end_ms, String text) implements SpeechMetrics.Span {
         @Override public int startMs() { return start_ms; }
@@ -40,7 +41,8 @@ interface ReportMapper {
 
     @Select("""
         SELECT id, version, input_revision, status, summary, strengths, limitations,
-               model_version, prompt_version, rubric_version, observation_revision
+               model_version, prompt_version, rubric_version, observation_revision,
+               transcript_revision_id, input_snapshot
         FROM reports WHERE round_id = #{round}
           AND ((#{version,jdbcType=INTEGER} IS NULL AND input_revision = #{revision}) OR version = #{version,jdbcType=INTEGER})
         ORDER BY version DESC LIMIT 1
@@ -101,4 +103,16 @@ interface ReportMapper {
         WHERE transcript_revision_id = #{transcript} ORDER BY sequence
         """)
     List<Span> spans(String transcript);
+
+    /**
+     * 언어 카드 근거로 쓸 수 있는 발화: 이 라운드의 확정 전사에 속한 구간만 시간순으로 돌려준다.
+     * 카드가 어느 구간을 인용했는지는 보고서 input_snapshot 의 verbal_source_span_ids(저장 때 검증한 id)에서 고른다.
+     */
+    @Select("""
+        SELECT s.id, s.sequence, s.start_ms, s.end_ms, s.text
+        FROM transcript_spans s JOIN transcript_revisions t ON t.id = s.transcript_revision_id
+        WHERE t.id = #{transcript} AND t.round_id = #{round} AND t.status = 'FINAL'
+        ORDER BY s.start_ms, s.sequence
+        """)
+    List<Span> evidenceSpans(@Param("round") String round, @Param("transcript") String transcript);
 }

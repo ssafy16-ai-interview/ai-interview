@@ -5,6 +5,10 @@ import com.interviewcoach.api.vision.NonverbalEvidence;
 import com.interviewcoach.common.speech.SpeechMetrics;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -42,8 +46,10 @@ class ReportController {
     record Report(String report_id, String round_id, int version, int input_revision, String status,
                   String summary, JsonNode strengths, List<Card> items, JsonNode limitations, Versions versions,
                   List<ReportMapper.MetricComparison> metric_comparisons) {}
+    /** evidence: 비언어 카드는 감지 장면(BEHAVIOR), 언어 카드는 저장 때 검증한 근거 발화(TRANSCRIPT). */
     record Card(String id, String category, String observation, String explanation, String suggestion,
-                List<NonverbalEvidence.Scene> evidence) {}
+                List<?> evidence) {}
+    record TranscriptEvidence(String source_type, String span_id, int start_ms, int end_ms, String text) {}
     record Versions(String model, String prompt, String rubric) {}
     record Transcript(int revision, List<ReportMapper.Span> spans, SpeechSummary speech_metrics,
                       PreviousAnswerComparison previous_answer_comparison) {}
@@ -76,7 +82,12 @@ class ReportController {
         var scenes = report.observationRevision() != null && row.originalMediaId() != null
                 && report.revision() == row.revision() && "READY".equals(report.status())
             ? evidence.scenesByMetric(id, report.observationRevision()) : Map.<String, NonverbalEvidence.Scene>of();
+        var spoken = transcriptEvidence(id, report);
         var cards = store.cards(report.id()).stream().map(card -> {
+            if ("VERBAL".equals(card.category())) {
+                return new Card(card.id(), card.category(), card.observation(), card.explanation(), card.suggestion(),
+                    spoken.getOrDefault(card.id(), List.of()));
+            }
             var metric = "NONVERBAL".equals(card.category())
                 ? NonverbalEvidence.metricOf(card.metricKey(), card.observation()) : null;
             var scene = metric == null ? null : scenes.get(metric);
@@ -84,7 +95,10 @@ class ReportController {
                 scene == null ? List.of() : List.of(scene));
         }).toList();
         var limitations = json.readTree(report.limitations());
-        if (cards.stream().anyMatch(card -> !card.evidence().isEmpty()) && limitations.isArray()) {
+        // 영상 근거 제한은 감지 장면이 붙었을 때만 걷어낸다. 근거 발화는 영상이 아니다.
+        boolean hasScenes = cards.stream().anyMatch(card -> card.evidence().stream()
+            .anyMatch(NonverbalEvidence.Scene.class::isInstance));
+        if (hasScenes && limitations.isArray()) {
             var flags = json.createArrayNode();
             for (var flag : limitations) if (!"VIDEO_EVIDENCE_UNAVAILABLE".equals(flag.asString())) flags.add(flag);
             limitations = flags;
@@ -92,6 +106,29 @@ class ReportController {
         return ApiResponses.success(200, new Report(report.id(), id, report.version(), report.revision(),
             report.status(), report.summary(), json.readTree(report.strengths()), cards,
             limitations, new Versions(report.model(), report.prompt(), report.rubric()), store.comparisons(report.id())));
+    }
+
+    /**
+     * 언어 카드별 근거 발화. 저장 때(StoredAnalysisResultHandler) 전사에 있는지 검증한 span id 만 snapshot 에 남고,
+     * 여기서도 이 라운드의 보고서 전사에 실제로 있는 구간만 붙인다. 시각은 LLM 이 아니라 전사 구간의 값이다.
+     */
+    private Map<String, List<TranscriptEvidence>> transcriptEvidence(String round, ReportMapper.Report report) {
+        if (report.transcriptId() == null || report.snapshot() == null) return Map.of();
+        var cited = json.readTree(report.snapshot()).path("verbal_source_span_ids");
+        if (!cited.isObject() || cited.isEmpty()) return Map.of();
+        Map<String, ReportMapper.Span> spans = new HashMap<>();
+        for (var span : store.evidenceSpans(round, report.transcriptId())) spans.put(span.span_id(), span);
+        Map<String, List<TranscriptEvidence>> byCard = new HashMap<>();
+        for (String card : cited.propertyNames()) {
+            var ids = new LinkedHashSet<String>();
+            for (var source : cited.path(card)) if (source.isString()) ids.add(source.asString());
+            var quoted = new ArrayList<ReportMapper.Span>();
+            for (String span : ids) if (spans.containsKey(span)) quoted.add(spans.get(span));
+            quoted.sort(Comparator.comparingInt(ReportMapper.Span::start_ms).thenComparingInt(ReportMapper.Span::sequence));
+            byCard.put(card, quoted.stream().map(span -> new TranscriptEvidence("TRANSCRIPT", span.span_id(),
+                span.start_ms(), span.end_ms(), span.text())).toList());
+        }
+        return byCard;
     }
 
     @GetMapping("/{id}/transcript")

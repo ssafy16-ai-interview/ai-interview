@@ -6,9 +6,9 @@ import { citationExcerpt, clock, FOLLOWUP_GUIDE, nonverbalCardsOf, sampleReport,
 
 test('speech metrics follow the server rules: merged overlap, 3s silences, Hangul syllables and filler words', () => {
   const metrics = speechMetricsOf([
-    { id: 'b', start_ms: 1000, end_ms: 3000, text: '음, 네 그렇습니다' },
-    { id: 'a', start_ms: 0, end_ms: 2000, text: '어 A1' },
-    { id: 'c', start_ms: 6000, end_ms: 7000, text: '그 음음 저' },
+    { span_id: 'b', start_ms: 1000, end_ms: 3000, text: '음, 네 그렇습니다' },
+    { span_id: 'a', start_ms: 0, end_ms: 2000, text: '어 A1' },
+    { span_id: 'c', start_ms: 6000, end_ms: 7000, text: '그 음음 저' },
   ])
   assert.deepEqual(metrics, { speaking_ms: 4000, syllables_per_min: 180, filler_count: 3, long_silence_count: 1 })
   assert.deepEqual(speechMetricsOf([]), { speaking_ms: 0, syllables_per_min: null, filler_count: 0, long_silence_count: 0 })
@@ -22,7 +22,7 @@ test('sample transcript is ordered, shown as plain lines, and quoted strengths c
   assert.ok(sampleReport.spans.at(-1).end_ms <= sampleReport.answerMs)
   assert.equal(sampleReport.transcript, sampleReport.spans.map(span => span.text).join('\n'))
   for (const item of sampleReport.improvements) {
-    assert.deepEqual(Object.keys(item).sort(), ['explanation', 'id', 'observation', 'suggestion'])
+    assert.deepEqual(Object.keys(item).sort(), ['evidence', 'explanation', 'id', 'observation', 'suggestion'])
   }
   const transcript = sampleReport.transcript
   for (const strength of sampleReport.strengths) {
@@ -84,4 +84,28 @@ test('coach citations have the server shape and quote the report card and the re
   assert.ok(source.includes(`# ${guide.title}\n\n${FOLLOWUP_GUIDE.text}`))
   assert.ok(FOLLOWUP_GUIDE.text.includes(guide.excerpt))
   assert.match(guide.excerpt, /확실한 범위/)
+})
+
+test('sample language evidence has the API shape and quotes whole transcript spans with their own times', () => {
+  const byId = new Map(sampleReport.spans.map(span => [span.span_id, span]))
+  // 운영처럼 근거가 붙은 카드와 붙지 않은 카드가 모두 있다.
+  assert.ok(sampleReport.improvements.some(card => card.evidence.length > 0))
+  assert.ok(sampleReport.improvements.some(card => card.evidence.length === 0))
+  for (const card of sampleReport.improvements) {
+    card.evidence.forEach((source, index) => {
+      assert.deepEqual(Object.keys(source).sort(), ['end_ms', 'source_type', 'span_id', 'start_ms', 'text'])
+      assert.equal(source.source_type, 'TRANSCRIPT')
+      const span = byId.get(source.span_id)
+      assert.ok(span, source.span_id)
+      assert.equal(source.text, span.text)
+      assert.equal(source.start_ms, span.start_ms)
+      assert.equal(source.end_ms, span.end_ms)
+      assert.ok(sampleReport.transcript.includes(source.text))
+      assert.ok(source.end_ms <= sampleReport.answerMs)
+      if (index) assert.ok(card.evidence[index - 1].start_ms <= source.start_ms)
+    })
+  }
+  // 첫 카드는 결과 문장을 근거로 든다. 첫 화면 미리보기도 이 근거를 쓴다.
+  assert.deepEqual(sampleReport.improvements[0].evidence.map(source => clock(source.start_ms)), ['1:01'])
+  assert.match(sampleReport.improvements[0].evidence[0].text, /0\.3초/)
 })
