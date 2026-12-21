@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import { computed, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import AnalysisProgress from './AnalysisProgress.vue'
 import AppButton from './AppButton.vue'
 import AppDialog from './AppDialog.vue'
 import BehaviorScenePreview from './BehaviorScenePreview.vue'
 import ReportChat from './ReportChat.vue'
+import { STATUS_POLL_LIMIT_MS } from '../features/interview/analysisProgress'
 import { openPlayback, sessionApi, type FollowupStatus, type NewRoundInput, type PreviousAnswerComparison, type RoundStatus, type ServerReport, type SpeechMetrics } from '../features/interview/sessionApi'
 
 const props = defineProps<{ nonverbal?: boolean }>()
@@ -238,7 +240,7 @@ watch(() => [route.params.sessionId, route.params.roundNumber, refresh.value], a
           if (snapshot.status === 'READY' || mockReport.value || nonverbalUnavailable.value) return
         }
         if (active && (!failed.value || nonverbalPending.value) && !cancelled.value && !['CREATED', 'RECORDING'].includes(snapshot.status)
-          && snapshot.elapsed_since_finish_ms < 300_000) {
+          && snapshot.elapsed_since_finish_ms < STATUS_POLL_LIMIT_MS) {
           timer = window.setTimeout(() => { void update() }, route.query.media ? 500 : 3000)
         }
       } catch {
@@ -270,15 +272,15 @@ watch(() => [route.params.sessionId, route.params.roundNumber, refresh.value], a
             <p>{{ error }}</p><AppButton variant="secondary" @click="refresh++">다시 불러오기</AppButton>
           </section>
           <section v-else-if="waiting || !report" class="panel" aria-live="polite">
-            <h2 v-if="failed">언어 분석을 완료하지 못했어요</h2>
+            <template v-if="failed">
+              <h2>언어 분석을 완료하지 못했어요</h2>
+              <AnalysisProgress v-if="status && nonverbalPending" :status="status" :too-long="waitingTooLong"
+                :video-available="!!status.original_media_id" @refresh="refresh++" />
+            </template>
             <h2 v-else-if="cancelled">취소된 답변이에요</h2>
             <h2 v-else-if="status?.status === 'CREATED' || status?.status === 'RECORDING'">답변이 아직 끝나지 않았어요</h2>
-            <template v-else>
-              <h2>{{ waiting ? '분석 상태를 불러오는 중' : '피드백 준비 중' }}</h2>
-              <p v-if="waitingTooLong">분석에 시간이 더 걸리고 있어요. 면접 기록에서 다시 확인할 수 있어요.</p>
-              <p v-else-if="status?.status === 'FINALIZING'">답변 종료가 저장됐어요. 분석 결과가 도착하면 여기에 표시돼요.</p>
-              <AppButton v-if="waitingTooLong" variant="secondary" @click="refresh++">상태 새로고침</AppButton>
-            </template>
+            <AnalysisProgress v-else :status="status" :title="waiting ? '분석 상태를 불러오는 중' : '피드백을 준비하고 있어요'"
+              :too-long="waitingTooLong" :video-available="!!status?.original_media_id" @refresh="refresh++" />
           </section>
           <template v-else-if="!props.nonverbal">
             <p v-if="mockReport" class="preview-note">모의 분석 결과입니다. 실제 답변을 전사하거나 평가한 결과는 아니에요.</p>
@@ -339,10 +341,8 @@ watch(() => [route.params.sessionId, route.params.roundNumber, refresh.value], a
               <p class="muted">얼굴이 화면에 충분히 보이지 않았거나 관찰할 수 있는 시간이 짧으면 비언어 피드백을 만들지 않아요.
                 다음 답변에서는 얼굴과 어깨가 화면 가운데에 밝게 보이도록 촬영해 보세요.</p>
             </template>
-            <template v-else>
-              <p role="status">{{ waitingTooLong ? '비언어 분석에 시간이 더 걸리고 있어요. 면접 기록에서 다시 확인할 수 있어요.' : '비언어 피드백을 준비하고 있어요.' }}</p>
-              <AppButton v-if="waitingTooLong" variant="secondary" @click="refresh++">상태 새로고침</AppButton>
-            </template>
+            <AnalysisProgress v-else :status="status" :too-long="waitingTooLong" :language-link="feedbackLink(false)"
+              @refresh="refresh++" />
           </section>
           <section v-if="report && props.nonverbal && nonverbalComparisons.length" class="panel"
             aria-labelledby="nonverbal-comparison-heading">
