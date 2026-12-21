@@ -27,7 +27,7 @@ const emit = defineEmits<{ replay: [startMs: number]; locate: [spanId: string] }
       <div><dt>다음 답변에서 해 볼 것</dt><dd>{{ suggestion }}</dd></div>
     </dl>
     <div v-if="evidence.length" class="improvement__evidence">
-      <p class="improvement__label">근거 발화</p>
+      <p class="improvement__label">관련 발화</p>
       <ul class="improvement__quotes">
         <li v-for="source in evidence" :key="source.span_id">
           <blockquote>{{ source.text }}</blockquote>
