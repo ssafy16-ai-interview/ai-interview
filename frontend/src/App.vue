@@ -27,7 +27,6 @@ const initial = computed(() => auth.user?.name.trim().slice(0, 1) || '나')
       <RouterLink v-if="auth.user" class="account-link" :to="{ name: 'account' }" aria-label="마이페이지">
         <span class="account-initial" aria-hidden="true">{{ initial }}</span><span class="account-label">마이페이지</span>
       </RouterLink>
-      <span v-else class="header-caption">면접 연습</span>
     </div>
   </header>
   <main id="content" class="shell" tabindex="-1"><RouterView /></main>
