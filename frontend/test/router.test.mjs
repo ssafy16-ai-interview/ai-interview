@@ -78,3 +78,11 @@ test('back and forward restore the position, anchors scroll to their target, new
   assert.deepEqual(scrollBehavior(page('/history'), page('/home'), null), { top: 0 })
   assert.equal(scrollBehavior(page('/history'), page('/history'), null), false)
 })
+
+test('the sample report is neither an account nor a guest route, so the guard lets everyone in', () => {
+  const sample = createAppRouter(createMemoryHistory()).resolve('/sample')
+  assert.equal(sample.name, 'sample-report')
+  assert.equal(sample.meta.account, undefined)
+  assert.equal(sample.meta.guest, undefined)
+  assert.equal(sample.meta.title, '샘플 보고서')
+})
