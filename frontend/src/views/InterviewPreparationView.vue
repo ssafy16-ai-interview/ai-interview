@@ -6,6 +6,7 @@ import AppField from '../components/AppField.vue'
 import { PREPARATION_TEXT_LIMIT, ROLE_LIMIT, suggestPosting, suggestPreparationQuestion, summarizePreparation } from '../features/interview/preparation'
 import { emptyPreparationDraft } from '../features/interview/preparationDraft'
 import type { PreparationFileTarget } from '../features/interview/preparationImport'
+import { pastedImage } from '../features/interview/pastedImage'
 import { useInterviewPractice } from '../features/interview/practice'
 
 const router = useRouter()
@@ -49,23 +50,48 @@ const proposedQuestion = computed(() => {
     summary.value.experiences[0] ?? '')
 })
 
-async function importFile(event: Event, target: PreparationFileTarget) {
+function importFile(event: Event, target: PreparationFileTarget) {
   const input = event.currentTarget as HTMLInputElement
   const file = input.files?.[0]
   input.value = ''
-  if (!file || readingFile.value) return
+  if (file) void readFile(file, target, false)
+}
+
+/** 공고 캡처를 본문 칸에 붙여넣으면 파일 불러오기와 같은 OCR 로 읽는다. 글을 붙여넣을 때는 평소대로 둔다. */
+function pastePosting(event: ClipboardEvent) {
+  const image = pastedImage(event.clipboardData)
+  if (!image) return
+  event.preventDefault()
+  if (readingFile.value) {
+    fileStatus.value = '앞서 불러온 자료를 읽는 중이에요. 끝난 뒤 다시 붙여넣어 주세요.'
+    return
+  }
+  void readFile(image, 'posting', true)
+}
+
+/** append: 붙여넣기처럼 이미 쓴 본문 뒤에 이어 붙인다. 파일 선택은 지금처럼 바꿔 넣는다. */
+async function readFile(file: File, target: PreparationFileTarget, append: boolean) {
+  if (readingFile.value) return
   const previous = practice.preparation[target]
   readingFile.value = true
   fileError.value = ''
-  fileStatus.value = '문서에서 텍스트를 읽고 있어요.'
+  fileStatus.value = append ? '붙여넣은 이미지에서 글자를 읽고 있어요.' : '문서에서 텍스트를 읽고 있어요.'
   try {
     const { importPreparationFile } = await import('../features/interview/preparationImport')
     const text = await importPreparationFile(file, target, importController.signal)
     if (practice.preparation[target] !== previous) {
-      fileStatus.value = '읽는 중에 직접 수정한 내용을 유지했어요. 파일을 다시 선택하면 불러올 수 있어요.'
+      fileStatus.value = append
+        ? '읽는 중에 직접 수정한 내용을 유지했어요. 이미지를 다시 붙여넣으면 불러올 수 있어요.'
+        : '읽는 중에 직접 수정한 내용을 유지했어요. 파일을 다시 선택하면 불러올 수 있어요.'
       return
     }
-    practice.preparation[target] = text
+    const next = append && previous.trim() ? `${previous.trimEnd()}\n\n${text}` : text
+    if (next.length > PREPARATION_TEXT_LIMIT) {
+      fileStatus.value = ''
+      fileError.value = '지금 본문과 합치면 16,000자를 넘어요. 필요한 부분만 남긴 뒤 다시 붙여넣어 주세요.'
+      return
+    }
+    practice.preparation[target] = next
     fileStatus.value = '텍스트를 불러왔어요. 면접에 반영할 내용을 확인해 주세요.'
   } catch (error) {
     if (importController.signal.aborted) return
@@ -115,7 +141,8 @@ function proceed(role: string, question = '') {
               <label class="field">
                 <span>채용공고 본문 (선택)</span>
                 <textarea v-model="practice.preparation.posting" rows="6" :maxlength="PREPARATION_TEXT_LIMIT"
-                  placeholder="공고를 붙여넣으면 지원 직무와 주요 요건을 채워요."></textarea>
+                  placeholder="공고를 붙여넣으면 지원 직무와 주요 요건을 채워요. 공고 캡처 이미지도 여기에 붙여넣을 수 있어요(Ctrl+V)."
+                  @paste="pastePosting"></textarea>
               </label>
               <label class="field preparation-file">
                 <span>채용공고 사진·PDF 불러오기</span>
