@@ -1,6 +1,7 @@
 package com.interviewcoach.api.auth;
 
 import com.interviewcoach.api.ApiResponses;
+import jakarta.servlet.DispatcherType;
 import java.util.Base64;
 import javax.crypto.SecretKey;
 import javax.crypto.spec.SecretKeySpec;
@@ -117,6 +118,8 @@ class AuthSecurity {
                     beginUpload, uploadChunk, completeUpload,
                     routes.matcher(HttpMethod.POST, "/api/v1/rounds/{roundId}/cancel"), startCapture, endCapture,
                     visionTicket).authenticated()
+                // 처리하지 못한 예외의 오류 응답(/error 디스패치)까지 막으면 500도 403으로 바뀐다. 기본 오류 본문에는 스택이 없다.
+                .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                 .anyRequest().denyAll())
             .build();
     }

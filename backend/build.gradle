@@ -28,6 +28,11 @@ subprojects {
         lockAllConfigurations()
     }
 
+    // Windows 기본 인코딩(MS949)으로 컴파일하면 한글 상수(필러 단어 등)가 깨진다.
+    tasks.withType(JavaCompile).configureEach {
+        options.encoding = 'UTF-8'
+    }
+
     tasks.named('test') {
         useJUnitPlatform()
     }

@@ -28,37 +28,39 @@ onMounted(async () => {
 </script>
 
 <template>
-  <div class="page">
-    <div class="page-heading">
-      <h1>{{ auth.user?.name }} 님, 오늘도 한 걸음 더.</h1>
-      <p>질문을 골라 나만의 속도로 답변을 연습해 보세요.</p>
-    </div>
-    <section class="panel panel--tint practice-panel">
-      <h2>오늘의 연습을 시작해 볼까요?</h2>
-      <p>질문 선택부터 피드백까지,<br>나에게 집중하는 면접 연습.</p>
-      <AppButton :to="{ name: 'practice-preparation' }">면접 연습 시작</AppButton>
+  <div class="page home-page">
+    <section class="home-feature" aria-labelledby="home-title">
+      <div class="home-intro">
+        <p class="page-kicker">면접 연습</p>
+        <h1 id="home-title">답변을 연습하고,<br>내 답변을 돌아보세요.</h1>
+        <p>질문에 답한 뒤 영상과 피드백을 함께 확인할 수 있어요.</p>
+        <AppButton :to="{ name: 'practice-preparation' }">면접 연습 시작 <span aria-hidden="true">→</span></AppButton>
+      </div>
     </section>
-    <dl v-if="isPreview" class="stats">
-      <div class="panel"><dt>저장한 면접</dt><dd>{{ history.records.length }}회</dd></div>
-      <div class="panel"><dt>완료한 질문</dt><dd>{{ totalQuestions }}개</dd></div>
-    </dl>
-    <section class="panel empty-panel">
-      <h2>최근 면접</h2>
-      <template v-if="latestSaved">
-        <p v-if="latestSaved.title" class="report-question">{{ latestSaved.title }}</p>
-        <p class="muted">{{ interviewDate.format(new Date(latestSaved.ended_at ?? latestSaved.created_at)) }} · 답변 {{ latestSaved.round_count }}개</p>
-        <div class="actions completion-actions">
-          <AppButton :to="{ name: 'history-session', params: { sessionId: latestSaved.id } }" variant="secondary">최근 면접 확인</AppButton>
+
+    <section class="home-history" aria-labelledby="recent-title">
+      <header class="section-header">
+        <h2 id="recent-title">최근 면접</h2>
+        <AppButton :to="{ name: 'history' }" variant="text">내 면접 기록 <span aria-hidden="true">→</span></AppButton>
+      </header>
+      <div v-if="latestSaved" class="home-history-row">
+        <div>
+          <h3>{{ latestSaved.title || '면접 연습' }}</h3>
+          <p class="muted">{{ interviewDate.format(new Date(latestSaved.ended_at ?? latestSaved.created_at)) }} · 답변 {{ latestSaved.round_count }}개</p>
         </div>
-      </template>
-      <template v-else-if="isPreview && latest">
-        <p class="report-question">{{ interviewTitle(latest) }}</p>
-        <p class="muted">{{ interviewDate.format(latest.finishedAt) }}</p>
-        <div class="actions completion-actions"><AppButton :to="{ name: 'history' }" variant="secondary">내 면접 기록 보기</AppButton></div>
-      </template>
-      <p v-else-if="loading" class="muted" role="status">최근 면접을 불러오는 중이에요.</p>
-      <p v-else-if="loadFailed" class="muted" role="status">최근 면접을 불러오지 못했어요.</p>
-      <p v-else class="muted">첫 면접 연습을 마치면 이곳에 기록이 표시돼요.</p>
+        <AppButton :to="{ name: 'history-session', params: { sessionId: latestSaved.id } }" variant="secondary">최근 면접 확인</AppButton>
+      </div>
+      <div v-else-if="isPreview && latest" class="home-history-row">
+        <div><h3>{{ interviewTitle(latest) }}</h3><p class="muted">{{ interviewDate.format(latest.finishedAt) }} · 답변 {{ latest.rounds.length }}개</p></div>
+        <AppButton :to="{ name: 'history-session', params: { sessionId: latest.id } }" variant="secondary">최근 면접 확인</AppButton>
+      </div>
+      <div v-else class="home-history-row" role="status">
+        <p class="muted">{{ loading ? '최근 면접을 불러오는 중이에요.' : loadFailed ? '최근 면접을 불러오지 못했어요.' : '첫 면접을 마치면 여기에 기록이 남아요.' }}</p>
+      </div>
+      <dl v-if="isPreview" class="home-totals">
+        <div><dt>저장한 면접</dt><dd>{{ history.records.length }}회</dd></div>
+        <div><dt>완료한 질문</dt><dd>{{ totalQuestions }}개</dd></div>
+      </dl>
     </section>
   </div>
 </template>

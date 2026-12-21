@@ -40,7 +40,8 @@ class ReportController {
                        List<Integer> missing_sequences, long elapsed_since_finish_ms, String report_id,
                        List<String> retryable_stages, String original_media_id) {}
     record Report(String report_id, String round_id, int version, int input_revision, String status,
-                  String summary, JsonNode strengths, List<Card> items, JsonNode limitations, Versions versions) {}
+                  String summary, JsonNode strengths, List<Card> items, JsonNode limitations, Versions versions,
+                  List<ReportMapper.MetricComparison> metric_comparisons) {}
     record Card(String id, String category, String observation, String explanation, String suggestion,
                 List<NonverbalEvidence.Scene> evidence) {}
     record Versions(String model, String prompt, String rubric) {}
@@ -74,9 +75,11 @@ class ReportController {
         if (report == null) throw new Problem(409, "REPORT_NOT_READY", "분석 결과가 아직 준비되지 않았어요.");
         var scenes = report.observationRevision() != null && row.originalMediaId() != null
                 && report.revision() == row.revision() && "READY".equals(report.status())
-            ? evidence.scenesByObservation(id, report.observationRevision()) : Map.<String, NonverbalEvidence.Scene>of();
+            ? evidence.scenesByMetric(id, report.observationRevision()) : Map.<String, NonverbalEvidence.Scene>of();
         var cards = store.cards(report.id()).stream().map(card -> {
-            var scene = "NONVERBAL".equals(card.category()) ? scenes.get(card.observation()) : null;
+            var metric = "NONVERBAL".equals(card.category())
+                ? NonverbalEvidence.metricOf(card.metricKey(), card.observation()) : null;
+            var scene = metric == null ? null : scenes.get(metric);
             return new Card(card.id(), card.category(), card.observation(), card.explanation(), card.suggestion(),
                 scene == null ? List.of() : List.of(scene));
         }).toList();
@@ -88,7 +91,7 @@ class ReportController {
         }
         return ApiResponses.success(200, new Report(report.id(), id, report.version(), report.revision(),
             report.status(), report.summary(), json.readTree(report.strengths()), cards,
-            limitations, new Versions(report.model(), report.prompt(), report.rubric())));
+            limitations, new Versions(report.model(), report.prompt(), report.rubric()), store.comparisons(report.id())));
     }
 
     @GetMapping("/{id}/transcript")

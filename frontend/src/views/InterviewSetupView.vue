@@ -29,6 +29,7 @@ const busy = ref(false)
 const startError = ref('')
 const pendingSession = ref<ServerSession | null>(null)
 const confirmCancel = ref(false)
+const cancelError = ref('')
 const pendingRoot = computed(() => pendingSession.value?.rounds.find(round =>
   (typeof route.query.round === 'string' ? round.id === route.query.round : round.kind === 'ROOT')
   && ['CREATED', 'RECORDING', 'FINALIZING'].includes(round.status)))
@@ -60,6 +61,9 @@ function changeConsent(event: Event) {
   practice.recordingConsent = checked
   if (!checked) practice.stopDevices()
 }
+// 저장된 답변 차례(다시 답변·꼬리질문 포함)에 MP4로 답할 때는 그 차례의 질문을 보여 준다.
+const savedFileRound = computed(() => pendingSession.value && pendingRoot.value?.status === 'CREATED' ? pendingRoot.value : undefined)
+const savedQuestion = computed(() => fileSession.value?.root_round.question_text ?? savedFileRound.value?.question_text)
 const question = computed(() => props.retry ? practice.result?.question ?? '' : props.followup
   ? practice.nextFollowup?.question ?? ''
   : (questionSource.value === 'sample' ? sample.value : customQuestion.value).trim())
@@ -235,11 +239,29 @@ async function startFilePractice() {
   }
 }
 
+async function startSavedFile() {
+  const session = pendingSession.value
+  const round = savedFileRound.value
+  if (busy.value || !session || !round || !selectedFile.value) return
+  if (selectedDuration.value > session.answer_limit_sec * 1000) {
+    startError.value = `이 면접의 답변 시간(${session.answer_limit_sec}초) 이하의 MP4를 선택해 주세요.`
+    return
+  }
+  fileSession.value = { session, root_round: round }
+  pendingSession.value = null
+  await startFilePractice()
+}
+
+function openCancel() {
+  cancelError.value = ''
+  confirmCancel.value = true
+}
+
 async function cancelPending() {
   const round = pendingRoot.value ?? fileSession.value?.root_round
   if (busy.value || !round) return
   busy.value = true
-  startError.value = ''
+  cancelError.value = ''
   try {
     await sessionApi.cancelRoot(round.id)
     pendingSession.value = null
@@ -248,9 +270,10 @@ async function cancelPending() {
     fileEnded = false
     mediaId = undefined
     lastInput = ''
+    startError.value = ''
     confirmCancel.value = false
   } catch (error) {
-    startError.value = error instanceof EmailAuthError ? error.message : '이전 면접을 취소하지 못했어요. 다시 시도해 주세요.'
+    cancelError.value = error instanceof EmailAuthError ? error.message : '이전 면접을 취소하지 못했어요. 다시 시도해 주세요.'
   } finally {
     busy.value = false
   }
@@ -268,8 +291,8 @@ async function cancelPending() {
       <section class="panel question-panel">
         <h2>질문 준비</h2>
         <p v-if="!followup && !retry && practice.practiceRole" class="muted">지원 직무 · {{ practice.practiceRole }}</p>
-        <div v-if="followup || retry" class="followup-question">
-          <p><strong>{{ question }}</strong></p>
+        <div v-if="followup || retry || savedQuestion" class="followup-question">
+          <p><strong>{{ savedQuestion ?? question }}</strong></p>
         </div>
         <template v-else>
           <div class="actions" role="group" aria-label="질문 입력 방식">
@@ -362,9 +385,11 @@ async function cancelPending() {
       <p v-if="pendingRoot?.status === 'RECORDING'" class="muted">이전 촬영을 정리하면 새 면접을 시작할 수 있어요.</p>
       <p v-if="pendingRoot?.status === 'FINALIZING'" class="muted">답변 종료 시각이 저장됐어요. 새 면접을 시작하려면 이전 면접을 정리해 주세요.</p>
       <div v-if="pendingRoot" class="actions completion-actions">
-        <AppButton v-if="pendingRoot.status === 'CREATED'" :disabled="busy || !practice.devicesReady || !consentAccepted || !recorderAvailable"
+        <AppButton v-if="savedFileRound && uploadingFile" :disabled="busy || checkingFile || !selectedFile || !consentAccepted"
+          @click="startSavedFile">업로드하고 분석</AppButton>
+        <AppButton v-else-if="pendingRoot.status === 'CREATED'" :disabled="busy || !practice.devicesReady || !consentAccepted || !recorderAvailable"
           @click="startSavedRound(pendingSession, pendingRoot)">이어서 시작</AppButton>
-        <AppButton :disabled="busy" variant="secondary" @click="confirmCancel = true">이전 면접 취소</AppButton>
+        <AppButton :disabled="busy" variant="secondary" @click="openCancel">이전 면접 취소</AppButton>
       </div>
     </section>
     <p v-if="startError && !confirmCancel" class="form-error" role="alert">{{ startError }}</p>
@@ -373,12 +398,13 @@ async function cancelPending() {
         @click="startFilePractice">{{ fileSession && startError ? '다시 시도' : '업로드하고 분석' }}</AppButton>
       <AppButton v-else-if="!pendingSession" :disabled="busy || !question || !practice.devicesReady || !consentAccepted || !recorderAvailable || (!retry && !followup && !validLimit)" @click="startPractice">{{ busy ? '면접 저장 중' : retry ? '다시 답변 시작' : followup ? '꼬리질문 시작' : '면접 시작' }}</AppButton>
       <AppButton v-if="followup || retry" :to="{ name: 'practice-result' }" variant="secondary">피드백으로 돌아가기</AppButton>
-      <AppButton v-else-if="fileSession && startError && !busy" variant="secondary" @click="confirmCancel = true">MP4 제출 취소</AppButton>
+      <AppButton v-else-if="fileSession && startError && !busy" variant="secondary" @click="openCancel">MP4 제출 취소</AppButton>
       <AppButton v-else :to="{ name: 'practice-preparation' }" :disabled="busy" variant="secondary">사전정보로 돌아가기</AppButton>
     </div>
-    <AppDialog v-model="confirmCancel" title="이전 면접을 취소할까요?">
-      <p>저장된 질문과 촬영 시각은 남고, 이전 면접은 취소 상태가 됩니다.</p>
-      <p v-if="startError" class="form-error" role="alert">{{ startError }}</p>
+    <AppDialog v-model="confirmCancel" :title="pendingSession ? '이전 면접을 취소할까요?' : 'MP4 제출을 취소할까요?'">
+      <p v-if="pendingSession">저장된 질문과 촬영 시각은 남고, 이전 면접은 취소 상태가 됩니다.</p>
+      <p v-else>이 답변은 취소 상태가 되고, 올린 영상은 곧 삭제됩니다.</p>
+      <p v-if="cancelError" class="form-error" role="alert">{{ cancelError }}</p>
       <template #actions>
         <AppButton variant="secondary" :disabled="busy" @click="confirmCancel = false">돌아가기</AppButton>
         <AppButton variant="danger" :disabled="busy" @click="cancelPending">면접 취소 확인</AppButton>

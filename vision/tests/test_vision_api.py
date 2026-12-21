@@ -6,6 +6,7 @@ import time
 import unittest
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # vision/
 
@@ -15,6 +16,7 @@ from starlette.websockets import WebSocketDisconnect  # noqa: E402
 from app.main import Settings, create_app  # noqa: E402
 from app.service import ticket  # noqa: E402
 from app.service.api_client import ObservationSendError, post_batches, post_transcript  # noqa: E402
+from app.service.recorded import InvalidRecording  # noqa: E402
 from tests.test_nonverbal_observe import row  # noqa: E402
 from tests.test_audio_stream import audio_header, pcm  # noqa: E402
 from tests.test_stream_session import ROUND, SECRET, STREAM, header  # noqa: E402
@@ -259,6 +261,67 @@ class PostBatchesTest(unittest.TestCase):
         FakeApi.replies = [(409, {"code": "REVISION_CONFLICT", "message": "old"})]
         self.assertEqual(post_transcript(self.url, None, ROUND, {"spans": []}), 409)
         self.assertEqual(len(FakeApi.seen), 1)
+
+
+class StoredMp4ScheduleTest(unittest.TestCase):
+    """Video observation runs beside transcription but yields the CPU to the transcription model."""
+
+    MEDIA = "6f1d2a4e-0b5c-4d7e-9f80-1a2b3c4d5e6f"
+
+    def setUp(self):
+        self.events = []
+        self.models = tempfile.TemporaryDirectory()
+        settings = Settings(SECRET, "http://api.test", "t0k", Path(self.models.name), auth_timeout_s=1.0)
+        self.app = create_app(settings, FakeAnalyzer, lambda r, b: self.events.append("batches sent"),
+                              lambda: fake_transcribe, lambda r, t: self.events.append("transcript sent"))
+        self.video_started = threading.Event()
+        self.model_started = threading.Event()
+
+    def tearDown(self):
+        self.models.cleanup()
+
+    def analyze(self, transcribe):
+        def observe(path, claims, analyze, may_run):
+            self.video_started.set()
+            self.assertTrue(self.model_started.wait(2))  # the next frame comes after the model step began
+            may_run.wait()
+            self.events.append("video frame")
+            return [{"batch": 1}]
+
+        claims = {"round_id": ROUND, "stream_id": STREAM, "input_revision": 1, "exp": 4_000_000_000,
+                  "media_id": self.MEDIA}
+        with mock.patch("app.service.recorded.save_original"), mock.patch("app.service.recorded.check_original"), \
+                mock.patch("app.service.recorded.transcribe_file", transcribe), \
+                mock.patch("app.service.recorded.observe_file", observe), \
+                TestClient(self.app).websocket_connect("/ws/video") as ws:
+            ws.send_json({"type": "auth", "ticket": ticket.sign(claims, SECRET)})
+            self.assertEqual(ws.receive_json(), {"type": "ready"})
+            return ws.receive_json()
+
+    def test_video_runs_beside_transcription_and_waits_for_its_model_step(self):
+        def transcribe(path, claims, engine, video_may_run):
+            video_may_run.clear()
+            self.model_started.set()
+            try:
+                self.assertTrue(self.video_started.wait(2))
+                time.sleep(0.05)
+                self.events.append("model done")
+            finally:
+                video_may_run.set()
+            return {"spans": [{"sequence": 0}]}
+
+        self.assertEqual(self.analyze(transcribe), {"type": "done", "batches": 1, "transcript_spans": 1})
+        self.assertLess(self.events.index("model done"), self.events.index("video frame"))
+        self.assertEqual(self.events[-1], "batches sent")
+
+    def test_failed_transcript_reports_invalid_mp4(self):
+        def transcribe(path, claims, engine, video_may_run):
+            self.model_started.set()
+            raise InvalidRecording("No speech detected")
+
+        self.assertEqual(self.analyze(transcribe), {"type": "error", "code": "INVALID_MP4"})
+        self.assertNotIn("transcript sent", self.events)
+        self.assertNotIn("batches sent", self.events)
 
 
 if __name__ == "__main__":
