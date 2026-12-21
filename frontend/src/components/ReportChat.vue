@@ -54,7 +54,7 @@ onBeforeUnmount(() => {
 function speaker(message: Message) {
   if (message.role === 'USER') return '내 질문'
   if (message.model_version === 'mock-local') return '모의 답변'
-  if (message.model_version === 'lexical-v1') return '근거 검색 결과'
+  if (message.model_version?.startsWith('lexical-')) return '근거 검색 결과'
   return 'AI 코치'
 }
 

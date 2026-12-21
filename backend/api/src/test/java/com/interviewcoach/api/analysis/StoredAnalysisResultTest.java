@@ -181,15 +181,17 @@ class StoredAnalysisResultTest {
             String message = "/chat/messages/" + json.readTree(reply.body()).path("data").path("assistant_message_id").asString();
             var response = json.readTree(get(client, message, owner).body()).path("data");
             assertThat(response.path("response_mode").asString()).isEqualTo("GROUNDED");
-            assertThat(response.path("model_version").asString()).isEqualTo("lexical-v1");
+            assertThat(response.path("model_version").asString()).isEqualTo("lexical-v2");
             var citations = json.readTree(get(client, message + "/citations", owner).body()).path("data");
             assertThat(citations.get(0).path("title").asString()).isEqualTo("군말");
             assertThat(get(client, thread, outsider).statusCode()).isEqualTo(404);
             assertThat(get(client, message + "/citations", outsider).statusCode()).isEqualTo(404);
-            var unknown = post(client, thread, owner, "{\"content\":\"토성 공전주기\"}");
+            var unknown = post(client, thread, owner, "{\"content\":\"해왕성의 궤도에서 중력 가속도를 계산해 주세요.\"}");
             String unknownId = json.readTree(unknown.body()).path("data").path("assistant_message_id").asString();
             assertThat(json.readTree(get(client, "/chat/messages/" + unknownId, owner).body()).path("data")
                 .path("response_mode").asString()).isEqualTo("NO_EVIDENCE");
+            assertThat(json.readTree(get(client, "/chat/messages/" + unknownId + "/citations", owner).body())
+                .path("data").isEmpty()).isTrue();
         }
     }
 
