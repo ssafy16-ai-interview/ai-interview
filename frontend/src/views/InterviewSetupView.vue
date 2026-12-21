@@ -77,9 +77,12 @@ const startDevicesLabel = computed(() => offDevices.value.length === 1 ? `${devi
 const fileInput = ref<HTMLInputElement>()
 
 // 한 번 눌러 두 장치를 차례로 요청한다. 하나가 실패해도 다른 하나는 켜 두고, 오류는 장치별로 남는다.
+const wantsDevices = () => consentAccepted.value && recorderAvailable && inputMode.value === 'camera'
 async function startDevices() {
-  if (!consentAccepted.value || !recorderAvailable) return
+  if (!wantsDevices()) return
   await practice.startDevice('camera')
+  // 카메라 권한 창이 떠 있는 동안 파일 모드로 바꾸거나 동의를 풀었으면 마이크를 요청하지 않는다.
+  if (!wantsDevices()) return
   await practice.startDevice('microphone')
 }
 
