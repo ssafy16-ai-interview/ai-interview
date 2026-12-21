@@ -33,7 +33,7 @@
 	handle {
 		# 재생은 서명된 GCS 주소, 업로드 MP4 길이 확인은 blob 주소를 쓴다. 영상 분석 웹소켓은 같은 출처다.
 		header {
-			Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob: https://storage.googleapis.com; connect-src 'self'; font-src 'self' data:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'"
+			Content-Security-Policy "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob: https://storage.googleapis.com; connect-src 'self'; font-src 'self' data:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'"
 			X-Frame-Options DENY
 			# 화면(index.html)은 배포마다 새로 받는다
 			Cache-Control no-cache
