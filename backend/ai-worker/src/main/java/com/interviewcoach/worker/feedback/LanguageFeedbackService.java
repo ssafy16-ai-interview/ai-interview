@@ -21,7 +21,7 @@ import java.util.stream.IntStream;
  */
 public class LanguageFeedbackService {
 
-    public static final String PROMPT_VERSION = "language-feedback-v3";
+    public static final String PROMPT_VERSION = "language-feedback-v4";
     /**
      * 판정은 같은 답변에 같은 결과가 나와야 하므로 무작위성을 끈다.
      * 기본값(지정 안 함)으로 같은 답변을 3번 보내면 6개 항목 중 3개만 같았고 꼬리질문 대상도 바뀌었다(ai-03-feedback.md 2차).
@@ -42,7 +42,7 @@ public class LanguageFeedbackService {
         SpeechMetrics metrics = SpeechMetrics.of(spans);
         if (spans.isEmpty()) {
             // 발화가 없으면 LLM 을 부르지 않는다. 판정 불가로 돌려준다(관측 못 한 것을 0으로 만들지 않음)
-            return FeedbackValidator.validate(null, spans, metrics, PROMPT_VERSION, model);
+            return FeedbackValidator.validate(null, spans, metrics, PROMPT_VERSION, model, question);
         }
         LlmFeedback raw = chat.prompt()
             .system(systemPrompt)
@@ -52,7 +52,7 @@ public class LanguageFeedbackService {
             .entity(LlmFeedback.class);
         Map<String, String> spanIds = IntStream.range(0, spans.size()).boxed()
             .collect(Collectors.toMap(LanguageFeedbackService::reference, i -> spans.get(i).id()));
-        return FeedbackValidator.validate(restoreEvidence(raw, spanIds), spans, metrics, PROMPT_VERSION, model);
+        return FeedbackValidator.validate(restoreEvidence(raw, spanIds), spans, metrics, PROMPT_VERSION, model, question);
     }
 
     private static LlmFeedback restoreEvidence(LlmFeedback raw, Map<String, String> spanIds) {
