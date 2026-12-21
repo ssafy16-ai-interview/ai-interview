@@ -78,8 +78,10 @@ async function submit() {
           <fieldset class="consents">
             <legend class="sr-only">필수 동의 항목</legend>
             <label><input v-model="terms" type="checkbox"> 필수 · 서비스 이용약관에 동의합니다.</label>
-            <label><input v-model="privacy" type="checkbox"> 필수 · 개인정보 수집·이용에 동의합니다.</label>
-            <AppButton variant="text" :to="{ name: 'privacy' }">개인정보 처리 안내 보기</AppButton>
+            <div class="privacy-consent">
+              <label><input v-model="privacy" type="checkbox"> 필수 · 개인정보 수집·이용에 동의합니다.</label>
+              <RouterLink class="privacy-consent-link" :to="{ name: 'privacy' }"><span class="sr-only">개인정보 </span>처리 안내</RouterLink>
+            </div>
           </fieldset>
           <p v-if="error" class="form-error" role="alert">{{ error }}</p>
           <div class="actions">
@@ -94,10 +96,6 @@ async function submit() {
           <h2>소셜 계정으로 간편하게</h2>
           <SocialButtons />
           <p class="muted social-hint">처음이라면 인증 후 필수 약관을 확인해 주세요.</p>
-        </section>
-        <section class="panel panel--tint">
-          <h2>작은 연습이 쌓이면</h2>
-          <p class="feature-lines">질문별 피드백<br>영상으로 확인하는 근거<br>이전 연습과의 변화</p>
         </section>
       </aside>
     </div>

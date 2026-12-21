@@ -47,15 +47,15 @@ function enterDemo() {
   <div class="page login-page">
     <div class="login-grid">
       <section class="intro" aria-labelledby="intro-title">
-        <h1 id="intro-title">답변을 녹화하면,<br>말과 행동을 나눠<br>피드백해요.</h1>
-        <p class="intro-copy">공고와 자기소개서로 질문을 만들고 웹캠으로 답하면, 답변 전사와 행동 관측을 바탕으로 보고서를 만들어요.</p>
+        <h1 id="intro-title">답변을 녹화하면,<br>말과 행동을 나눠<br>피드백합니다.</h1>
+        <p class="intro-copy">공고와 자기소개서로 질문을 만들고 웹캠으로 답하면, 답변 전사와 행동 관측을 바탕으로 보고서를 만듭니다.</p>
         <figure class="intro-specimen">
           <dl>
             <div><dt>언어 피드백</dt><dd>{{ preview.improvement }}<span class="intro-evidence">관련 발화 {{ clock(preview.evidence.start_ms) }} “{{ preview.evidence.text }}”</span></dd></div>
             <div><dt>비언어 피드백</dt><dd>고개를 숙인 순간 {{ preview.scene.count }}번, {{ clock(preview.scene.scene.start_ms) }} 장면부터 영상으로 다시 보기</dd></div>
             <div><dt>지난 면접과 비교</dt><dd>군말 {{ preview.fillers[0] }}회에서 {{ preview.fillers[1] }}회, 3초 이상 침묵 {{ preview.silences[0] }}회에서 {{ preview.silences[1] }}회</dd></div>
           </dl>
-          <figcaption>샘플 보고서의 일부예요. 합성한 답변으로 만들었어요.</figcaption>
+          <figcaption>샘플 보고서의 일부입니다. 합성한 답변으로 만들었습니다.</figcaption>
         </figure>
         <ol class="intro-flow" aria-label="연습 순서">
           <li><strong>지원 정보</strong><span>공고·자기소개서로 질문 만들기</span></li>
@@ -64,18 +64,18 @@ function enterDemo() {
         </ol>
         <div class="intro-cta">
           <RouterLink class="button sample-link" :to="{ name: 'sample-report' }">샘플 보고서 보기</RouterLink>
-          <span>가입 없이 바로 볼 수 있어요</span>
+          <span>가입 없이 바로 볼 수 있습니다.</span>
           <a class="intro-login-link" href="#login-title">이미 계정이 있다면 로그인</a>
         </div>
       </section>
 
       <section class="panel auth-panel" aria-labelledby="login-title">
         <h2 id="login-title">로그인</h2>
-        <p v-if="auth.expired" class="form-error" role="alert">로그인 시간이 만료됐어요. 다시 로그인해 주세요.</p>
-        <p v-if="auth.enabled" class="preview-note">실험용 계정으로 면접 연습을 미리 볼 수 있어요.</p>
+        <p v-if="auth.expired" class="form-error" role="alert">로그인 시간이 만료되었습니다. 다시 로그인해 주십시오.</p>
+        <p v-if="auth.enabled" class="preview-note">실험용 계정으로 면접 연습을 미리 볼 수 있습니다.</p>
         <form class="form" @submit.prevent="submit" @input="error = ''">
           <AppField v-model="email" type="email" label="이메일" autocomplete="username" placeholder="you@example.com" />
-          <AppField v-model="passphrase" type="password" label="비밀번호" autocomplete="current-password" placeholder="비밀번호를 입력해 주세요" />
+          <AppField v-model="passphrase" type="password" label="비밀번호" autocomplete="current-password" placeholder="비밀번호 입력" />
           <p v-if="error" class="form-error" role="alert">{{ error }}</p>
           <div class="actions">
             <AppButton type="submit" :disabled="pending">{{ pending ? '로그인 중' : '로그인' }}</AppButton>
@@ -83,10 +83,10 @@ function enterDemo() {
           </div>
         </form>
         <div class="actions account-prompt">
-          <span>아직 계정이 없나요?</span>
+          <span>아직 계정이 없다면</span>
           <AppButton :to="{ name: 'signup' }" variant="secondary">회원가입</AppButton>
         </div>
-        <AppButton variant="text" :to="{ name: 'password-reset' }">비밀번호를 잊으셨나요?</AppButton>
+        <AppButton variant="text" :to="{ name: 'password-reset' }">비밀번호 재설정</AppButton>
         <p class="social-label">또는 소셜 계정으로 로그인</p>
         <SocialButtons />
       </section>
@@ -97,26 +97,26 @@ function enterDemo() {
       <dl>
         <div>
           <dt>녹화하는 동안 분석</dt>
-          <dd>답하는 동안 받아쓰기와 고개 방향·손 동작 관측을 함께 진행해, 답변을 마친 뒤 기다리는 시간을 줄여요.</dd>
+          <dd>답하는 동안 받아쓰기와 고개 방향·손 동작 관측을 함께 진행해, 답변을 마친 뒤 기다리는 시간을 줄입니다.</dd>
         </div>
         <div>
           <dt>장면으로 다시 보는 관측</dt>
-          <dd>고개 방향·손 동작은 횟수와 시간으로 보여 주고, 감지된 장면은 해당 구간 영상으로 다시 재생해요.</dd>
+          <dd>고개 방향·손 동작은 횟수와 시간으로 보여 주고, 감지된 장면은 해당 구간 영상으로 다시 재생합니다.</dd>
         </div>
         <div>
           <dt>꼬리질문과 다시 답변</dt>
-          <dd>부족한 부분을 묻는 꼬리질문에 이어 답하고, 같은 질문에 다시 답해 이전 답변과 지표를 비교해요.</dd>
+          <dd>부족한 부분을 묻는 꼬리질문에 이어 답하고, 같은 질문에 다시 답해 이전 답변과 지표를 비교합니다.</dd>
         </div>
         <div>
           <dt>보고서 기반 면접 코치</dt>
-          <dd>내 보고서와 면접 가이드를 근거로 답하는 코치에게 묻고, 답에 쓰인 인용 근거를 확인해요.</dd>
+          <dd>내 보고서와 면접 가이드를 근거로 답하는 코치에게 묻고, 답에 쓰인 인용 근거를 확인할 수 있습니다.</dd>
         </div>
       </dl>
       <p class="login-trust">
-        답변 영상과 음성은 외부 AI에 보내지 않아요. 언어 평가에는 질문, 답변 전사, 말하기 지표만 보내고,
-        면접 코치에 질문하면 질문 내용과 해당 보고서의 요약·피드백을 함께 보내요.
-        행동은 횟수와 시간만 세고, 감정이나 합격 여부를 판단하지 않아요.
-        <RouterLink :to="{ name: 'privacy' }">개인정보·처리 안내</RouterLink>에서 자세히 확인할 수 있어요.
+        답변 영상과 음성은 외부 AI에 보내지 않습니다. 언어 평가에는 질문, 답변 전사, 말하기 지표만 보내고,
+        면접 코치에 질문하면 질문 내용과 해당 보고서의 요약·피드백을 함께 보냅니다.
+        행동은 횟수와 시간만 세고, 감정이나 합격 여부를 판단하지 않습니다.
+        <RouterLink :to="{ name: 'privacy' }">개인정보·처리 안내</RouterLink>에서 자세히 확인할 수 있습니다.
       </p>
     </section>
   </div>
