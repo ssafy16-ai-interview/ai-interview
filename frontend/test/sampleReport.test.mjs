@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
-import { clock, nonverbalCardsOf, sampleReport, speechMetricsOf } from '../src/features/sample/sampleReport.ts'
+import { citationExcerpt, clock, FOLLOWUP_GUIDE, nonverbalCardsOf, sampleReport, speechMetricsOf } from '../src/features/sample/sampleReport.ts'
 
 test('speech metrics follow the server rules: merged overlap, 3s silences, Hangul syllables and filler words', () => {
   const metrics = speechMetricsOf([
@@ -13,18 +13,17 @@ test('speech metrics follow the server rules: merged overlap, 3s silences, Hangu
   assert.deepEqual(speechMetricsOf([]), { speaking_ms: 0, syllables_per_min: null, filler_count: 0, long_silence_count: 0 })
 })
 
-test('sample transcript is ordered and every quoted evidence is taken from its span', () => {
-  const byId = new Map(sampleReport.spans.map(span => [span.id, span]))
+test('sample transcript is ordered, shown as plain lines, and quoted strengths come from it', () => {
   sampleReport.spans.forEach((span, index) => {
     assert.ok(span.start_ms < span.end_ms)
     if (index) assert.ok(sampleReport.spans[index - 1].end_ms <= span.start_ms)
   })
   assert.ok(sampleReport.spans.at(-1).end_ms <= sampleReport.answerMs)
+  assert.equal(sampleReport.transcript, sampleReport.spans.map(span => span.text).join('\n'))
   for (const item of sampleReport.improvements) {
-    assert.ok(item.evidence.length > 0, item.id)
-    for (const evidence of item.evidence) assert.ok(byId.get(evidence.span_id)?.text.includes(evidence.quote), evidence.quote)
+    assert.deepEqual(Object.keys(item).sort(), ['explanation', 'id', 'observation', 'suggestion'])
   }
-  const transcript = sampleReport.spans.map(span => span.text).join(' ')
+  const transcript = sampleReport.transcript
   for (const strength of sampleReport.strengths) {
     for (const [, quoted] of strength.matchAll(/"([^"]+)"/g)) assert.ok(transcript.includes(quoted), quoted)
   }
@@ -46,13 +45,25 @@ test('nonverbal sentences count events and report the first one like the server 
   assert.equal(cards.length, 1)
   assert.equal(cards[0].observation, '답변 중 고개를 숙인 순간이 2번, 모두 3.4초 있었어요(처음 0분 32초).')
   assert.deepEqual(cards[0].scene, { start_ms: 32100, end_ms: 33900 })
+  assert.equal(cards[0].count, 2)
   assert.equal(clock(61300), '1:01')
 })
 
-test('coach citations quote the sample report and the real interview guide verbatim', () => {
-  const [report, guide] = sampleReport.coach.citations
-  assert.equal(report.excerpt, sampleReport.improvements[0].explanation)
-  const source = readFileSync(new URL('../../backend/ai-worker/src/main/resources/knowledge/seed/followup-questions.md', import.meta.url), 'utf8')
-  assert.ok(source.includes(`title: ${guide.title}`))
-  assert.ok(source.includes(guide.excerpt))
+test('citation excerpts pick the sentence with the most question words, like the server', () => {
+  assert.equal(citationExcerpt('첫 문장이다. 측정 방법을 말한다. 끝.', '측정 방법을 알려 줘'), '측정 방법을 말한다.')
+  assert.equal(citationExcerpt('하나. 둘.', '관계없는 질문'), '하나.')
+  assert.equal([...citationExcerpt('가'.repeat(300), '가가')].length, 240)
+})
+
+test('coach citations have the server shape and quote the report card and the real interview guide', () => {
+  const [feedback, guide] = sampleReport.coach.citations
+  const card = sampleReport.improvements[0]
+  assert.equal(feedback.source_type, 'FEEDBACK')
+  assert.equal(feedback.title, card.observation)
+  assert.ok(`${card.observation} ${card.explanation} ${card.suggestion}`.includes(feedback.excerpt))
+  assert.equal(guide.source_type, 'KNOWLEDGE')
+  const source = readFileSync(new URL('../../backend/ai-worker/src/main/resources/knowledge/seed/followup-questions.md', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
+  assert.ok(source.includes(`# ${guide.title}\n\n${FOLLOWUP_GUIDE.text}`))
+  assert.ok(FOLLOWUP_GUIDE.text.includes(guide.excerpt))
+  assert.match(guide.excerpt, /확실한 범위/)
 })

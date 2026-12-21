@@ -15,13 +15,12 @@ export interface SampleSpeechMetrics {
   long_silence_count: number
 }
 
+/** 실제 API 의 언어 피드백 카드와 같은 모양(observation·explanation·suggestion). */
 export interface SampleImprovement {
   id: string
   observation: string
   explanation: string
   suggestion: string
-  /** 근거 발화 id 와 그 발화 안에서 인용한 부분. 인용은 발화 원문의 일부여야 한다. */
-  evidence: { span_id: string; quote: string }[]
 }
 
 export interface SampleBehaviorEvent {
@@ -31,9 +30,29 @@ export interface SampleBehaviorEvent {
 }
 
 export interface SampleCitation {
-  source_type: 'KNOWLEDGE' | 'REPORT'
+  source_type: 'KNOWLEDGE' | 'REPORT' | 'FEEDBACK'
   title: string
   excerpt: string
+}
+
+/**
+ * 백엔드 ChatAnswerJob.excerpt 와 같은 규칙: 자료를 문장으로 나눠 질문 단어(2자 이상)가 가장 많이 든 문장을 고른다.
+ * 동점이면 앞 문장, 240자까지.
+ */
+export function citationExcerpt(passage: string, question: string) {
+  const words = [...new Set(question.toLowerCase().match(/[\p{L}\p{N}]{2,}/gu) ?? [])].slice(0, 20)
+  const sentences = passage.trim().split(/(?<=[.!?。])\s+/)
+  let best = sentences[0]
+  let bestScore = -1
+  for (const sentence of sentences) {
+    const normalized = sentence.toLowerCase()
+    const score = words.filter(word => normalized.includes(word)).length
+    if (score > bestScore) {
+      best = sentence
+      bestScore = score
+    }
+  }
+  return [...best].slice(0, 240).join('')
 }
 
 /** 백엔드 SpeechMetrics(backend/common/.../speech/SpeechMetrics.java)와 같은 규칙. */
@@ -78,6 +97,7 @@ export function nonverbalCardsOf(events: readonly SampleBehaviorEvent[]) {
     const seconds = Math.floor(first.start_ms / 1000)
     return [{
       id: key,
+      count: matched.length,
       observation: `답변 중 ${HABITS[key].what} 순간이 ${matched.length}번, 모두 ${Math.round(total / 100) / 10}초 있었어요(처음 ${Math.floor(seconds / 60)}분 ${seconds % 60}초).`,
       explanation: `${HABITS[key].how} 횟수와 시간만 센 값이고, 좋고 나쁨을 판단한 결과가 아니에요.`,
       suggestion: '같은 질문으로 다시 답변하면 이 횟수와 시간을 비교해 볼 수 있어요.',
@@ -124,24 +144,29 @@ const improvements: SampleImprovement[] = [
     observation: '줄어든 응답 시간을 어떻게 측정했는지가 빠져 있어요.',
     explanation: '응답 시간이 2초대에서 0.3초 정도로 줄었다고 했지만, 어떤 도구로 어떤 조건에서 잰 값인지는 말하지 않았어요. 숫자가 있는 결과일수록 측정 방법을 묻는 질문이 이어지기 쉬워요.',
     suggestion: '결과 문장 뒤에 측정 도구와 조건을 한 문장 덧붙여 보세요. 실제로 확인한 조건만 말하면 돼요.',
-    evidence: [{ span_id: 's8', quote: '같은 조건에서 응답 시간이 2초대에서 0.3초 정도로 줄었습니다' }],
   },
   {
     id: 'root-cause',
     observation: '원인을 좁힌 과정이 한 문장으로 끝나요.',
     explanation: '서버 사양을 의심했다가 쿼리 로그를 보고 N+1 문제로 넘어가는데, 로그에서 무엇을 보고 쿼리가 원인이라고 판단했는지는 드러나지 않아요.',
     suggestion: '로그에서 확인한 사실 하나를 말한 뒤 원인으로 넘어가 보세요. 문제를 푸는 순서가 더 잘 보여요.',
-    evidence: [
-      { span_id: 's3', quote: '처음에는 서버 사양 문제라고 생각했습니다' },
-      { span_id: 's4', quote: '쿼리 로그를 켜 보니까 목록 한 번에 쿼리가 수십 개씩 나가고 있었습니다' },
-    ],
   },
 ]
+
+/** 면접 가이드 원문(backend/ai-worker/src/main/resources/knowledge/seed/followup-questions.md 「대응 방법」). */
+export const FOLLOWUP_GUIDE = {
+  title: '대응 방법',
+  text: '질문이 무엇을 확인하려는지 먼저 파악하고, 그 부분만 짧고 구체적으로 답한다. 처음 답변을 처음부터 다시 말하지 않는다. 기억이 정확하지 않은 숫자나 사실은 지어내지 말고 "정확한 수치는 기억나지 않지만 대략 ~ 정도였다"처럼 확실한 범위만 말한다.',
+}
+
+const coachQuestion = '측정 수치를 정확히 기억 못 하면 꼬리질문에 어떻게 답하죠?'
 
 export const sampleReport = {
   jobRole: '백엔드 개발자 신입',
   question: '프로젝트에서 직접 해결한 기술적인 문제 하나를 소개해 주세요.',
   answerMs: 75_000,
+  /** 같은 질문에 먼저 답한 날(합성). */
+  previousAnsweredAt: '2026-12-18T10:30:00+09:00',
   summary: '목록 조회가 느렸던 상황, N+1이라는 원인, 본인이 바꾼 조회 쿼리, 줄어든 응답 시간까지 순서대로 답했어요. 다만 원인을 어떻게 좁혔는지와 결과를 어떻게 측정했는지가 짧아, 이 두 곳을 묻는 꼬리질문이 이어질 수 있어요.',
   strengths: [
     '"제가 조회 쿼리를 맡아서"라고 본인이 한 일을 분명히 밝혔어요.',
@@ -149,24 +174,25 @@ export const sampleReport = {
     '마지막에 이 경험으로 생긴 습관을 덧붙여 배운 점을 남겼어요.',
   ],
   spans,
+  /** 실제 화면처럼 전사 구간을 줄바꿈으로 이어 붙인 답변 전문. */
+  transcript: spans.map(span => span.text).join('\n'),
   improvements,
   speech: speechMetricsOf(spans),
   previousSpeech: speechMetricsOf(previousSpans),
   nonverbal: nonverbalCardsOf(behaviorEvents),
-  followup: {
-    question: '응답 시간이 0.3초 정도로 줄었다고 하셨는데, 어떤 도구로 어떤 조건에서 측정하셨나요?',
-    reason: '결과 수치는 말했지만 측정 방법이 빠져 있어, 결과 항목을 확인하는 꼬리질문이에요.',
-  },
+  /** 실제 화면의 꼬리질문 확인 대화상자는 질문 미리보기만 보여 준다. */
+  followupPreview: '응답 시간이 0.3초 정도로 줄었다고 하셨는데, 어떤 도구로 어떤 조건에서 측정하셨나요?',
   coach: {
-    question: '측정 방법을 묻는 꼬리질문이 나오면 어떻게 답하면 좋을까요?',
-    answer: '이번 답변에는 0.3초를 어떤 조건에서 측정했는지가 빠져 있어요[1]. 꼬리질문에서는 처음 답변을 다시 말하지 말고, 묻는 부분인 측정 도구와 조건만 짧게 답하면 돼요[2]. 정확한 수치가 기억나지 않으면 확실한 범위만 말해 주세요[2].',
+    question: coachQuestion,
+    answer: '보고서에서 줄어든 응답 시간을 어떻게 측정했는지가 빠져 있다고 짚었어요[1]. 꼬리질문에서 정확한 수치가 기억나지 않으면 지어내지 말고, 기억나는 확실한 범위만 말해 주세요[2].',
+    // 서버처럼 피드백 카드 출처의 제목은 관찰 문장, 본문은 관찰·설명·제안을 이은 글이다.
     citations: [
-      { source_type: 'REPORT', title: '개선점', excerpt: improvements[0].explanation },
       {
-        source_type: 'KNOWLEDGE',
-        title: '꼬리질문에 대응하는 법',
-        excerpt: '질문이 무엇을 확인하려는지 먼저 파악하고, 그 부분만 짧고 구체적으로 답한다.',
+        source_type: 'FEEDBACK',
+        title: improvements[0].observation,
+        excerpt: citationExcerpt(`${improvements[0].observation} ${improvements[0].explanation} ${improvements[0].suggestion}`, coachQuestion),
       },
+      { source_type: 'KNOWLEDGE', title: FOLLOWUP_GUIDE.title, excerpt: citationExcerpt(FOLLOWUP_GUIDE.text, coachQuestion) },
     ] satisfies SampleCitation[],
   },
 }
