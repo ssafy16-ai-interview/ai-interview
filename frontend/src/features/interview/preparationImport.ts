@@ -1,5 +1,6 @@
 import { PREPARATION_TEXT_LIMIT } from './preparation'
 import type { createPreparationOcr } from './preparationOcr'
+import { imageScale } from './imageScale'
 
 export type PreparationFileTarget = 'posting' | 'introduction'
 const MAX_FILE_BYTES = 15 * 1024 * 1024
@@ -21,10 +22,11 @@ function canvasFor(width: number, height: number) {
 async function imageCanvas(file: File) {
   const bitmap = await createImageBitmap(file)
   try {
-    const scale = scaleFor(bitmap.width, bitmap.height)
+    const scale = imageScale(bitmap.width, bitmap.height)
     const canvas = canvasFor(bitmap.width * scale, bitmap.height * scale)
     const context = canvas.getContext('2d')
     if (!context) throw new Error('이미지를 열지 못했어요.')
+    context.imageSmoothingQuality = 'high'
     context.fillStyle = '#fff'
     context.fillRect(0, 0, canvas.width, canvas.height)
     context.drawImage(bitmap, 0, 0, canvas.width, canvas.height)
