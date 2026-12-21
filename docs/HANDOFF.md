@@ -48,7 +48,7 @@
 
 ## 실행 방법
 
-PowerShell 기준 실행 방법은 루트 `README.md`에 있다. Compose로 데이터 서비스를 띄우고 API를 기동하면 Flyway가 실행된다. Vue와 Worker는 별도로 실행한다.
+로컬 실행은 루트 `README.md` 「로컬에서 실행하기」에 있다: 화면 미리보기, Compose 전체 스택(http://127.0.0.1:18088), 접은 절의 PowerShell 개발 실행(데이터 서비스만 Compose, API·Worker는 Gradle, API 기동 때 Flyway 적용). AI 없이 분석 흐름을 보려면 `research/mock-interview.md`, 운영 배포는 `deploy-gce.md`.
 
 ```bash
 bash scripts/env_check.sh
@@ -62,7 +62,7 @@ bash scripts/check.sh
 - S04·S05는 브라우저에 실제 영상과 음성을 녹화한다. 서버 면접 세션 생성, 동의 버전 저장, 실제 업로드·분석·STT는 후속 작업이다.
 - S06·S07의 비언어 대기 시간은 6초로 설정한 예시다. 실제 전사, 결과 API와 꼬리질문 생성·판정, 저장된 원본 근거와 관측 지표 비교는 후속이다. 기록 미리보기는 브라우저 저장소를 사용하며 개발 서버 주소가 바뀌거나 사이트 데이터를 지우면 기존 기록이 보이지 않는다. 실제 분석 지연은 미측정이다.
 - 사전정보 미리보기는 키워드 기준 원문 발췌다. 공고 URL 수집과 사전정보 기반 AI 질문 생성은 후속이다.
-- 5분 영상 → 120초 보고서: 비전만 공개 웹캠 영상 5분으로 재면 진영 노트북 CPU에서 153~159초다(실시간 대비 0.51~0.53배, 2차 측정). **녹화 후 일괄 처리로는 예산 초과**이고, 녹화 중 실시간 처리가 필수다. STT·LLM 시간은 아직 재지 않았다
+- 5분 영상 → 120초 보고서(12-21 갱신): 녹화 뒤 일괄 비전 처리는 노트북에서 153~159초라 예산 초과여서(AI-01 2차) 녹화 중 처리(JPEG 10fps·PCM 16kHz WebSocket, 조각 STT)로 만들었다. 단독 실측은 로컬 실시간 경로 120초 답변 29.8초·300초 답변 30.6초(`research/media-02-browser.md`, 운영 API·GCS 제외), 운영 공개 HTTPS 저장 MP4 111초 24.84~26.02초(`research/media-02-mp4.md`). 운영의 실시간 경로 전체 시간과 5분 답변은 미측정이다. 동시 사용은 STT만 운영 VM에서 쟀고 스트림 4개부터 밀린다(PERF-01)
 - AUTH-01은 V6와 이메일 가입·로그인·갱신·로그아웃·본인 조회를 Spring API 및 Vue 일반 가입·로그인 폼에 연결했다. 개발 모드 실험용 계정 버튼은 브라우저 미리보기로 유지한다. 실제 소셜 인증·비밀번호 재설정·계정 수정 및 서버 면접 기록은 후속이다.
 - AUTH-01 검증: MySQL 8.4 HTTP 통합 테스트로 Flyway V1~V6, 중복 가입 롤백, 로그인 실패, JWT/refresh 회전·재사용 폐기, 로그아웃 및 CSRF·Origin 검증을 확인했다. Edge에서 Vue 폼의 실제 가입·로그인, 마이페이지, 새로고침 시 쿠키 회전 및 로그아웃 후 접근 차단을 확인했다.
 - AUTH-01 소셜 로그인: Spring Security OAuth2 Client와 V9를 연결했다. 모의 제공사 기반 OAuth HTTP 테스트 6건을 포함해 로컬 API 33건과 Vue 17건, Vue 빌드, GCE Compose 설정 검증을 통과했다. 운영 환경은 [세 제공사 등록과 검증 절차](research/auth-01-social.md)가 남았고, 기존 로그인 계정에 별도 소셜 계정을 추가하거나 해제하는 기능은 미구현이다.
@@ -91,17 +91,17 @@ bash scripts/check.sh
 1. `docs/PREDEV.md`의 「합의 필요」 항목을 화·목 회의에서 정한다: 평가 기준 초안, 공개 여부, 첫 데모 범위
 2. 승규·진영: 단일 Compute Engine VM에 배포하고 [실행 절차](deploy-gce.md)를 따라 서비스 연결을 확인한다. 원본 영상 저장소는 후속으로 선정한다.
 3. 승규: AUTH-01의 실제 이메일 인증을 연결하고 FE-01의 나머지 화면을 구현한다. ENV-01 실제 모델 호출은 별도 확인한다.
-4. AI-01: 측정 기록은 `docs/research/ai-01-timing.md` 1~8차와 종합(측정된 단계 합계 약 20~24초 / 예산 120초, 미디어 확정·보고서 조립 미측정). 녹화 중 조각 STT 틀 `vision/app/stt/chunker.py`(20초 조각, 녹화 뒤 STT 약 3~4초). 9차에서 3묶음 평균 CER 조각 16.0% vs 통째 11.4%, 조각 길이를 늘려도 나아지지 않음. 결정 필요: 평가에 조각 결과를 쓸지, 녹화 뒤 통째 전사(약 60초)를 다시 할지.
+4. AI-01: 측정 기록은 `docs/research/ai-01-timing.md` 1~8차와 종합(측정된 단계 합계 약 20~24초 / 예산 120초, 미디어 확정·보고서 조립 미측정). 녹화 중 조각 STT 틀 `vision/app/stt/chunker.py`(20초 조각, 녹화 뒤 STT 약 3~4초). 9차에서 3묶음 평균 CER 조각 16.0% vs 통째 11.4%, 조각 길이를 늘려도 나아지지 않음. 결정됨(12-07 `DECISIONS.md`): 평가에 녹화 중 조각 전사를 쓴다. 실제 면접 녹음 43분에서 조각 16.1% vs 통째 19.5%로 조각이 나아 유지(`research/perf-01-load.md`).
    - 6차: STT는 faster-whisper small이 CER 17%·실시간 0.17배, GMS whisper-1은 CER 21%. LLM은 gpt-4.1-mini 17.4초
    - 7차: 실시간 JPEG 경로로 녹화 후 남는 비전 처리 0.012초
    - 남은 것: 실제 5분 답변으로 LLM 시간 재기, MEDIA-02에서 실제 브라우저로 다시 확인
-5. vision-api(12-07): `vision/app/main.py` FastAPI + `vision/Dockerfile`. 녹화 중 프레임 WebSocket 수신 → 실시간 MediaPipe 추론 → 종료 시 ObservationBatch 를 api `POST /internal/v1/rounds/{id}/observations` 로 전송. 승규 확인 필요 [제안] 3건: 입장권 형식(HMAC, `app/service/ticket.py`), 내부 API Bearer 토큰, rotation_deg 방향. 음성(STT) 미연결
+5. vision-api(12-07): `vision/app/main.py` FastAPI + `vision/Dockerfile`. 녹화 중 프레임 WebSocket 수신 → 실시간 MediaPipe 추론 → 종료 시 ObservationBatch 를 api `POST /internal/v1/rounds/{id}/observations` 로 전송. 입장권 형식(HMAC, `app/service/ticket.py`), 내부 API Bearer 토큰, rotation_deg 방향은 12-07 `DECISIONS.md`에 결정으로 올렸다. 음성은 같은 WebSocket의 PCM으로 받아 20초 조각 전사 후 `POST /internal/v1/rounds/{id}/transcripts`로 보낸다(12-21 갱신). 저장 MP4 경로는 `app/service/recorded.py`·`progressive.py`
 5-1. AI-02: 기록은 `docs/research/ai-02-behavior.md` 1~5차. 규칙은 서비스 코드 `vision/app/`으로 옮겼다(`observe()` → ObservationBatch events·quality).
    - 남은 것:
      - 대본 촬영 2종(머리·안경 만지기, 몸 흔들림). 공개 데이터를 찾았지만 없다(5차). 촬영 안내와 평가 도구 `label_eval.py` 는 준비됨(7차)
      - `review.csv` 사람 검수
      - 시선 정책 결정
-6. AI-03: ai-worker `feedback/` 패키지(판정·근거 ID 검증·꼬리질문 선택·말하기 지표). 4분 20초 합성 답변 LLM 1회 12.6초. 프롬프트 v2 + `PromptGuard`(전사 속 지시문을 근거에서 제외, 12-06 v2 로 개발 답변 오탐 18/21 → 0/21), temperature 0(같은 답변 3회 중 6항목 5개 일치, 꼬리질문 대상 일치). 기록 `docs/research/ai-03-feedback.md`. 기준 검증(E) 측정 도구 `RubricAgreement`(kappa·반복 일치, 4차) 준비됨, 답변 20~30개와 두 사람 채점 필요. 남은 것: 모든 항목 충족 시 꼬리질문 정책(지금은 없음), PIPE-01 메시지 수신과 저장 연결(계약 PR #5 병합 12-06. 결과 메시지 변환 `messaging/AnalysisMessages`, 작업 1건 처리 `EvaluateJobHandler`(실패 4종을 FAILED 결과로, 재시도 여부 포함) 완료. 남은 것: 전사 읽는 방법(api DB vs 내부 API) 결정 뒤 RabbitMQ listener·claim 연결), 질문 유형 MOTIVATION 등 기준(평가 기준 A-2 미작성)
+6. AI-03: ai-worker `feedback/` 패키지(판정·근거 ID 검증·꼬리질문 선택·말하기 지표). 4분 20초 합성 답변 LLM 1회 12.6초. 프롬프트 v2 + `PromptGuard`(전사 속 지시문을 근거에서 제외, 12-06 v2 로 개발 답변 오탐 18/21 → 0/21), temperature 0(같은 답변 3회 중 6항목 5개 일치, 꼬리질문 대상 일치). 기록 `docs/research/ai-03-feedback.md`. 기준 검증(E) 측정 도구 `RubricAgreement`(kappa·반복 일치, 4차) 준비됨, 답변 20~30개와 두 사람 채점 필요. 남은 것: 모든 항목 충족 시 꼬리질문 정책(지금은 없음), 질문 유형 MOTIVATION 등 기준(평가 기준 A-2 미작성). PIPE-01 수신·저장은 연결됐다(12-21 갱신): `EvaluateJobListener`가 `analysis_jobs`를 claim하고 MySQL의 `FINAL` 전사를 읽어 평가 결과를 발행한다(`research/pipe-01-rabbitmq.md` 「실제 Worker」). 운영 평가 모델은 Claude Haiku 4.5(`research/media-02-mp4.md` 12-10)
 7. RAG-01: ai-worker `rag/` 패키지와 자체 작성 씨앗 지식 6개(`docs/research/rag-01-knowledge.md`). 색인 작업 흐름 `KnowledgeIndexJob`, NO_EVIDENCE 임계값 0.29(text-embedding-3-small, 무관 질문 최대 0.250 / 관련 최소 0.348, Qdrant·SimpleVectorStore 점수 같음, 5차). 면접 주변 질문(연봉·이력서·자소서)은 임계값을 넘으므로 `KnowledgeAnswerService` 가 LLM 으로 "자료가 질문에 답하는가"를 한 번 더 본다(6차, 프롬프트 v2, 질문 14개 중 13개 의도대로). Qdrant 실제 연결 스모크 통과(12-06, 덮어쓰기·메타데이터 확인). 평가 질문 36개(`docs/research/rag-eval.md`): Recall@5 21/24, 답변 GROUNDED 21/24·NO_EVIDENCE 10/12, 인용 정확도 41/41. 놓친 근거 있음 질문은 모두 검색 문제(질문·자료 표현 차이). 남은 것: 자료 표현 보강·topK 5 검토(rag-eval 1차), `KnowledgeIndexJob` 결과를 DB에 저장하는 연결(knowledge_index_jobs lease), 게시 판 목록을 api 에서 받아 `KnowledgeRetriever.search(query, published)` 에 넘기는 연결(필터 자체는 12-06 구현·Qdrant 확인, rag-01 7절), 외부 자료 권리 확인
 8. COMPARE-01: ai-worker `compare/FeedbackComparator`. `SpeechReportMetrics`·`NonverbalReportMetrics` 가 말하기 지표와 비언어 ObservationBatch(분모 = 유효 관측 시간)를 report_metrics 줄(`ReportMetric`, DB 제약 검사)로 바꾸고, `FeedbackComparator.compareReport` 가 보고서 단위로 지표마다 비교 결과 1줄을 만든다(정의 없는 지표는 예외). 남은 것: 말하기 지표 이름(SPEECH_RATE·FILLER_RATE·LONG_SILENCE, 임시)을 계약 MetricKey·metric_definitions 에 넣을지 승규와 결정, 지표별 임계값 검증(지금은 PENDING_CRITERIA)
 9. PERF-01: 20명 동시 부하 1차 추정 `docs/research/perf-01-load.md`(계산). 12-21 운영 VM(e2-standard-4)에서 STT 만 실측(같은 이미지의 일회용 컨테이너, `vision/experiments/scripts/perf01_stt_load.py`): 저장 MP4 전사는 120초 답변 1건 약 9~10초, 줄을 세우면 20건 196초(운영은 1건만 받고 나머지 `ANALYZER_BUSY`). 실시간 20초 조각 전사는 처리량 약 0.2조각/초라 스트림 4개부터 밀려 녹화 뒤 약 48~50초, 20개는 약 9~10분[추정]. 이 VM 한 대로는 STT 만으로도 20명 120초 불가 → 모델·스레드 조정, 확장, 동시 수 제한 중 결정 필요. 영상 분석·LLM 을 함께 건 부하는 미측정. 행동 평가 전문가 설문 `docs/research/ai-02-rating-form.md` + `vision/experiments/scripts/ai02_rating_form.gs`(영상 링크 채워 실행)
@@ -113,7 +113,7 @@ bash scripts/check.sh
 - 승규: C-04 표정·인상 피드백이 POL-22(감정 라벨 금지)와 충돌하는지
 - 팀: 모니터를 보느라 시선이 살짝 아래로 가는 것을 "카메라를 보지 않음"으로 칠지 (ai-02-behavior.md 3차)
 - 승규: 말하기 지표 이름 `SPEECH_RATE`·`FILLER_RATE`·`LONG_SILENCE`(임시)를 contracts MetricKey·metric_definitions 에 넣을지 (공유 영역이라 PR)
-- 팀: 평가에 녹화 중 조각 STT 결과(CER 22%)를 쓸지, 녹화 뒤 통째 전사(CER 17%, +약 60초)를 다시 할지 (ai-01 8차)
+- ~~팀: 평가에 녹화 중 조각 STT 결과(CER 22%)를 쓸지, 녹화 뒤 통째 전사(CER 17%, +약 60초)를 다시 할지 (ai-01 8차)~~ → 12-07 결정: 조각 전사 사용(`DECISIONS.md`)
 - 팀: 6개 평가 항목을 모두 충족한 답변의 꼬리질문 정책(지금은 꼬리질문 없음)
 - 팀: temperature 0 에서도 흔들리는 경계 항목(예: 상황·과제 MET/PARTIAL)의 화면 표시 방식 (ai-03 2차)
 - 팀: RAG 서비스 범위 밖 질문(연봉·합격 발표 등) 안내 문구, CHAT-01 의 "자료가 질문에 답하는가" 2차 판단 (rag-01 4차 보충)
