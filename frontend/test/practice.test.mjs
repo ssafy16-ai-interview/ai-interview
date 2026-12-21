@@ -2,8 +2,8 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { createPinia } from 'pinia'
 import {
-  ANSWER_LIMIT_SECONDS, ANSWER_TIME_OPTIONS, DEFAULT_ANSWER_TIME, answerTimeLabel, choosesAnswerTime, formatTime, isAnswerTimeOption, remainingSeconds,
-  sampleQuestions, useInterviewPractice,
+  ANSWER_LIMIT_SECONDS, ANSWER_TIME_OPTIONS, COUNTDOWN_SECONDS, DEFAULT_ANSWER_TIME, TIME_WARNING_SECONDS, answerTimeLabel, choosesAnswerTime, formatTime,
+  inTimeWarning, isAnswerTimeOption, remainingSeconds, sampleQuestions, useInterviewPractice,
 } from '../src/features/interview/practice.ts'
 
 function fakeDevice(kind = 'camera') {
@@ -91,6 +91,22 @@ test('uses the remaining deadline and never displays negative time', () => {
   assert.equal(formatTime(remainingSeconds(300000, 0)), '05:00')
   assert.equal(formatTime(remainingSeconds(300000, 12110)), '04:48')
   assert.equal(formatTime(remainingSeconds(300000, 300001)), '00:00')
+})
+
+test('counts down 3-2-1 before recording and ends exactly at the deadline', () => {
+  assert.equal(COUNTDOWN_SECONDS, 3)
+  const deadline = 1000 + COUNTDOWN_SECONDS * 1000
+  assert.deepEqual([1000, 1999, 2001, 3001, 3999, 4000].map(now => remainingSeconds(deadline, now)), [3, 3, 2, 1, 1, 0])
+})
+
+test('warns only in the last ten seconds of a longer answer', () => {
+  assert.equal(TIME_WARNING_SECONDS, 10)
+  assert.equal(inTimeWarning(11, 30), false)
+  assert.equal(inTimeWarning(10, 30), true)
+  assert.equal(inTimeWarning(1, 30), true)
+  assert.equal(inTimeWarning(0, 30), false)
+  assert.equal(inTimeWarning(10, 10), false)
+  for (const limit of ANSWER_TIME_OPTIONS) assert.equal(inTimeWarning(limit, limit), false)
 })
 
 test('offers only the four answer time options and keeps the MP4 limit separate', async () => {
