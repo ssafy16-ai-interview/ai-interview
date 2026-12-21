@@ -12,7 +12,8 @@ import { checkRecordedVideo, MAX_MP4_MIB } from '../features/interview/recordedV
 import { sessionApi, type CreatedSession, type ServerSession, type SessionInput } from '../features/interview/sessionApi'
 import { uploadAnswerVideo } from '../features/interview/videoUpload'
 import {
-  ANSWER_LIMIT_SECONDS, QUESTION_LIMIT, deviceLabels, deviceMessages, sampleQuestions, useInterviewPractice,
+  ANSWER_TIME_OPTIONS, DEFAULT_ANSWER_TIME, QUESTION_LIMIT, answerTimeLabel, choosesAnswerTime, deviceLabels, deviceMessages, isAnswerTimeOption,
+  sampleQuestions, useInterviewPractice, type AnswerTimeOption,
 } from '../features/interview/practice'
 
 const router = useRouter()
@@ -23,8 +24,8 @@ const auth = usePreviewAuth()
 const questionSource = ref<'sample' | 'custom'>(practice.preparedQuestion ? 'custom' : 'sample')
 const sample = ref<string>(sampleQuestions[0])
 const customQuestion = ref(practice.preparedQuestion)
-const answerLimit = ref(120)
-const validLimit = computed(() => Number.isInteger(answerLimit.value) && answerLimit.value >= 30 && answerLimit.value <= ANSWER_LIMIT_SECONDS)
+const answerLimit = ref<AnswerTimeOption>(DEFAULT_ANSWER_TIME)
+const validLimit = computed(() => isAnswerTimeOption(answerLimit.value))
 const busy = ref(false)
 const startError = ref('')
 const pendingSession = ref<ServerSession | null>(null)
@@ -64,6 +65,9 @@ function changeConsent(event: Event) {
 // 저장된 답변 차례(다시 답변·꼬리질문 포함)에 MP4로 답할 때는 그 차례의 질문을 보여 준다.
 const savedFileRound = computed(() => pendingSession.value && pendingRoot.value?.status === 'CREATED' ? pendingRoot.value : undefined)
 const savedQuestion = computed(() => fileSession.value?.root_round.question_text ?? savedFileRound.value?.question_text)
+const showAnswerTime = computed(() => choosesAnswerTime({
+  retry: !!props.retry, followup: !!props.followup, savedSession: !!pendingSession.value || !!fileSession.value, uploadingFile: uploadingFile.value,
+}))
 const question = computed(() => props.retry ? practice.result?.question ?? '' : props.followup
   ? practice.nextFollowup?.question ?? ''
   : (questionSource.value === 'sample' ? sample.value : customQuestion.value).trim())
@@ -321,9 +325,11 @@ async function cancelPending() {
             <option value="file">기존 MP4 업로드</option>
           </select>
         </label>
-        <label v-if="!retry && !followup && !uploadingFile" class="field">
-          <span>답변 시간 (초)</span>
-          <input v-model.number="answerLimit" type="number" min="30" max="300" step="1" :disabled="busy">
+        <label v-if="showAnswerTime" class="field">
+          <span>답변 시간</span>
+          <select v-model="answerLimit" :disabled="busy">
+            <option v-for="seconds in ANSWER_TIME_OPTIONS" :key="seconds" :value="seconds">{{ answerTimeLabel(seconds) }}</option>
+          </select>
         </label>
         <label v-if="!storesVideo" class="field">
           <span>분석 미리보기 시나리오</span>

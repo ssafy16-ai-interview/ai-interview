@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { createPinia } from 'pinia'
-import { formatTime, remainingSeconds, sampleQuestions, useInterviewPractice } from '../src/features/interview/practice.ts'
+import {
+  ANSWER_LIMIT_SECONDS, ANSWER_TIME_OPTIONS, DEFAULT_ANSWER_TIME, answerTimeLabel, choosesAnswerTime, formatTime, isAnswerTimeOption, remainingSeconds,
+  sampleQuestions, useInterviewPractice,
+} from '../src/features/interview/practice.ts'
 
 function fakeDevice(kind = 'camera') {
   const track = Object.assign(new EventTarget(), {
@@ -88,6 +91,29 @@ test('uses the remaining deadline and never displays negative time', () => {
   assert.equal(formatTime(remainingSeconds(300000, 0)), '05:00')
   assert.equal(formatTime(remainingSeconds(300000, 12110)), '04:48')
   assert.equal(formatTime(remainingSeconds(300000, 300001)), '00:00')
+})
+
+test('offers only the four answer time options and keeps the MP4 limit separate', async () => {
+  assert.deepEqual([...ANSWER_TIME_OPTIONS], [30, 60, 90, 120])
+  assert.equal(DEFAULT_ANSWER_TIME, 120)
+  assert.deepEqual(ANSWER_TIME_OPTIONS.map(answerTimeLabel), ['30초', '1분', '1분 30초', '2분'])
+  for (const value of ANSWER_TIME_OPTIONS) assert.equal(isAnswerTimeOption(value), true)
+  for (const value of [0, 29, 45, 120.5, 121, 180, 300, '120', null, undefined, Number.NaN]) assert.equal(isAnswerTimeOption(value), false)
+  assert.equal(ANSWER_LIMIT_SECONDS, 300)
+  const practice = useInterviewPractice(createPinia())
+  await connectDevices(practice)
+  assert.equal(practice.begin('시간을 고른 질문', 60), true)
+  assert.equal(practice.answerLimit, 60)
+  assert.equal(practice.completeAnswer(75), true)
+  assert.equal(practice.result.durationSeconds, 60)
+})
+
+test('asks for an answer time only for a new camera session', () => {
+  const fresh = { retry: false, followup: false, savedSession: false, uploadingFile: false }
+  assert.equal(choosesAnswerTime(fresh), true)
+  for (const key of ['retry', 'followup', 'savedSession', 'uploadingFile']) {
+    assert.equal(choosesAnswerTime({ ...fresh, [key]: true }), false, key)
+  }
 })
 
 test('completes one answer, releases the webcam, and preserves the result until leaving', async () => {
