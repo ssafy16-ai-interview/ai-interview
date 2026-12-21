@@ -8,7 +8,7 @@ import BehaviorScenePreview from './BehaviorScenePreview.vue'
 import LanguageImprovementCard from './LanguageImprovementCard.vue'
 import ReportChat from './ReportChat.vue'
 import { openPlayback, sessionApi, type FollowupStatus, type NewRoundInput, type PreviousAnswerComparison, type RoundStatus, type ReportItem, type ServerReport, type SpeechMetrics, type TranscriptSpan } from '../features/interview/sessionApi'
-import { behaviorSceneOf, citedSpanIds, prioritized, replayStartSeconds, transcriptEvidenceOf } from '../features/report/languageEvidence'
+import { behaviorSceneOf, citedSpanIds, replayStartSeconds, transcriptEvidenceOf } from '../features/report/languageEvidence'
 
 const props = defineProps<{ nonverbal?: boolean }>()
 const route = useRoute()
@@ -51,9 +51,8 @@ let idempotentAction: { fingerprint: string; key: string } | undefined
 const mockReport = computed(() => report.value?.versions?.model === 'mock-local')
 const nonverbalItems = computed(() => report.value?.items.filter(item =>
   item.category === 'NONVERBAL' || item.category === 'QUALITY') ?? [])
-// 언어 고칠 점은 서버 순서가 우선순위다. 첫 카드를 「가장 먼저 고칠 점」으로 앞에 둔다.
+// 언어 고칠 점은 저장 순서(priority) 그대로 보인다. 프롬프트가 중요도 내림차순을 보장하지 않아 순위를 붙이지 않는다.
 const verbalItems = computed(() => report.value?.items.filter(item => item.category === 'VERBAL') ?? [])
-const improvements = computed(() => prioritized(verbalItems.value))
 const citedSpans = computed(() => citedSpanIds(verbalItems.value))
 const answerTranscript = ref<InstanceType<typeof AnswerTranscript>>()
 const mediaPanel = ref<HTMLElement>()
@@ -113,6 +112,7 @@ function discardReplay() {
 }
 
 watch(mediaId, () => {
+  pendingSeekMs = undefined
   discardReplay()
   replayError.value = ''
   showFullReplay.value = false
@@ -128,6 +128,8 @@ watch(() => [props.nonverbal, mediaId.value, hasScenes.value], () => {
 }, { immediate: true })
 
 async function openReplay() {
+  // 직접 열거나 주소를 갱신할 때는 예전 근거 발화 위치로 건너뛰지 않는다.
+  pendingSeekMs = undefined
   showFullReplay.value = true
   await loadReplay()
 }
@@ -141,7 +143,10 @@ async function replayEvidence(startMs: number) {
   if (!replay.value) await loadReplay()
   await nextTick()
   const video = fullPlayer.value
-  if (!video) return
+  if (!video) {
+    pendingSeekMs = undefined
+    return
+  }
   video.focus({ preventScroll: true })
   if (video.readyState >= HTMLMediaElement.HAVE_METADATA) applyPendingSeek()
 }
@@ -154,6 +159,11 @@ function applyPendingSeek() {
   pendingSeekMs = undefined
   // 브라우저가 자동 재생을 막으면 위치만 옮겨 두고 사용자가 재생 버튼으로 이어 본다.
   void video.play().catch(() => undefined)
+}
+
+function playerFailed() {
+  pendingSeekMs = undefined
+  replayError.value = '영상을 재생하지 못했어요. 재생 주소를 다시 받을 수 있어요.'
 }
 
 async function loadReplay() {
@@ -171,6 +181,7 @@ async function loadReplay() {
       URL.revokeObjectURL(url)
     }
   } catch (failure) {
+    pendingSeekMs = undefined
     if (mediaId.value === id) replayError.value = failure instanceof Error ? failure.message : '영상 재생을 준비하지 못했어요.'
   } finally {
     openingReplay.value = false
@@ -330,15 +341,10 @@ watch(() => [route.params.sessionId, route.params.roundNumber, refresh.value], a
           <template v-else-if="!props.nonverbal">
             <p v-if="mockReport" class="preview-note">모의 분석 결과입니다. 실제 답변을 전사하거나 평가한 결과는 아니에요.</p>
             <section class="panel"><h2>종합 피드백</h2><p>{{ report.summary }}</p></section>
-            <section v-if="improvements.lead" class="panel" aria-labelledby="lead-improvement-heading">
-              <h2 id="lead-improvement-heading">가장 먼저 고칠 점</h2>
-              <LanguageImprovementCard v-bind="improvementProps(improvements.lead)" lead
-                @replay="replayEvidence" @locate="answerTranscript?.reveal($event)" />
-            </section>
-            <section v-if="improvements.rest.length" class="panel" aria-labelledby="more-improvements-heading">
-              <h2 id="more-improvements-heading">더 고칠 점</h2>
+            <section v-if="verbalItems.length" class="panel" aria-labelledby="improvements-heading">
+              <h2 id="improvements-heading">고칠 점</h2>
               <div class="improvement-list">
-                <LanguageImprovementCard v-for="card in improvements.rest" :key="card.id" v-bind="improvementProps(card)"
+                <LanguageImprovementCard v-for="card in verbalItems" :key="card.id" v-bind="improvementProps(card)"
                   @replay="replayEvidence" @locate="answerTranscript?.reveal($event)" />
               </div>
             </section>
@@ -427,7 +433,7 @@ watch(() => [route.params.sessionId, route.params.roundNumber, refresh.value], a
           <section v-if="mediaId" ref="mediaPanel" class="panel report-feedback">
             <h2>저장된 답변 영상</h2>
             <video v-if="showFullReplay && replay" ref="fullPlayer" :key="replay.url" :src="replay.url" class="report-video" controls playsinline
-              preload="metadata" referrerpolicy="no-referrer" @loadedmetadata="applyPendingSeek" @error="replayError = '영상을 재생하지 못했어요. 재생 주소를 다시 받을 수 있어요.'" />
+              preload="metadata" referrerpolicy="no-referrer" @loadedmetadata="applyPendingSeek" @error="playerFailed" />
             <AppButton variant="secondary" :disabled="openingReplay" @click="openReplay">
               {{ showFullReplay && replay ? '재생 주소 갱신' : '영상 재생 열기' }}
             </AppButton>
@@ -455,8 +461,7 @@ watch(() => [route.params.sessionId, route.params.roundNumber, refresh.value], a
   </div>
 </template>
 <style scoped>
-.improvement-list { display: grid; gap: 24px; }
-.improvement-list > * + * { padding-top: 24px; border-top: 1px solid var(--border); }
+.improvement-list { display: grid; gap: 16px; }
 
 .nonverbal-card + .nonverbal-card {
   margin-top: 1.25rem;

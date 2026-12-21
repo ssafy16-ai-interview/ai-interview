@@ -53,7 +53,7 @@ function enterDemo() {
           <dl>
             <div><dt>언어 피드백</dt><dd>{{ preview.improvement }}<span class="intro-evidence">근거 발화 {{ clock(preview.evidence.start_ms) }} “{{ preview.evidence.text }}”</span></dd></div>
             <div><dt>비언어 피드백</dt><dd>고개를 숙인 순간 {{ preview.scene.count }}번, {{ clock(preview.scene.scene.start_ms) }} 장면부터 영상으로 다시 보기</dd></div>
-            <div><dt>다시 답변 비교</dt><dd>군말 {{ preview.fillers[0] }}회에서 {{ preview.fillers[1] }}회, 3초 이상 침묵 {{ preview.silences[0] }}회에서 {{ preview.silences[1] }}회</dd></div>
+            <div><dt>지난 면접과 비교</dt><dd>군말 {{ preview.fillers[0] }}회에서 {{ preview.fillers[1] }}회, 3초 이상 침묵 {{ preview.silences[0] }}회에서 {{ preview.silences[1] }}회</dd></div>
           </dl>
           <figcaption>샘플 보고서의 일부예요. 합성한 답변으로 만들었어요.</figcaption>
         </figure>

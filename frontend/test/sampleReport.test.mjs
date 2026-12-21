@@ -70,8 +70,10 @@ test('coach citations have the server shape and quote the report card and the re
 
 test('sample language evidence has the API shape and quotes whole transcript spans with their own times', () => {
   const byId = new Map(sampleReport.spans.map(span => [span.span_id, span]))
+  // 운영처럼 근거가 붙은 카드와 붙지 않은 카드가 모두 있다.
+  assert.ok(sampleReport.improvements.some(card => card.evidence.length > 0))
+  assert.ok(sampleReport.improvements.some(card => card.evidence.length === 0))
   for (const card of sampleReport.improvements) {
-    assert.ok(card.evidence.length > 0, card.id)
     card.evidence.forEach((source, index) => {
       assert.deepEqual(Object.keys(source).sort(), ['end_ms', 'source_type', 'span_id', 'start_ms', 'text'])
       assert.equal(source.source_type, 'TRANSCRIPT')
@@ -85,7 +87,7 @@ test('sample language evidence has the API shape and quotes whole transcript spa
       if (index) assert.ok(card.evidence[index - 1].start_ms <= source.start_ms)
     })
   }
-  // 첫 카드(가장 먼저 고칠 점)는 결과 문장을 근거로 든다. 첫 화면 미리보기도 이 근거를 쓴다.
+  // 첫 카드는 결과 문장을 근거로 든다. 첫 화면 미리보기도 이 근거를 쓴다.
   assert.deepEqual(sampleReport.improvements[0].evidence.map(source => clock(source.start_ms)), ['1:01'])
   assert.match(sampleReport.improvements[0].evidence[0].text, /0\.3초/)
 })

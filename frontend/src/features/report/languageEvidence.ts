@@ -24,15 +24,6 @@ export function behaviorSceneOf(item: Pick<ReportItem, 'evidence'>): BehaviorSce
   return (item.evidence ?? []).find((source): source is BehaviorScene => source.source_type === 'BEHAVIOR')
 }
 
-/**
- * 언어 고칠 점 카드를 「가장 먼저 고칠 점」과 나머지로 나눈다. 카드 순서가 곧 우선순위다
- * (ai-worker 가 가장 중요한 것부터 최대 2개를 내고, 저장 때 그 순서로 priority 를 매긴다).
- */
-export function prioritized<T>(cards: readonly T[]) {
-  const [lead, ...rest] = cards
-  return { lead, rest }
-}
-
 /** 카드 근거로 인용된 전사 구간 id. 답변 전문에서 밑줄로 보인다. */
 export function citedSpanIds(cards: readonly Pick<ReportItem, 'evidence'>[]) {
   return new Set(cards.flatMap(card => transcriptEvidenceOf(card).map(source => source.span_id)))

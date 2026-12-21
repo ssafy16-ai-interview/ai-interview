@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { behaviorSceneOf, citedSpanIds, clock, prioritized, replayStartSeconds, transcriptEvidenceOf } from '../src/features/report/languageEvidence.ts'
+import { behaviorSceneOf, citedSpanIds, clock, replayStartSeconds, transcriptEvidenceOf } from '../src/features/report/languageEvidence.ts'
 
 const spoken = (span_id, start_ms) => ({ source_type: 'TRANSCRIPT', span_id, start_ms, end_ms: start_ms + 900, text: span_id })
 
@@ -22,9 +22,7 @@ test('language evidence keeps only transcript spans in time order; scenes stay w
   assert.equal(behaviorSceneOf({ evidence: [spoken('a', 0)] }), undefined)
 })
 
-test('the first card is the one to fix first, and cited spans are collected for the transcript', () => {
-  assert.deepEqual(prioritized(['a', 'b', 'c']), { lead: 'a', rest: ['b', 'c'] })
-  assert.deepEqual(prioritized([]), { lead: undefined, rest: [] })
+test('cited spans from every card are collected for the transcript', () => {
   const cited = citedSpanIds([{ evidence: [spoken('s8', 61_300)] }, { evidence: [spoken('s4', 22_400), spoken('s5', 35_000)] }, {}])
   assert.deepEqual([...cited].sort(), ['s4', 's5', 's8'])
 })
