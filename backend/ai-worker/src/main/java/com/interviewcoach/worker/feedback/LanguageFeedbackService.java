@@ -21,7 +21,8 @@ import java.util.stream.IntStream;
  */
 public class LanguageFeedbackService {
 
-    public static final String PROMPT_VERSION = "language-feedback-v4";
+    /** v5: 고칠 점 카드마다 근거 발화 id 를 요구한다(v4 는 판정에만 요구해 Haiku 카드에 근거가 붙지 않았다). */
+    public static final String PROMPT_VERSION = "language-feedback-v5";
     /**
      * 판정은 같은 답변에 같은 결과가 나와야 하므로 무작위성을 끈다.
      * 기본값(지정 안 함)으로 같은 답변을 3번 보내면 6개 항목 중 3개만 같았고 꼬리질문 대상도 바뀌었다(ai-03-feedback.md 2차).
@@ -30,19 +31,26 @@ public class LanguageFeedbackService {
 
     private final ChatClient chat;
     private final String model;
+    private final String promptVersion;
     private final String systemPrompt;
 
     public LanguageFeedbackService(ChatModel chatModel, String model) {
+        this(chatModel, model, PROMPT_VERSION);
+    }
+
+    /** 실측에서 이전 프롬프트와 나란히 비교할 때만 버전을 고른다. 운영은 위 생성자로 PROMPT_VERSION 을 쓴다. */
+    LanguageFeedbackService(ChatModel chatModel, String model, String promptVersion) {
         this.chat = ChatClient.create(chatModel);
         this.model = model;
-        this.systemPrompt = loadPrompt().replace("{rubric}", rubricText());
+        this.promptVersion = promptVersion;
+        this.systemPrompt = loadPrompt(promptVersion).replace("{rubric}", rubricText());
     }
 
     public LanguageFeedback evaluate(String question, List<TranscriptSpan> spans) {
         SpeechMetrics metrics = SpeechMetrics.of(spans);
         if (spans.isEmpty()) {
             // 발화가 없으면 LLM 을 부르지 않는다. 판정 불가로 돌려준다(관측 못 한 것을 0으로 만들지 않음)
-            return FeedbackValidator.validate(null, spans, metrics, PROMPT_VERSION, model, question);
+            return FeedbackValidator.validate(null, spans, metrics, promptVersion, model, question);
         }
         LlmFeedback raw = chat.prompt()
             .system(systemPrompt)
@@ -52,7 +60,7 @@ public class LanguageFeedbackService {
             .entity(LlmFeedback.class);
         Map<String, String> spanIds = IntStream.range(0, spans.size()).boxed()
             .collect(Collectors.toMap(LanguageFeedbackService::reference, i -> spans.get(i).id()));
-        return FeedbackValidator.validate(restoreEvidence(raw, spanIds), spans, metrics, PROMPT_VERSION, model, question);
+        return FeedbackValidator.validate(restoreEvidence(raw, spanIds), spans, metrics, promptVersion, model, question);
     }
 
     private static LlmFeedback restoreEvidence(LlmFeedback raw, Map<String, String> spanIds) {
@@ -124,12 +132,12 @@ public class LanguageFeedbackService {
         return sb.toString();
     }
 
-    private static String loadPrompt() {
+    private static String loadPrompt(String version) {
         try {
-            return new ClassPathResource("prompts/" + PROMPT_VERSION + ".md")
+            return new ClassPathResource("prompts/" + version + ".md")
                 .getContentAsString(StandardCharsets.UTF_8);
         } catch (IOException e) {
-            throw new UncheckedIOException("프롬프트 파일을 읽을 수 없다: " + PROMPT_VERSION, e);
+            throw new UncheckedIOException("프롬프트 파일을 읽을 수 없다: " + version, e);
         }
     }
 }

@@ -88,9 +88,8 @@ test('coach citations have the server shape and quote the report card and the re
 
 test('sample language evidence has the API shape and quotes whole transcript spans with their own times', () => {
   const byId = new Map(sampleReport.spans.map(span => [span.span_id, span]))
-  // 운영처럼 근거가 붙은 카드와 붙지 않은 카드가 모두 있다.
-  assert.ok(sampleReport.improvements.some(card => card.evidence.length > 0))
-  assert.ok(sampleReport.improvements.some(card => card.evidence.length === 0))
+  // 평가 프롬프트 v5 처럼 카드마다 근거 발화가 1~2개 붙는다.
+  for (const card of sampleReport.improvements) assert.ok(card.evidence.length >= 1 && card.evidence.length <= 2, card.id)
   for (const card of sampleReport.improvements) {
     card.evidence.forEach((source, index) => {
       assert.deepEqual(Object.keys(source).sort(), ['end_ms', 'source_type', 'span_id', 'start_ms', 'text'])
