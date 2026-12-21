@@ -123,6 +123,14 @@ class RecordedMp4Test(unittest.TestCase):
             self.assertEqual(times, [0, 200, 400])
             self.assertTrue(observations[-1]["quality"])
 
+    def test_recording_without_speech_gives_empty_transcript(self):
+        with tempfile.TemporaryDirectory() as directory:
+            file = Path(directory) / "answer.mp4"
+            write_mp4(file)
+            transcript = transcribe_file(file, CLAIMS, lambda samples: [])
+            self.assertEqual(transcript["spans"], [])
+            self.assertEqual((transcript["stream_id"], transcript["input_revision"]), ("test-stream", 1))
+
     def test_video_waits_while_paused_and_resumes_in_order(self):
         with tempfile.TemporaryDirectory() as directory:
             file = Path(directory) / "answer.mp4"

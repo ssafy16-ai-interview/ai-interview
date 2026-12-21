@@ -42,9 +42,19 @@ public class ReportComparisonJob {
         }
     }
 
+    /** 한 번에 처리하는 보고서 수. */
+    static final int BATCH = 10;
+    /** 이만큼 실패한 보고서는 건너뛴다. 3초마다 같은 오류를 다시 남기며 뒤 보고서를 막지 않게 하려는 것이다. */
+    static final int MAX_ATTEMPTS = 3;
+
     private final JdbcTemplate jdbc;
     private final TransactionTemplate tx;
     private final JsonMapper json;
+    /**
+     * 보고서별 실패 횟수. 메모리에만 두므로 워커를 다시 띄우면 포기한 보고서도 다시 3번 시도한다.
+     * DB 에 실패 표시를 남기려면 마이그레이션(같이 쓰는 곳)이 필요해 두지 않았다. run 은 fixedDelay 로 겹치지 않는다.
+     */
+    private final Map<String, Integer> failures = new HashMap<>();
 
     public ReportComparisonJob(JdbcTemplate jdbc, TransactionTemplate tx, JsonMapper json) {
         this.jdbc = jdbc;
@@ -54,24 +64,37 @@ public class ReportComparisonJob {
 
     @Scheduled(fixedDelayString = "${worker.compare.interval-ms:3000}")
     public void run() {
-        for (String report : pending()) {
+        int givenUp = (int) failures.values().stream().filter(n -> n >= MAX_ATTEMPTS).count();
+        // 포기한 보고서가 앞자리를 차지해도 새 보고서가 밀리지 않게 그만큼 더 읽고 걸러 낸다.
+        List<String> reports = pending(BATCH + givenUp).stream()
+            .filter(report -> failures.getOrDefault(report, 0) < MAX_ATTEMPTS).limit(BATCH).toList();
+        for (String report : reports) {
             try {
                 tx.executeWithoutResult(status -> process(report));
+                failures.remove(report);
             } catch (RuntimeException e) {
-                log.error("보고서 지표 비교 실패 report={}", report, e);
+                int attempt = failures.merge(report, 1, Integer::sum);
+                log.error("보고서 지표 비교 실패 ({}/{}) report={}", attempt, MAX_ATTEMPTS, report, e);
+                if (attempt >= MAX_ATTEMPTS) {
+                    log.warn("보고서 지표 비교가 {}번 실패해 워커를 다시 띄울 때까지 건너뛴다 report={}", MAX_ATTEMPTS, report);
+                }
             }
         }
     }
 
-    /** 라운드의 최신 READY 판 중 지표 줄이 아직 없는 것. 모의 보고서는 실제 측정이 아니라 뺀다. */
     List<String> pending() {
+        return pending(BATCH);
+    }
+
+    /** 라운드의 최신 READY 판 중 지표 줄이 아직 없는 것. 모의 보고서는 실제 측정이 아니라 뺀다. */
+    List<String> pending(int limit) {
         return jdbc.queryForList("""
             SELECT p.id FROM reports p JOIN rounds r ON r.id=p.round_id AND r.input_revision=p.input_revision
             WHERE p.status='READY' AND r.status='READY' AND p.model_version<>'mock-local'
               AND p.version=(SELECT MAX(v.version) FROM reports v WHERE v.round_id=p.round_id)
               AND NOT EXISTS (SELECT 1 FROM report_metrics m WHERE m.report_id=p.id)
-            ORDER BY p.created_at, p.id LIMIT 10
-            """, String.class);
+            ORDER BY p.created_at, p.id LIMIT ?
+            """, String.class, limit);
     }
 
     void process(String reportId) {
