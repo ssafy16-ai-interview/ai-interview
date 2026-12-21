@@ -1,10 +1,11 @@
 import { createPinia } from 'pinia'
-import { createApp } from 'vue'
+import { createApp, watch } from 'vue'
 import { createWebHistory } from 'vue-router'
 import App from './App.vue'
 import { usePreviewAuth } from './features/auth/preview'
 import { useInterviewPractice } from './features/interview/practice'
-import { createAppRouter } from './router.ts'
+import { clearPreparationDraft, emptyPreparationDraft, readPreparationDraft, writePreparationDraft } from './features/interview/preparationDraft'
+import { createAppRouter, pageTitle } from './router.ts'
 import './styles.css'
 
 const pinia = createPinia()
@@ -13,6 +14,20 @@ const socialCallback = window.location.pathname === '/auth/complete'
   && !new URLSearchParams(window.location.search).has('error')
 const authReady = auth.restoreSession(socialCallback)
 const practice = useInterviewPractice(pinia)
+
+// Signing in loads that user's preparation draft for this tab; signing out or deleting the account
+// forgets it. An expired session keeps it, and only the same user gets it back after signing in again.
+watch(() => auth.user?.id ?? '', (owner, previous) => {
+  if (owner) {
+    practice.preparation = readPreparationDraft(owner) ?? emptyPreparationDraft()
+  } else if (previous && !auth.expired) {
+    practice.preparation = emptyPreparationDraft()
+    clearPreparationDraft()
+  }
+}, { immediate: true })
+watch(() => practice.preparation, draft => {
+  if (auth.user) writePreparationDraft(auth.user.id, draft)
+}, { deep: true })
 const router = createAppRouter(
   createWebHistory(),
   async () => {
@@ -31,6 +46,7 @@ const router = createAppRouter(
 )
 
 router.afterEach((to, from, failure) => {
+  if (!failure) document.title = pageTitle(to.meta)
   if (failure || to.name === from.name) return
   if ((from.name === 'practice-followup' || from.name === 'practice-retry') && to.meta.report) {
     practice.cancelFollowupPreview()

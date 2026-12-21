@@ -127,13 +127,13 @@ function finish() {
       </div>
 
       <div v-if="inHistory" class="actions report-actions">
-        <AppButton :to="{ name: 'history-session', params: { sessionId: route.params.sessionId }, query: { ...route.query, feedback: undefined } }" variant="secondary">세션 상세로</AppButton>
+        <AppButton :to="{ name: 'history-session', params: { sessionId: route.params.sessionId }, query: { ...route.query, feedback: undefined } }" variant="secondary">면접 기록 상세로</AppButton>
       </div>
       <div v-else class="actions report-actions">
         <AppButton v-if="practice.nextFollowup" @click="followupDialog = true">꼬리질문으로 연습하기</AppButton>
         <AppButton v-if="practice.canRetry" variant="secondary" @click="retryAnswer">같은 질문 다시 답하기</AppButton>
         <AppButton :variant="practice.nextFollowup ? 'secondary' : 'primary'" @click="finish">
-          {{ practice.sessionFinished ? '세션 종료 화면으로' : '면접 마무리' }}
+          {{ practice.sessionFinished ? '완료 화면으로' : '면접 마무리' }}
         </AppButton>
       </div>
       <p v-if="!inHistory && saveError" class="form-error" role="alert">면접 기록을 저장하지 못했어요. 브라우저 저장소를 확인한 뒤 다시 시도해 주세요.</p>

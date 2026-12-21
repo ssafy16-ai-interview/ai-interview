@@ -301,7 +301,7 @@ export const useInterviewPractice = defineStore('interview-practice', () => {
     answerLimit.value = ANSWER_LIMIT_SECONDS
     serverRound.value = null
     rounds.value = []
-    preparation.value = { requirements: '', role: '', posting: '', introduction: '' }
+    // The typed posting and résumé text is a draft that outlives one practice; main.ts clears it on sign-out.
     preparationConfirmed.value = false
     practiceRole.value = ''
     preparedQuestion.value = ''

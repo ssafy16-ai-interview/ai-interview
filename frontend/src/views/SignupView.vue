@@ -83,7 +83,7 @@ async function submit() {
           </fieldset>
           <p v-if="error" class="form-error" role="alert">{{ error }}</p>
           <div class="actions">
-            <AppButton type="submit" :disabled="registered || pending">{{ pending ? '가입 중' : '회원가입 완료' }}</AppButton>
+            <AppButton type="submit" :disabled="registered || pending">{{ pending ? '가입 중' : '가입하기' }}</AppButton>
             <AppButton :to="{ name: 'login' }" variant="secondary">로그인으로 돌아가기</AppButton>
           </div>
         </form>

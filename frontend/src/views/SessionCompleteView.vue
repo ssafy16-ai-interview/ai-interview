@@ -29,7 +29,6 @@ const retryCount = computed(() => practice.rounds.filter(round => round.kind ===
     <dl class="stats completion-stats">
       <div class="panel"><dt>완료한 질문</dt><dd>{{ practice.rounds.length }}개</dd></div>
       <div class="panel"><dt>총 연습 시간</dt><dd>{{ formatTime(practice.totalSeconds) }}</dd></div>
-      <div class="panel"><dt>기록 상태</dt><dd>저장됨</dd></div>
     </dl>
     <section v-if="session" class="panel completion-notes">
       <h2>면접 제목과 메모</h2>
@@ -39,7 +38,8 @@ const retryCount = computed(() => practice.rounds.filter(round => round.kind ===
       <h2>이번 연습 돌아보기</h2>
       <p class="muted">기본 질문과 꼬리질문의 예시 결과를 한 기록에서 다시 볼 수 있어요.</p>
       <div class="actions completion-actions">
-        <AppButton :to="{ name: 'history' }">내 면접 기록 보기</AppButton>
+        <AppButton :to="{ name: 'practice-preparation' }">새 면접 시작</AppButton>
+        <AppButton :to="{ name: 'history' }" variant="secondary">내 면접 기록 보기</AppButton>
         <AppButton :to="{ name: 'home' }" variant="secondary">홈으로</AppButton>
       </div>
     </section>
