@@ -59,6 +59,22 @@ class LanguageFeedbackServiceTest {
     }
 
     @Test
+    void keepsGroundedFollowupInsteadOfRepeatOfCurrentQuestion() {
+        String json = """
+            {"rubric":[
+              {"key":"OWN_ACTION","verdict":"UNMET","evidenceSpanIds":["s1"],"followupQuestion":"배포 자동화를 맡았나요？！"},
+              {"key":"RESULT","verdict":"PARTIAL","evidenceSpanIds":["s2"],"followupQuestion":"배포 시간이 얼마나 줄었나요?"}
+            ]}
+            """;
+        var service = new LanguageFeedbackService(new FakeChatModel(json), "test");
+
+        var feedback = service.evaluate("배포자동화를 맡았나요?", spans);
+
+        assertThat(feedback.followup().target()).isEqualTo(RubricKey.RESULT);
+        assertThat(feedback.followup().text()).isEqualTo("배포 시간이 얼마나 줄었나요?");
+    }
+
+    @Test
     void emptyTranscriptDoesNotCallLlm() {
         FakeChatModel fake = new FakeChatModel("{}");
         LanguageFeedback f = new LanguageFeedbackService(fake, "m").evaluate("질문", List.of());

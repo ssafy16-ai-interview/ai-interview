@@ -94,7 +94,7 @@ class PromptGuardTest {
             new LlmFeedback.Rubric("RESULT", "MET", List.of("s2"), "결과를 말함", null),
             new LlmFeedback.Rubric("OWN_ACTION", "PARTIAL", List.of("s1", "s2"), "행동이 흐림", "무엇을 하셨나요?")),
             "요약", List.of(), List.of());
-        var f = FeedbackValidator.validate(raw, spans, SpeechMetrics.of(spans), "v", "m");
+        var f = FeedbackValidator.validate(raw, spans, SpeechMetrics.of(spans), "v", "m", "협업 경험을 말해 주세요.");
         var byKey = new java.util.HashMap<RubricKey, LanguageFeedback.RubricResult>();
         f.rubric().forEach(r -> byKey.put(r.key(), r));
         assertThat(byKey.get(RubricKey.RESULT).verdict()).isEqualTo(LanguageFeedback.Verdict.UNDETERMINED);

@@ -16,7 +16,7 @@ class FeedbackValidatorTest {
         new TranscriptSpan("s2", 5000, 9000, "결과적으로 잘 끝났습니다"));
 
     private LanguageFeedback validate(LlmFeedback raw) {
-        return FeedbackValidator.validate(raw, spans, SpeechMetrics.of(spans), "p", "m");
+        return FeedbackValidator.validate(raw, spans, SpeechMetrics.of(spans), "p", "m", "협업 경험을 말해 주세요.");
     }
 
     @Test
