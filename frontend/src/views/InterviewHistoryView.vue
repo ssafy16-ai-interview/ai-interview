@@ -111,7 +111,7 @@ async function closeEditor(saved: boolean) {
           </li>
         </ol>
       </section>
-      <p v-else class="muted">이 세션의 기록을 찾을 수 없어요.</p>
+      <p v-else class="muted">이 면접 기록을 찾을 수 없어요.</p>
       <InterviewAnalysis v-if="selected" :session="selected" />
       <div class="actions completion-actions">
         <AppButton :to="{ name: 'history', query: route.query }" variant="secondary">내 면접 기록으로</AppButton>
@@ -158,7 +158,7 @@ async function closeEditor(saved: boolean) {
     </template>
     <AppDialog v-model="confirmDelete" title="이 면접 기록을 삭제할까요?">
       <p v-if="deleteTarget"><strong>{{ interviewTitle(deleteTarget) }}</strong></p>
-      <p>이 브라우저의 해당 세션, 모든 답변과 제목·메모가 삭제됩니다.</p>
+      <p>이 브라우저에 저장된 이 면접 기록의 모든 답변과 제목·메모가 삭제됩니다.</p>
       <p v-if="deleteError" role="alert" class="form-error">기록을 삭제하지 못했어요. 다시 시도해 주세요.</p>
       <template #actions>
         <AppButton variant="secondary" @click="confirmDelete = false">취소</AppButton>

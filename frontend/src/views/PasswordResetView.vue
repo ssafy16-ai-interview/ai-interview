@@ -13,10 +13,6 @@ const step = ref<'request' | 'email' | 'change' | 'done'>(auth.user ? 'change' :
 
 function submit() {
   error.value = ''
-  if (!auth.enabled) {
-    error.value = '비밀번호 재설정은 계정 서비스 연결 후 이용할 수 있어요.'
-    return
-  }
   if (step.value === 'request') {
     step.value = 'email'
     return
@@ -40,7 +36,32 @@ function submit() {
 </script>
 
 <template>
-  <div class="page">
+  <!-- The API has no reset-mail endpoint yet, so outside the dev preview this page explains what works today. -->
+  <div v-if="!auth.enabled" class="page">
+    <div class="page-heading">
+      <h1>비밀번호 재설정</h1>
+      <p>비밀번호 재설정 메일 기능은 준비 중이에요. 지금은 아래 방법으로 계속 이용할 수 있어요.</p>
+    </div>
+    <section class="panel narrow-panel report-stack reset-help">
+      <div>
+        <h2>소셜 계정으로 가입했다면</h2>
+        <p class="muted">Google·네이버·카카오 계정에는 면뽀 비밀번호가 없어요. 로그인 화면에서 가입할 때 쓴 소셜 로그인 버튼을 눌러 주세요.</p>
+      </div>
+      <div>
+        <h2>이메일로 가입했다면</h2>
+        <p v-if="auth.user" class="muted">마이페이지에서 현재 비밀번호를 확인한 뒤 새 비밀번호로 바꿀 수 있어요.</p>
+        <p v-else class="muted">아직 이메일로 비밀번호를 다시 설정할 수 없어요. 브라우저나 비밀번호 관리자에 저장된 비밀번호가 있는지 확인해 주세요. 로그인한 뒤에는 마이페이지에서 비밀번호를 바꿀 수 있어요.</p>
+      </div>
+      <div class="actions">
+        <AppButton v-if="auth.user" :to="{ name: 'account' }">마이페이지에서 변경</AppButton>
+        <template v-else>
+          <AppButton :to="{ name: 'login' }">로그인 화면으로</AppButton>
+          <AppButton :to="{ name: 'signup' }" variant="secondary">회원가입</AppButton>
+        </template>
+      </div>
+    </section>
+  </div>
+  <div v-else class="page">
     <div class="page-heading"><h1>비밀번호 재설정</h1><p>이 미리보기에서는 실제 이메일을 보내지 않아요.</p></div>
     <section class="panel narrow-panel">
       <div v-if="step === 'email'" class="report-stack">
@@ -67,3 +88,7 @@ function submit() {
     </section>
   </div>
 </template>
+
+<style scoped>
+.reset-help h2 + p { margin-top: 6px; }
+</style>
