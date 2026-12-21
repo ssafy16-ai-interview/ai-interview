@@ -4,6 +4,7 @@ import { useRoute } from 'vue-router'
 import AppButton from '../components/AppButton.vue'
 import AppDialog from '../components/AppDialog.vue'
 import { usePreviewAuth } from '../features/auth/preview'
+import { describeChange, formatChangeDifference, formatChangeValue, type ChangeRow } from '../features/interview/changeSummary'
 import { clock, sampleReport as report } from '../features/sample/sampleReport'
 
 // 실제 보고서(ServerRoundReport.vue)와 같은 항목·순서로 그린다. 이 화면은 API를 부르지 않고,
@@ -13,17 +14,17 @@ const route = useRoute()
 const nonverbal = computed(() => route.query.feedback === 'nonverbal')
 const start = computed(() => auth.user ? { name: 'practice-preparation' } : { name: 'signup' })
 const number = new Intl.NumberFormat('ko-KR', { maximumFractionDigits: 1 })
-const difference = new Intl.NumberFormat('ko-KR', { maximumFractionDigits: 1, signDisplay: 'exceptZero' })
 const answerDate = new Intl.DateTimeFormat('ko-KR', { dateStyle: 'medium' })
 const sourcesOpen = ref(false)
 const followupOpen = ref(false)
 
-const comparisonRows = [
-  { label: '발화 시간', previous: report.previousSpeech.speaking_ms / 1000, current: report.speech.speaking_ms / 1000, unit: '초' },
-  { label: '말 속도', previous: report.previousSpeech.syllables_per_min ?? 0, current: report.speech.syllables_per_min ?? 0, unit: '음절/분' },
-  { label: '군말', previous: report.previousSpeech.filler_count, current: report.speech.filler_count, unit: '회' },
-  { label: '3초 이상 침묵', previous: report.previousSpeech.long_silence_count, current: report.speech.long_silence_count, unit: '회' },
+const comparisonRows: ChangeRow[] = [
+  { label: '발화 시간', previous: report.previousSpeech.speaking_ms / 1000, current: report.speech.speaking_ms / 1000, unit: '초', kind: 'duration' },
+  { label: '말 속도', previous: report.previousSpeech.syllables_per_min, current: report.speech.syllables_per_min, unit: '음절/분', kind: 'speed' },
+  { label: '군말', previous: report.previousSpeech.filler_count, current: report.speech.filler_count, unit: '회', kind: 'count' },
+  { label: '3초 이상 침묵', previous: report.previousSpeech.long_silence_count, current: report.speech.long_silence_count, unit: '회', kind: 'count' },
 ]
+const speechChange = describeChange(comparisonRows)
 
 function feedbackLink(toNonverbal: boolean) {
   return { name: 'sample-report', query: toNonverbal ? { feedback: 'nonverbal' } : {} }
@@ -63,6 +64,7 @@ function feedbackLink(toNonverbal: boolean) {
             </section>
             <section class="panel" aria-labelledby="previous-answer-heading">
               <h2 id="previous-answer-heading">이전 답변 비교</h2>
+              <p v-if="speechChange" class="change-summary">{{ speechChange }}</p>
               <p>같은 질문에 답한 {{ answerDate.format(new Date(report.previousAnsweredAt)) }} 기록과 비교했어요.</p>
               <div class="comparison-table">
                 <table>
@@ -70,9 +72,9 @@ function feedbackLink(toNonverbal: boolean) {
                   <tbody>
                     <tr v-for="row in comparisonRows" :key="row.label">
                       <th scope="row">{{ row.label }}</th>
-                      <td>{{ number.format(row.previous) }}{{ row.unit }}</td>
-                      <td>{{ number.format(row.current) }}{{ row.unit }}</td>
-                      <td>{{ difference.format(row.current - row.previous) }}{{ row.unit }}</td>
+                      <td>{{ formatChangeValue(row.previous, row.unit) }}</td>
+                      <td>{{ formatChangeValue(row.current, row.unit) }}</td>
+                      <td>{{ formatChangeDifference(row) }}</td>
                     </tr>
                   </tbody>
                 </table>
@@ -174,6 +176,8 @@ function feedbackLink(toNonverbal: boolean) {
 .sample-metrics dt { color: var(--muted); font-size: .9rem; }
 .sample-metrics dd { margin: .35rem 0 0; font-size: 1.25rem; font-weight: 700; font-variant-numeric: tabular-nums; }
 
+.change-summary { color: var(--ink); font-weight: 600; }
+.change-summary + p { margin-top: .35rem; }
 .comparison-table { overflow-x: auto; margin: 1rem 0; }
 .comparison-table table { width: 100%; border-collapse: collapse; }
 .comparison-table :is(th, td) { padding: .5rem; text-align: left; white-space: nowrap; font-variant-numeric: tabular-nums; }

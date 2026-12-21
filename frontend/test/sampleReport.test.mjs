@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
+import { describeChange } from '../src/features/interview/changeSummary.ts'
 import { citationExcerpt, clock, FOLLOWUP_GUIDE, nonverbalCardsOf, sampleReport, speechMetricsOf } from '../src/features/sample/sampleReport.ts'
 
 test('speech metrics follow the server rules: merged overlap, 3s silences, Hangul syllables and filler words', () => {
@@ -35,6 +36,20 @@ test('sample metrics are computed from the transcripts, and the retry improves o
   assert.equal(sampleReport.speech.long_silence_count, 1)
   assert.equal(sampleReport.previousSpeech.filler_count, 5)
   assert.equal(sampleReport.previousSpeech.long_silence_count, 2)
+})
+
+test('sample comparison summary uses the same helper and states only measured changes', () => {
+  const before = sampleReport.previousSpeech
+  const after = sampleReport.speech
+  assert.equal(describeChange([
+    { label: '발화 시간', previous: before.speaking_ms / 1000, current: after.speaking_ms / 1000, unit: '초', kind: 'duration' },
+    { label: '말 속도', previous: before.syllables_per_min, current: after.syllables_per_min, unit: '음절/분', kind: 'speed' },
+    { label: '군말', previous: before.filler_count, current: after.filler_count, unit: '회', kind: 'count' },
+    { label: '3초 이상 침묵', previous: before.long_silence_count, current: after.long_silence_count, unit: '회', kind: 'count' },
+  ]), '이전 답변보다 발화 시간이 30.7초에서 67.7초로 길어졌어요. 군말은 5회에서 3회로, 3초 이상 침묵은 2회에서 1회로 줄었어요.')
+  const view = readFileSync(new URL('../src/views/SampleReportView.vue', import.meta.url), 'utf8')
+  assert.match(view, /describeChange\(comparisonRows\)/)
+  assert.doesNotMatch(view, /판정 기준 검증 전/)
 })
 
 test('nonverbal sentences count events and report the first one like the server cards', () => {
