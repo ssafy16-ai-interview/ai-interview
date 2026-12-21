@@ -59,3 +59,11 @@ test('saved interviews and their feedback have protected URLs', () => {
   assert.deepEqual({ ...feedback.params }, { sessionId: 'session-id', roundNumber: '2' })
   assert.equal(feedback.query.feedback, 'nonverbal')
 })
+
+test('the sample report is neither an account nor a guest route, so the guard lets everyone in', () => {
+  const sample = createAppRouter(createMemoryHistory()).resolve('/sample')
+  assert.equal(sample.name, 'sample-report')
+  assert.equal(sample.meta.account, undefined)
+  assert.equal(sample.meta.guest, undefined)
+  assert.equal(sample.meta.title, '샘플 보고서')
+})

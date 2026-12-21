@@ -198,7 +198,7 @@ button { cursor: pointer; }
   .practice-setup-grid, .practice-room-grid, .practice-room-heading { grid-template-columns: minmax(0, 1fr); }
   .header-inner { min-height: 62px; flex-wrap: wrap; gap: 0 12px; padding-block: 10px; }
   .main-nav { order: 1; width: 100%; gap: 14px; flex-wrap: wrap; }
-  .header-caption { font-size: .76rem; max-width: 38%; text-align: end; }
+  .header-caption { font-size: .76rem; text-align: end; white-space: nowrap; }
   .login-grid, .signup-grid, .account-grid, .analysis-comparison { grid-template-columns: minmax(0, 1fr); }
   .signup-aside { padding-top: 0; }
   .stats .panel { padding: 12px; border-radius: 12px; }

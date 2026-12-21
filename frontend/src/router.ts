@@ -13,6 +13,7 @@ export function createAppRouter(
       { path: '/auth/complete', name: 'auth-complete', component: () => import('./views/SocialAuthCompleteView.vue') },
       { path: '/password/reset', name: 'password-reset', component: () => import('./views/PasswordResetView.vue') },
       { path: '/privacy', name: 'privacy', component: () => import('./views/PrivacyView.vue') },
+      { path: '/sample', name: 'sample-report', component: () => import('./views/SampleReportView.vue'), meta: { title: '샘플 보고서' } },
       { path: '/home', name: 'home', component: () => import('./views/HomeView.vue'), meta: { account: true } },
       { path: '/practice/preparation', name: 'practice-preparation', component: () => import('./views/InterviewPreparationView.vue'), meta: { account: true } },
       { path: '/practice/setup', name: 'practice-setup', component: () => import('./views/InterviewSetupView.vue'), meta: { account: true } },
