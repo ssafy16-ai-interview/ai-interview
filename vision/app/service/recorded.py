@@ -76,6 +76,8 @@ def transcribe_file(path: Recording, claims: dict, transcribe: TranscribeFn,
 
     Collecting mostly waits for the upload. Only the model step needs the CPU, so
     `video_may_run` is cleared for that step and video observation pauses meanwhile.
+    A recording without speech yields empty `spans`, as live capture does, so the
+    nonverbal observations are still delivered.
     """
     import av
 
@@ -119,8 +121,6 @@ def transcribe_file(path: Recording, claims: dict, transcribe: TranscribeFn,
         if video_may_run is not None:
             video_may_run.set()
     spans = [Segment(round(start * 1000), round(end * 1000), text) for start, end, text in segments]
-    if not spans:
-        raise InvalidRecording("No speech detected")
     return transcript_payload(spans, claims["stream_id"], claims["input_revision"],
                               model_version=model_version,
                               received_ms=audio_end * 1000 // SAMPLE_RATE)

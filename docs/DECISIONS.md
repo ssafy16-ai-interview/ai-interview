@@ -48,3 +48,4 @@
 - 2026-12-07 (FLOW-01) 꼬리질문 발행 원본을 가장 최근 라운드로 제한한다. 취소한 꼬리질문도 사용 횟수와 라운드 순서를 유지한다.
 | 2026-12-15 | FE-01·FE-02 화면 디자인을 별도 시안에서 최신 main 위로 옮기고 Pretendard를 앱과 함께 빌드한다 | 기존 OAuth·촬영·분석·기록의 경로와 상태 처리를 살리고 글꼴 요청을 자체 호스트에서 처리 | 별도 시안의 프론트 트리 전체를 교체 | Vue 타입 검사·테스트 17건·빌드, Edge 브라우저 검증 |
 | 2026-12-16 | MEDIA-02의 AudioWorklet을 Vite `?url&no-inline`으로 같은 출처에서 별도 제공한다 | 운영 `script-src 'self'`에서 기본 인라인 `data:` 주소가 차단돼 촬영이 시작되지 않는다 | CSP에 `data:`를 허용하거나 모든 자산의 인라인을 끄기 | 운영 CSP 재현, Vite 8.4.1 빌드 회귀 테스트, [Vite 자산 처리](https://vite.dev/guide/assets.html#explicit-inline-handling) |
+| 2026-12-21 | MEDIA-02 저장 MP4에서 말소리가 없으면 `INVALID_MP4`로 거절하지 않고 빈 전사와 비언어 관측을 보낸다 | 거절하면 관찰 배치까지 버려진다. 실시간 경로는 이미 빈 전사를 보내고, api는 `spans: []`로 비언어만 있는 READY 보고서를 만든다(`NonverbalOnlyReportTest`) | `main.py`에서 그 예외만 따로 잡아 처리 | `test_recording_without_speech_gives_empty_transcript`, `test_recording_without_speech_still_sends_observations` |

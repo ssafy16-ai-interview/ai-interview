@@ -357,11 +357,20 @@ class StoredMp4ScheduleTest(unittest.TestCase):
     def test_failed_transcript_reports_invalid_mp4(self):
         def transcribe(path, claims, engine, video_may_run):
             self.model_started.set()
-            raise InvalidRecording("No speech detected")
+            raise InvalidRecording("No audio samples")
 
         self.assertEqual(self.analyze(transcribe), {"type": "error", "code": "INVALID_MP4"})
         self.assertNotIn("transcript sent", self.events)
         self.assertNotIn("batches sent", self.events)
+
+    def test_recording_without_speech_still_sends_observations(self):
+        def transcribe(path, claims, engine, video_may_run):
+            self.model_started.set()
+            return {"spans": []}
+
+        self.assertEqual(self.analyze(transcribe), {"type": "done", "batches": 1, "transcript_spans": 0})
+        self.assertIn("transcript sent", self.events)
+        self.assertEqual(self.events[-1], "batches sent")
 
 
 if __name__ == "__main__":
