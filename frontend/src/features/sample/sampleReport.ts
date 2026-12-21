@@ -148,7 +148,7 @@ function evidenceOf(...ids: string[]): TranscriptEvidence[] {
 const improvements: SampleImprovement[] = [
   {
     id: 'result-measure',
-    observation: '줄어든 응답 시간을 어떻게 측정했는지가 빠져 있어요.',
+    observation: '줄어든 응답 시간을 어떻게 측정했는지가 빠져 있습니다.',
     explanation: '응답 시간이 2초대에서 0.3초 정도로 줄었다고 했지만, 어떤 도구로 어떤 조건에서 잰 값인지는 말하지 않았어요. 숫자가 있는 결과일수록 측정 방법을 묻는 질문이 이어지기 쉬워요.',
     suggestion: '결과 문장 뒤에 측정 도구와 조건을 한 문장 덧붙여 보세요. 실제로 확인한 조건만 말하면 돼요.',
     evidence: evidenceOf('s8'),
