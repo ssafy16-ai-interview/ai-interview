@@ -63,9 +63,10 @@ export const useInterviewPractice = defineStore('interview-practice', () => {
   const question = ref('')
   const answerLimit = ref(ANSWER_LIMIT_SECONDS)
   const serverRound = ref<{ sessionId: string; roundId: string; sequenceNumber?: number; kind?: string } | null>(null)
-  const preparation = ref<InterviewPreparation>({ role: '', posting: '', introduction: '' })
+  const preparation = ref<InterviewPreparation & { requirements: string }>({ requirements: '', role: '', posting: '', introduction: '' })
   const preparationConfirmed = ref(false)
   const practiceRole = ref('')
+  const preparedQuestion = ref('')
   const rounds = ref<PracticeResult[]>([])
   const result = computed(() => rounds.value.at(-1) ?? null)
   const followupsUsed = ref(0)
@@ -268,9 +269,10 @@ export const useInterviewPractice = defineStore('interview-practice', () => {
     answerLimit.value = ANSWER_LIMIT_SECONDS
     serverRound.value = null
     rounds.value = []
-    preparation.value = { role: '', posting: '', introduction: '' }
+    preparation.value = { requirements: '', role: '', posting: '', introduction: '' }
     preparationConfirmed.value = false
     practiceRole.value = ''
+    preparedQuestion.value = ''
     followupsUsed.value = 0
     pendingFollowup.value = false
     pendingRetry.value = false
@@ -286,7 +288,7 @@ export const useInterviewPractice = defineStore('interview-practice', () => {
   }
 
   return { stream, devices, devicesReady, requesting, deviceErrors, recordingStream, question, answerLimit, serverRound, result, rounds, sessionFinished, savedSessionId,
-    preparation, preparationConfirmed, practiceRole, recordingConsent, scenario, kind, recordingUrl, analysisReady,
+    preparation, preparationConfirmed, practiceRole, preparedQuestion, recordingConsent, scenario, kind, recordingUrl, analysisReady,
     followupsUsed, totalSeconds, pendingFollowup, nextFollowup, startDevice, stopDevice, stopDevices, begin,
     completeAnswer, prepareFollowup, cancelFollowupPreview, startFollowup, cancelAnswer, finishSession, reset,
     pendingRetry, canRetry, prepareRetry, startRetry, startAnalysis, analysisPhase, retryAnalysis, openAnalysis, resetRecording }
