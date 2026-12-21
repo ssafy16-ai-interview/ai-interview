@@ -62,6 +62,7 @@ export function formatChangeDifference(row: ChangeRow) {
 /**
  * 비언어 지표(contracts/openapi/internal.yaml MetricKey, V7__nonverbal_metrics.sql)를 문장에서 부르는 말.
  * 횟수 지표는 「…한 횟수」, 비율 지표는 「…한 시간 비율」로 쓴다. 표는 DB 라벨을 그대로 보인다.
+ * 보고서는 최소 관측 시간이 정해질 때까지 비언어 요약 문장을 쓰지 않는다(DECISIONS 2026-12-21). 이 표현은 그때 쓴다.
  */
 export const NONVERBAL_ACTIONS: Readonly<Record<string, string>> = {
   HAND_NEAR_FACE: '얼굴 쪽으로 손이 간',

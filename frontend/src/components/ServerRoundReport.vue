@@ -55,10 +55,10 @@ const hasScenes = computed(() => nonverbalItems.value.some(card => card.evidence
 const speechMetricKeys = ['SPEECH_RATE', 'FILLER_RATE', 'LONG_SILENCE']
 const nonverbalComparisons = computed(() => (report.value?.metric_comparisons ?? [])
   .filter(row => !speechMetricKeys.includes(row.metric_key)))
-// 판정 기준이 검증되지 않아(result 는 PENDING_CRITERIA) 판정 대신 보이는 두 값의 차이와 한 줄 요약만 보여 준다.
-const nonverbalChangeRows = computed(() => nonverbalComparisons.value.map(nonverbalChangeRow))
+// 판정 기준이 검증되지 않아(result 는 PENDING_CRITERIA) 판정 대신 보이는 두 값의 차이만 보여 준다.
 // 비언어 탭은 같은 질문에 바로 전에 답한 기록(같은 면접의 다시 답변 포함)과 비교한다(ReportComparisonJob.previousReport).
-const nonverbalChange = computed(() => describeChange(nonverbalChangeRows.value, { against: '바로 전 답변' }))
+// 한 줄 요약은 두지 않는다: 최소 관측 시간이 정해지지 않아 몇 초 관측한 분당 횟수도 단정하게 된다(DECISIONS).
+const nonverbalChangeRows = computed(() => nonverbalComparisons.value.map(nonverbalChangeRow))
 const nonverbalSkipped = computed(() => nonverbalChangeRows.value.some(row => row.previous == null || row.current == null))
 function metricValue(value: number | null, unit: string) {
   if (value === null) return '측정 못 함'
@@ -351,7 +351,6 @@ watch(() => [route.params.sessionId, route.params.roundNumber, refresh.value], a
           <section v-if="report && props.nonverbal && nonverbalComparisons.length" class="panel"
             aria-labelledby="nonverbal-comparison-heading">
             <h2 id="nonverbal-comparison-heading">같은 질문의 이전 답변과 비교</h2>
-            <p v-if="nonverbalChange" class="change-summary">{{ nonverbalChange }}</p>
             <p>같은 질문에 바로 전에 답한 기록(다시 답변 포함)과 비교했어요.</p>
             <div class="comparison-table">
               <table>

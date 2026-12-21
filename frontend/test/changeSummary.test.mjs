@@ -137,3 +137,11 @@ test('the sentence names what it was compared against', () => {
   assert.equal(describeChange([row('군말', 3, 3, '회')], { against: '지난 기록' }), '지난 기록과 비교한 수치가 모두 비슷했어요.')
   assert.equal(describeChange([row('군말', 3, 3, '회')], { against: '전 회차' }), '전 회차와 비교한 수치가 모두 비슷했어요.')
 })
+
+test('the report keeps the speech summary but writes no nonverbal headline until a minimum observation time exists', () => {
+  const view = readFileSync(new URL('../src/components/ServerRoundReport.vue', import.meta.url), 'utf8')
+  assert.match(view, /describeChange\(comparisonRows\.value, \{ against: '지난 면접 답변' \}\)/)
+  assert.doesNotMatch(view, /describeChange\(nonverbal/)
+  assert.match(view, /같은 질문에 바로 전에 답한 기록\(다시 답변 포함\)과 비교했어요/)
+  assert.match(view, /formatChangeDifference\(nonverbalChangeRows\[index\]\)/)
+})
