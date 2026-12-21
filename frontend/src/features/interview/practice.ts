@@ -67,6 +67,15 @@ export function remainingSeconds(deadline: number, now: number) {
   return Math.max(0, Math.ceil((deadline - now) / 1000))
 }
 
+// 시작을 누른 뒤 녹화 전에 질문을 떠올릴 시간. 이 동안에는 서버 촬영 시작·녹화·실시간 분석을 하지 않는다.
+export const COUNTDOWN_SECONDS = 3
+export const TIME_WARNING_SECONDS = 10
+
+// 남은 시간이 10초 이하가 되면 마무리 안내를 한다. 답변 시간 자체가 10초 이하면 처음부터 경고가 되므로 띄우지 않는다.
+export function inTimeWarning(secondsLeft: number, answerLimit: number) {
+  return answerLimit > TIME_WARNING_SECONDS && secondsLeft > 0 && secondsLeft <= TIME_WARNING_SECONDS
+}
+
 export function formatTime(seconds: number) {
   return [Math.floor(seconds / 60), seconds % 60].map(part => String(part).padStart(2, '0')).join(':')
 }
