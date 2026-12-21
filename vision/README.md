@@ -1,6 +1,6 @@
 # vision
 
-Python · FastAPI · MediaPipe · OpenCV · FFmpeg. vision-api(실시간 프레임·음성 수신, STT 연결)와 vision-worker(추론·미디어 확정)를 같은 코드에서 별도 컨테이너로 실행한다. **담당: 진영.** 구조: `docs/STRUCTURE.md` 5절.
+Python 3.12 · FastAPI · MediaPipe · OpenCV · faster-whisper. 컨테이너 하나(`vision`)가 두 경로를 맡는다: ① 녹화 중 `/ws/video`로 받은 JPEG·PCM을 바로 추론·전사하고 ② 저장된 MP4는 api 내부 경로로 원본(업로드 중이면 조각)을 읽어 전사와 영상 관측을 한다. 결과는 둘 다 api `/internal`로 보낸다. **담당: 진영.** 구조: `docs/STRUCTURE.md` 5절.
 
 - 출력은 노션 10의 `ObservationBatch` 형식(`contracts/`). MySQL에 직접 쓰지 않는다.
 - 관측 못 한 구간은 0이나 "행동 없음"으로 내보내지 않는다(POL-20). 손-얼굴 근접과 접촉 확정을 구분한다(POL-21).
@@ -19,9 +19,11 @@ Python · FastAPI · MediaPipe · OpenCV · FFmpeg. vision-api(실시간 프레�
 | `app/service/session.py` | 프레임 헤더·JPEG 검사, 행 모으기, ObservationBatch 나누기(10초·100개) |
 | `app/service/analyzer.py` | MediaPipe 실시간 추론(얼굴 매 프레임, 손 5fps) |
 | `app/service/audio.py` | 음성 헤더·PCM 검사, 빈틈 무음 채움·겹침 버림·5분 상한, 조각 STT, 전사 → SttTranscriptRequest. Whisper small int8 한 벌을 모든 스트림이 공유 |
-| `app/service/ticket.py` | 스트림 입장권 HMAC 확인 **[제안, 승규 확인 필요]** |
+| `app/service/ticket.py` | 스트림 입장권 HMAC 확인(`DECISIONS.md` 12-07) |
 | `app/service/api_client.py` | 관찰 배치·전사 전송(5xx 재시도, REVISION_CONFLICT 면 중단). 서비스 인증 Bearer |
-| `app/stt/chunker.py` | AI-01 녹화 중 조각 STT: 겹쳐 자른 조각을 전사하고 겹침 가운데로 나눠 문장 중복을 없앤다. 전사 엔진은 함수로 받는다 |
+| `app/service/recorded.py` | 저장 MP4 분석: 전사(base 배치)와 5fps 영상 관측. 디코드를 별도 스레드로 미리 읽고, 전사가 모델 추론하는 동안만 영상 관측을 멈춘다 |
+| `app/service/progressive.py` | 업로드가 끝나기 전의 MP4 조각을 순서대로 읽는 입력(최대 300 MiB). 원본 SHA-256·크기를 확인한 뒤에만 결과를 보낸다 |
+| `app/stt/chunker.py` | 녹화 중 조각 STT: 20초마다, 조각 끝 4초 안에서 가장 조용한 곳을 잘라 겹침 없이 잇는다(`docs/research/ai-01-timing.md` 8·9차). 전사 엔진은 함수로 받는다 |
 
 테스트: `vision/.venv/Scripts/python -m unittest discover -s vision/tests` (vision 폴더에서 `-s tests`).
 
