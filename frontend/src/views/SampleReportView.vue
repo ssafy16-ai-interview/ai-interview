@@ -6,6 +6,7 @@ import AppButton from '../components/AppButton.vue'
 import AppDialog from '../components/AppDialog.vue'
 import LanguageImprovementCard from '../components/LanguageImprovementCard.vue'
 import { usePreviewAuth } from '../features/auth/preview'
+import { describeChange, formatChangeDifference, formatChangeValue, secondsOf, type ChangeRow } from '../features/interview/changeSummary'
 import { citedSpanIds } from '../features/report/languageEvidence'
 import { clock, sampleReport as report, type SampleImprovement } from '../features/sample/sampleReport'
 
@@ -15,8 +16,6 @@ const auth = usePreviewAuth()
 const route = useRoute()
 const nonverbal = computed(() => route.query.feedback === 'nonverbal')
 const start = computed(() => auth.user ? { name: 'practice-preparation' } : { name: 'signup' })
-const number = new Intl.NumberFormat('ko-KR', { maximumFractionDigits: 1 })
-const difference = new Intl.NumberFormat('ko-KR', { maximumFractionDigits: 1, signDisplay: 'exceptZero' })
 const answerDate = new Intl.DateTimeFormat('ko-KR', { dateStyle: 'medium' })
 const sourcesOpen = ref(false)
 const followupOpen = ref(false)
@@ -29,12 +28,13 @@ function improvementProps(card: SampleImprovement) {
   return { observation, explanation, suggestion, evidence, replay: 'disabled' as const, replayNote: '샘플에는 영상이 없어요' }
 }
 
-const comparisonRows = [
-  { label: '발화 시간', previous: report.previousSpeech.speaking_ms / 1000, current: report.speech.speaking_ms / 1000, unit: '초' },
-  { label: '말 속도', previous: report.previousSpeech.syllables_per_min ?? 0, current: report.speech.syllables_per_min ?? 0, unit: '음절/분' },
-  { label: '군말', previous: report.previousSpeech.filler_count, current: report.speech.filler_count, unit: '회' },
-  { label: '3초 이상 침묵', previous: report.previousSpeech.long_silence_count, current: report.speech.long_silence_count, unit: '회' },
+const comparisonRows: ChangeRow[] = [
+  { label: '발화 시간', previous: secondsOf(report.previousSpeech.speaking_ms), current: secondsOf(report.speech.speaking_ms), unit: '초', kind: 'duration' },
+  { label: '말 속도', previous: report.previousSpeech.syllables_per_min, current: report.speech.syllables_per_min, unit: '음절/분', kind: 'speed' },
+  { label: '군말', previous: report.previousSpeech.filler_count, current: report.speech.filler_count, unit: '회', kind: 'count' },
+  { label: '3초 이상 침묵', previous: report.previousSpeech.long_silence_count, current: report.speech.long_silence_count, unit: '회', kind: 'count' },
 ]
+const speechChange = describeChange(comparisonRows, { against: '지난 면접 답변' })
 
 function feedbackLink(toNonverbal: boolean) {
   return { name: 'sample-report', query: toNonverbal ? { feedback: 'nonverbal' } : {} }
@@ -75,25 +75,26 @@ function feedbackLink(toNonverbal: boolean) {
             <section class="panel" aria-labelledby="speech-metrics-heading">
               <h2 id="speech-metrics-heading">말하기 지표</h2>
               <dl class="sample-metrics">
-                <div><dt>발화 시간</dt><dd>{{ number.format(report.speech.speaking_ms / 1000) }}초</dd></div>
-                <div><dt>말 속도</dt><dd>{{ number.format(report.speech.syllables_per_min ?? 0) }}음절/분</dd></div>
-                <div><dt>군말</dt><dd>{{ report.speech.filler_count }}회</dd></div>
-                <div><dt>3초 이상 침묵</dt><dd>{{ report.speech.long_silence_count }}회</dd></div>
+                <div><dt>발화 시간</dt><dd>{{ formatChangeValue(secondsOf(report.speech.speaking_ms), '초') }}</dd></div>
+                <div><dt>말 속도</dt><dd>{{ formatChangeValue(report.speech.syllables_per_min, '음절/분') }}</dd></div>
+                <div><dt>군말</dt><dd>{{ formatChangeValue(report.speech.filler_count, '회') }}</dd></div>
+                <div><dt>3초 이상 침묵</dt><dd>{{ formatChangeValue(report.speech.long_silence_count, '회') }}</dd></div>
               </dl>
               <p class="muted">전사에서 인식한 발화 구간 기준이며, 침묵은 발화 사이에서 셉니다.</p>
             </section>
             <section class="panel" aria-labelledby="previous-answer-heading">
               <h2 id="previous-answer-heading">이전 답변 비교</h2>
-              <p>같은 질문에 답한 {{ answerDate.format(new Date(report.previousAnsweredAt)) }} 기록과 비교했어요.</p>
+              <p v-if="speechChange" class="change-summary">{{ speechChange }}</p>
+              <p>지난 면접({{ answerDate.format(new Date(report.previousAnsweredAt)) }})에서 같은 질문에 처음 답한 기록과 비교했어요.</p>
               <div class="comparison-table">
                 <table>
                   <thead><tr><th scope="col">지표</th><th scope="col">이전</th><th scope="col">이번</th><th scope="col">차이</th></tr></thead>
                   <tbody>
                     <tr v-for="row in comparisonRows" :key="row.label">
                       <th scope="row">{{ row.label }}</th>
-                      <td>{{ number.format(row.previous) }}{{ row.unit }}</td>
-                      <td>{{ number.format(row.current) }}{{ row.unit }}</td>
-                      <td>{{ difference.format(row.current - row.previous) }}{{ row.unit }}</td>
+                      <td>{{ formatChangeValue(row.previous, row.unit) }}</td>
+                      <td>{{ formatChangeValue(row.current, row.unit) }}</td>
+                      <td>{{ formatChangeDifference(row) }}</td>
                     </tr>
                   </tbody>
                 </table>
@@ -192,6 +193,8 @@ function feedbackLink(toNonverbal: boolean) {
 .sample-metrics dt { color: var(--muted); font-size: .9rem; }
 .sample-metrics dd { margin: .35rem 0 0; font-size: 1.25rem; font-weight: 700; font-variant-numeric: tabular-nums; }
 
+.change-summary { color: var(--ink); font-weight: 600; }
+.change-summary + p { margin-top: .35rem; }
 .comparison-table { overflow-x: auto; margin: 1rem 0; }
 .comparison-table table { width: 100%; border-collapse: collapse; }
 .comparison-table :is(th, td) { padding: .5rem; text-align: left; white-space: nowrap; font-variant-numeric: tabular-nums; }
