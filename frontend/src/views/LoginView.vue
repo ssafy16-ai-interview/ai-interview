@@ -51,7 +51,7 @@ function enterDemo() {
         <p class="intro-copy">공고와 자기소개서로 질문을 만들고 웹캠으로 답하면, 답변 전사와 행동 관측을 바탕으로 보고서를 만들어요.</p>
         <figure class="intro-specimen">
           <dl>
-            <div><dt>언어 피드백</dt><dd>{{ preview.improvement }}<span class="intro-evidence">근거 발화 {{ clock(preview.evidence.start_ms) }} “{{ preview.evidence.text }}”</span></dd></div>
+            <div><dt>언어 피드백</dt><dd>{{ preview.improvement }}<span class="intro-evidence">관련 발화 {{ clock(preview.evidence.start_ms) }} “{{ preview.evidence.text }}”</span></dd></div>
             <div><dt>비언어 피드백</dt><dd>고개를 숙인 순간 {{ preview.scene.count }}번, {{ clock(preview.scene.scene.start_ms) }} 장면부터 영상으로 다시 보기</dd></div>
             <div><dt>지난 면접과 비교</dt><dd>군말 {{ preview.fillers[0] }}회에서 {{ preview.fillers[1] }}회, 3초 이상 침묵 {{ preview.silences[0] }}회에서 {{ preview.silences[1] }}회</dd></div>
           </dl>
