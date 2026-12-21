@@ -156,3 +156,4 @@
 | 12-21 10:57 | 진영 | MEDIA-02 말소리가 없는 MP4도 비언어 결과를 받게 된 #52에 맞춰, MP4 선택 안내와 INVALID_MP4 안내에서 "말소리" 요구를 "소리가 함께 녹음된"(음성 트랙)으로 고쳤다. | 이 커밋 |
 | 12-21 10:54 | 진영 | FE-01 PR #28에 main(#50 화면 디자인·#51 AudioWorklet·면뽀)을 반영하고 설계 변경 ID를 C-37로 바꿨다. 운영 CSP를 흉내 낸 로컬 서버에서 OCR wasm이 `script-src 'self'`에 막히는 것을 확인해, `infra/gce/Caddyfile`의 `script-src`에 `'wasm-unsafe-eval'`을 더했다. | 이 커밋 |
 | 12-21 11:36 | 진영 | DEPLOY-01 운영 VM을 main 44533b9로 배포하고(이전 1f786ce, DB 백업 후 재빌드 약 6분 중단) 헬스·CSP 'wasm-unsafe-eval' 헤더·운영 페이지 wasm 컴파일·Vision health·DLQ 0건을 확인해 HANDOFF·DECISIONS에 기록했다. | 이 커밋 |
+| 12-21 12:09 | 진영 | PERF-01 운영 VM(e2-standard-4)에서 운영 Vision 과 같은 이미지의 일회용 컨테이너로 STT 동시 부하를 쟀다(합성 120초 답변, 진행 중 라운드 0건 확인, 측정 뒤 health 정상). 저장 MP4 전사는 20건 줄 세우면 196초, 실시간 조각 전사는 스트림 4개부터 밀려 녹화 뒤 약 50초라 1차 추정("조각이면 20명도 3~4초")을 고쳤다. 측정 스크립트 `perf01_stt_load.py` 추가. | 이 커밋 |
