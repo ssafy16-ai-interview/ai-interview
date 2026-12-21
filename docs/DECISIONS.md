@@ -23,6 +23,7 @@
 | 2026-12-06 | FE-01 장치 권한을 매체별로 요청하고 녹화를 시작할 때 두 트랙을 합친다 | 한 장치의 차단 여부를 표시하고 이미 연결한 장치는 다시 요청하지 않기 위해 | 하나의 권한 요청으로 두 유형을 동시에 받기 | `frontend/test/practice.test.mjs` |
 | 2026-12-06 | AUTH-01 V6에서 이메일 자격 증명을 분리하고 Spring Security의 PBKDF2 및 Nimbus를 사용한다. 로컬 Vue와 API는 같은 출처를 유지하도록 프록시한다 | 이미 적용된 V1~V5와 JWT 회전 계약을 유지한다 | 커스텀 서명 코드 및 별도 CORS 구성 | `ApiApplicationTest`, `docs/research/auth-01-email.md` |
 | 2026-12-10 | AUTH-01 외부 로그인은 Spring Security OAuth2 Client와 V9 소셜 연결을 사용한다. 임시 인증 요청은 콜백에서 한 번 사용하며 서비스 로그인 성공 시 기존 갱신 쿠키를 발급한다 | 세 제공사의 인가·사용자 식별 및 기존 회원 로그인 흐름을 공통 처리한다 | 제공사별 토큰 교환과 OIDC 서명 검증을 직접 작성 | `SocialLoginIntegrationTest`, `docs/research/auth-01-social.md` |
+| 2026-12-11 | AUTH-01 네이버 OIDC의 필수 범위와 UserInfo 검증을 적용하고, 카카오에는 닉네임 동의 및 계정 재인증을 요청한다 | 운영 피드백의 동의 후 실패·기본 이름·기존 계정 재선택 문제를 해결하기 위해 | 네이버 OAuth 2.0 전용 경로와 기존 브라우저 카카오 세션 사용 | `SocialLoginIntegrationTest`, `docs/research/auth-01-social.md` |
 | 2026-12-06 | CORE-01은 사용자 행을 잠그고 기존 세션·라운드·멱등성 테이블에 생성 응답을 함께 반영한다 | 동일 사용자의 요청을 직렬화하고 API 응답 유실 시 같은 세션을 반환한다 | 클라이언트의 중복 클릭 방지에만 의존 | `ApiApplicationTest` |
 | 2026-12-06 | MEDIA-02 임시 촬영 요청은 라운드를 잠그고 상태·시각을 함께 갱신한다. 종료는 처음 서버가 접수한 UTC 시각을 반환하고 영상 길이는 원본 확정에 맡긴다 | 중복 호출이 시각을 덮어쓰거나 영상 길이로 잘못 쓰이는 일을 막는다 | 클라이언트가 보낸 시간으로 서버 시각과 영상 길이 계산 | `ApiApplicationTest#savesOwnedCaptureStateAndTimesOnceAcrossRetries` |
 | 2026-12-07 | MEDIA-01은 Spring이 S3 청크 저장·원본 확정을 맡으며, 완료 전송이 중복돼도 동일 manifest에는 같은 미디어를 반환한다. 녹화 시간은 브라우저 캡처 구간 길이를 쓰고 상태·시각과 함께 저장한다 | 기존 청크 API를 재사용하고 완료 응답 유실을 복구하기 위해 | 브라우저의 직접 서명 PUT | `MediaServiceTest` 및 C-14 |
@@ -45,5 +46,6 @@
 | 2026-12-11 | 기존 MP4에 GCS 업로드 조각을 읽는 조기 분석 경로를 추가한다. 최종 원본 SHA-256·크기 확인 뒤 결과를 저장한다 | 업로드·저장과 분석 시작 사이의 대기를 줄이고 분석 입력이 GCS 원본과 일치하도록 하기 위해 | 브라우저가 비디오·음성을 별도 스트림으로 다시 전송 | C-32, `test_recorded_mp4.py` |
 
 - 2026-12-07 (FLOW-01) 꼬리질문 발행 원본을 가장 최근 라운드로 제한한다. 취소한 꼬리질문도 사용 횟수와 라운드 순서를 유지한다.
-
+| 2026-12-15 | FE-01·FE-02 화면 디자인을 별도 시안에서 최신 main 위로 옮기고 Pretendard를 앱과 함께 빌드한다 | 기존 OAuth·촬영·분석·기록의 경로와 상태 처리를 살리고 글꼴 요청을 자체 호스트에서 처리 | 별도 시안의 프론트 트리 전체를 교체 | Vue 타입 검사·테스트 17건·빌드, Edge 브라우저 검증 |
+| 2026-12-16 | MEDIA-02의 AudioWorklet을 Vite `?url&no-inline`으로 같은 출처에서 별도 제공한다 | 운영 `script-src 'self'`에서 기본 인라인 `data:` 주소가 차단돼 촬영이 시작되지 않는다 | CSP에 `data:`를 허용하거나 모든 자산의 인라인을 끄기 | 운영 CSP 재현, Vite 8.4.1 빌드 회귀 테스트, [Vite 자산 처리](https://vite.dev/guide/assets.html#explicit-inline-handling) |
 | 2026-12-11 | 채팅 검색에서 한국어 일반 요청 표현을 제외한다 | 운영에서 ‘계산해 주세요’가 가이드 본문의 ‘주세요’와 일치해 무관한 근거를 인용했다 | 기존 검색 점수 상향은 단일 주제어 질문의 근거도 제거한다 | `StoredAnalysisResultTest` |

@@ -21,6 +21,7 @@ import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.oauth2.client.OAuth2AuthorizedClient;
 import org.springframework.security.oauth2.client.authentication.OAuth2AuthenticationToken;
+import org.springframework.security.oauth2.client.oidc.userinfo.OidcUserService;
 import org.springframework.security.oauth2.client.userinfo.DefaultOAuth2UserService;
 import org.springframework.security.oauth2.client.web.DefaultOAuth2AuthorizationRequestResolver;
 import org.springframework.security.oauth2.client.web.OAuth2AuthorizationRequestCustomizers;
@@ -88,25 +89,38 @@ class SocialAuth {
                     return null;
                 }
                 String next = request.getParameter("return_to");
-                return OAuth2AuthorizationRequest.from(delegate.resolve(request, provider))
+                var authorization = OAuth2AuthorizationRequest.from(delegate.resolve(request, provider))
                     .attributes(attributes -> attributes.put(SocialAuthorizationRequests.NEXT,
-                        next != null && DESTINATIONS.contains(next) ? next : "/home"))
-                    .build();
+                        next != null && DESTINATIONS.contains(next) ? next : "/home"));
+                if ("kakao".equals(provider)) {
+                    authorization.authorizationRequestUri(uri -> uri
+                        .replaceQueryParam("scope", "openid,profile_nickname")
+                        .replaceQueryParam("prompt", "login")
+                        .build());
+                }
+                return authorization.build();
             }
         };
         var naverUsers = new DefaultOAuth2UserService();
         naverUsers.setAttributesConverter(userRequest -> SocialAuth::naverProfile);
+        var naverOidc = new OidcUserService();
+        naverOidc.setOauth2UserService(naverUsers);
+        naverOidc.setRetrieveUserInfo(request -> true);
+        var oidc = new OidcUserService();
         http.oauth2Login(login -> login.clientRegistrationRepository(providers)
             .authorizedClientRepository(new LoginOnlyClients())
             .authorizationEndpoint(authorization -> authorization.authorizationRequestResolver(resolver)
                 .authorizationRequestRepository(new SocialAuthorizationRequests()))
             .redirectionEndpoint(callback -> callback.baseUri(SocialProviders.AUTH + "/*/callback"))
-            .userInfoEndpoint(userInfo -> userInfo.userService(naverUsers))
+            .userInfoEndpoint(userInfo -> userInfo.oidcUserService(request ->
+                "naver".equals(request.getClientRegistration().getRegistrationId())
+                    ? naverOidc.loadUser(request) : oidc.loadUser(request)))
             .successHandler(this::signIn)
             .failureHandler((request, response, cause) -> {
                 clearTemporarySession(request, response);
                 boolean denied = cause instanceof OAuth2AuthenticationException oauth
-                    && "access_denied".equals(oauth.getError().getErrorCode());
+                    && "access_denied".equals(oauth.getError().getErrorCode())
+                    && !SocialProviders.callbackPath("naver").equals(request.getRequestURI());
                 redirect(response, COMPLETE + (denied ? "?error=cancelled" : "?error=failed"));
             }));
     }
@@ -117,7 +131,7 @@ class SocialAuth {
             throw new OAuth2AuthenticationException(new OAuth2Error("invalid_user_info_response"));
         }
         Map<String, Object> profile = new LinkedHashMap<>();
-        profile.put("id", id);
+        profile.put("sub", id);
         if (data.get("nickname") instanceof String nickname) profile.put("nickname", nickname);
         if (data.get("name") instanceof String name) profile.put("name", name);
         return profile;
@@ -158,7 +172,7 @@ class SocialAuth {
                 if (!name.isBlank() && name.codePointCount(0, name.length()) <= 100) return name;
             }
         }
-        return "면접 연습 사용자";
+        return null;
     }
 
     private void clearTemporarySession(HttpServletRequest request, HttpServletResponse response) {

@@ -1,4 +1,5 @@
-import workletUrl from './visionAudio.worklet.js?url'
+// The production CSP allows same-origin scripts, so Vite must emit this as a file.
+import workletUrl from './visionAudio.worklet.js?url&no-inline'
 import type { VisionTicket } from './sessionApi'
 
 const MAX_FRAME_BYTES = 256 * 1024

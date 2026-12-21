@@ -1,6 +1,6 @@
 # AUTH-01 Google·네이버·카카오 로그인
 
-2026-12-10에 Spring Boot 4.1.3과 Spring Security 7.1.3을 기준으로 OAuth 로그인을 연결했다. Google·카카오는 검증된 ID 토큰의 `sub`, 네이버는 사용자 정보 API의 `response.id`로 식별한다. 스프링의 인가 코드 흐름에서 `state`와 S256 PKCE를 적용하고, OIDC에는 nonce 검증도 적용한다. [Spring Security 7.1 OAuth 로그인](https://docs.spring.io/spring-security/reference/7.1/servlet/oauth2/login/advanced.html) · [Google OIDC](https://developers.google.com/identity/openid-connect/openid-connect) · [네이버 인가·토큰](https://developers.naver.com/docs/login/devguide/devguide.md) · [네이버 회원 프로필](https://developers.naver.com/docs/login/profile/profile.md) · [카카오 로그인과 OIDC](https://developers.kakao.com/docs/ko/kakaologin/rest-api)
+2026-12-10에 Spring Boot 4.1.3과 Spring Security 7.1.3을 기준으로 OAuth 로그인을 연결했다. 세 제공사는 `openid`로 ID 토큰을 요청하고 서명과 발급자·대상·nonce를 검증한다. Google·카카오는 ID 토큰의 `sub`로 식별한다. 네이버는 사용자 정보 API의 `response.id`를 `sub`에 매핑하고 ID 토큰의 `sub`와 일치하는지 확인해 기존 식별자를 유지한다. 인가 요청에는 `state`와 S256 PKCE를 적용한다. [Spring Security 7.1 OAuth 로그인](https://docs.spring.io/spring-security/reference/7.1/servlet/oauth2/login/advanced.html) · [Google OIDC](https://developers.google.com/identity/openid-connect/openid-connect) · [네이버 OIDC 웹 연동](https://developers.naver.com/docs/login/web/web.md) · [카카오 로그인과 OIDC](https://developers.kakao.com/docs/ko/kakaologin/rest-api)
 
 ## 콘솔 설정
 
@@ -11,12 +11,17 @@
 | --- | --- | --- | --- |
 | Google | Google Auth Platform에서 웹 애플리케이션 클라이언트를 만들고, 테스트 중이면 테스트 사용자를 등록한다. | `https://myunbbo.p-e.kr/api/v1/auth/google/callback` | `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` |
 | 네이버 | 네이버 로그인 웹 애플리케이션을 등록하고 서비스 URL과 Callback URL을 넣는다. 개발 중에는 테스터 계정을 등록한다. | `https://myunbbo.p-e.kr/api/v1/auth/naver/callback` | `NAVER_OAUTH_CLIENT_ID`, `NAVER_OAUTH_CLIENT_SECRET` |
-| 카카오 | 카카오 로그인과 OpenID Connect를 활성화하고 해당 REST API 키에 리다이렉트 URI를 등록한다. | `https://myunbbo.p-e.kr/api/v1/auth/kakao/callback` | `KAKAO_OAUTH_CLIENT_ID`(REST API 키), `KAKAO_OAUTH_CLIENT_SECRET` |
+| 카카오 | 카카오 로그인과 OpenID Connect를 활성화한다. 동의항목에서 닉네임 제공을 설정하고 해당 REST API 키에 리다이렉트 URI를 등록한다. | `https://myunbbo.p-e.kr/api/v1/auth/kakao/callback` | `KAKAO_OAUTH_CLIENT_ID`(REST API 키), `KAKAO_OAUTH_CLIENT_SECRET` |
 
 콘솔 안내는 [Google 웹 클라이언트](https://developers.google.com/identity/protocols/oauth2/web-server) · [네이버 애플리케이션 관리](https://developers.naver.com/docs/common/openapiguide/appconf.md) · [카카오 로그인 설정](https://developers.kakao.com/docs/ko/kakaologin/prerequisite)을 참고한다.
 
 3. 설정 값은 로컬 API 환경 또는 운영 VM의 Git에서 제외된 `.env`에 넣는다. 필요한 제공사의 ID와 비밀키를 한 쌍으로 설정한다. 두 값을 모두 비우면 해당 제공사는 꺼지고, 모든 제공사를 꺼도 이메일 로그인과 API health는 사용할 수 있다.
 4. 기존 GCE Compose 파일과 운영 오버라이드를 사용해 API와 프론트를 배포한다. 운영 쿠키는 `Secure`를 사용한다. `GET /api/v1/auth/providers`에 준비된 세 제공사가 나오는지 확인한다.
 5. 제공사별 테스트 계정으로 첫 로그인, 로그아웃 후 재로그인, 새로고침, 동의 취소를 확인한다. 첫 로그인과 재로그인에서 같은 서비스 사용자를 사용하고, 이메일 계정에서 자동 병합이 발생하지 않아야 한다.
+
+## 운영에서 발견한 인증 흐름 수정
+
+- 네이버 OIDC 요청에 필수 `openid`를 추가하고 사용자 정보 응답을 Spring OIDC에서 검증할 수 있도록 매핑한다. 네이버의 일반 `access_denied`는 로그인 실패 안내로 표시한다.
+- 카카오는 `scope=openid,profile_nickname`으로 닉네임 동의를 요청하고 `prompt=login`으로 계정 입력 화면을 연다. 마이페이지의 **다른 카카오 계정으로 로그인** 버튼으로도 시작할 수 있다. 새로 확인한 닉네임은 기본 이름이 저장된 계정에 반영한다. 사용자가 변경한 이름은 유지한다. [카카오 추가 동의와 재인증](https://developers.kakao.com/docs/ko/kakaologin/rest-api#request-code-extra)
 
 로컬 MySQL 8.4·RabbitMQ 환경에서 API 테스트 33건을 통과했다. 이 중 `SocialLoginIntegrationTest` 6건에서 세 제공사 로그인과 재로그인, 콜백 오류와 재사용, 외부 이동 경로 차단, 소셜 계정 삭제 전 최근 로그인 확인을 검증했다. Vue 타입 검사·테스트 17건·빌드와 GCE Compose 설정 검사도 통과했다. 실제 제공사 계정의 운영 로그인은 미검증이다.

@@ -64,7 +64,7 @@ async function submit() {
 <template>
   <div class="page">
     <div class="page-heading">
-      <h1>나의 다음을 시작하세요</h1>
+      <h1>면뽀 회원가입</h1>
       <p>이메일로 가입하거나 사용 중인 소셜 계정으로 시작할 수 있어요.</p>
     </div>
     <div class="signup-grid">

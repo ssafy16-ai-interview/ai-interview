@@ -110,6 +110,43 @@ class SocialLoginIntegrationTest {
     }
 
     @Test
+    void naverRejectsMismatchedUserInfoAndDoesNotLabelProviderRejectionAsCancellation() throws Exception {
+        try (var browser = browser()) {
+            var start = begin(browser, "naver");
+            assertThat(location(get(browser, SocialProviders.callbackPath("naver")
+                + "?error=access_denied&state=" + start.get("state")))).endsWith("/auth/complete?error=failed");
+            var authorization = begin(browser, "naver");
+            String code = UUID.randomUUID().toString();
+            authorization.put("subject", "different-from-user-info");
+            CODES.put(code, authorization);
+            var callback = get(browser, SocialProviders.callbackPath("naver") + "?code=" + code
+                + "&state=" + authorization.get("state"));
+            assertThat(location(callback)).endsWith("/auth/complete?error=failed");
+            assertThat(get(browser, "/api/v1/me").statusCode()).isEqualTo(401);
+        }
+    }
+
+    @Test
+    void kakaoReauthenticationFillsOnlyTheDefaultDisplayName() throws Exception {
+        try (var browser = browser()) {
+            String subject = "kakao-" + UUID.randomUUID();
+            String user = login(browser, "kakao", subject);
+            assertThat(displayName(user)).isEqualTo("면접 연습 사용자");
+            assertThat(login(browser, "kakao", subject, "/account", "/auth/complete?next=/account", "카카오 별명"))
+                .isEqualTo(user);
+            assertThat(displayName(user)).isEqualTo("카카오 별명");
+            jdbc.update("UPDATE users SET display_name=? WHERE id=?", "직접 정한 이름", user);
+            assertThat(login(browser, "kakao", subject, "/account", "/auth/complete?next=/account", "다른 별명"))
+                .isEqualTo(user);
+            assertThat(displayName(user)).isEqualTo("직접 정한 이름");
+        }
+    }
+
+    private String displayName(String id) {
+        return jdbc.queryForObject("SELECT display_name FROM users WHERE id=?", String.class, id);
+    }
+
+    @Test
     void deletingSocialAccountRequiresRecentProviderLogin() throws Exception {
         try (var browser = browser()) {
             String subject = "delete-" + UUID.randomUUID();
@@ -137,9 +174,15 @@ class SocialLoginIntegrationTest {
 
     private static String login(HttpClient browser, String provider, String subject, String next, String completion)
             throws Exception {
+        return login(browser, provider, subject, next, completion, null);
+    }
+
+    private static String login(HttpClient browser, String provider, String subject, String next, String completion,
+            String nickname) throws Exception {
         var authorization = begin(browser, provider, next);
         String code = UUID.randomUUID().toString();
         authorization.put("subject", subject);
+        if (nickname != null) authorization.put("nickname", nickname);
         CODES.put(code, authorization);
         var callback = get(browser, SocialProviders.callbackPath(provider)
             + "?code=" + code + "&state=" + authorization.get("state"));
@@ -179,6 +222,13 @@ class SocialLoginIntegrationTest {
         var query = parameters(destination.getRawQuery());
         assertThat(query).containsEntry("code_challenge_method", "S256")
             .containsEntry("redirect_uri", ORIGIN + SocialProviders.callbackPath(provider));
+        if ("naver".equals(provider)) {
+            assertThat(query.get("scope").split(" ")).containsExactlyInAnyOrder("openid", "profile");
+            assertThat(query).containsKey("nonce");
+        }
+        if ("kakao".equals(provider)) {
+            assertThat(query).containsEntry("scope", "openid,profile_nickname").containsEntry("prompt", "login");
+        }
         return query;
     }
 
@@ -237,15 +287,14 @@ class SocialLoginIntegrationTest {
             throw new IllegalArgumentException("OAuth binding mismatch");
         }
         Map<String, Object> result = new LinkedHashMap<>(Map.of("access_token", "fake", "token_type", "Bearer", "expires_in", 600));
-        if (!"naver".equals(provider)) {
-            Instant now = Instant.now();
-            var claims = new JWTClaimsSet.Builder().issuer(PROVIDER_ORIGIN + "/" + provider)
-                .subject(authorization.get("subject")).audience(provider).issueTime(Date.from(now))
-                .expirationTime(Date.from(now.plusSeconds(300))).claim("nonce", authorization.get("nonce")).build();
-            var jwt = new SignedJWT(new JWSHeader.Builder(JWSAlgorithm.RS256).keyID(SIGNER.getKeyID()).build(), claims);
-            jwt.sign(new RSASSASigner(SIGNER));
-            result.put("id_token", jwt.serialize());
-        }
+        Instant now = Instant.now();
+        var claims = new JWTClaimsSet.Builder().issuer(PROVIDER_ORIGIN + "/" + provider)
+            .subject(authorization.get("subject")).audience(provider).issueTime(Date.from(now))
+            .expirationTime(Date.from(now.plusSeconds(300))).claim("nonce", authorization.get("nonce"));
+        if (authorization.containsKey("nickname")) claims.claim("nickname", authorization.get("nickname"));
+        var jwt = new SignedJWT(new JWSHeader.Builder(JWSAlgorithm.RS256).keyID(SIGNER.getKeyID()).build(), claims.build());
+        jwt.sign(new RSASSASigner(SIGNER));
+        result.put("id_token", jwt.serialize());
         return result;
     }
 
@@ -287,8 +336,9 @@ class SocialLoginIntegrationTest {
                     .authorizationGrantType(AuthorizationGrantType.AUTHORIZATION_CODE)
                     .redirectUri(ORIGIN + SocialProviders.callbackPath(provider))
                     .authorizationUri(issuer + "/authorize").tokenUri(issuer + "/token");
-                if ("naver".equals(provider)) builder.userInfoUri(issuer + "/me").userNameAttributeName("id");
-                else builder.scope("openid").issuerUri(issuer).jwkSetUri(issuer + "/jwks");
+                builder.scope("openid").issuerUri(issuer).jwkSetUri(issuer + "/jwks");
+                if ("naver".equals(provider)) builder.scope("openid", "profile").userInfoUri(issuer + "/me")
+                    .userNameAttributeName("sub");
                 registrations.put(provider, builder.build());
             }
             return new SocialProviders(registrations, ORIGIN);

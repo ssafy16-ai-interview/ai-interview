@@ -143,10 +143,11 @@ class MediaStorage implements VideoStorage {
     }
 
     @Override
-    public void remove(String key) {
+    public void remove(String key) throws IOException {
         requireConfigured();
         int status = send(authenticated(object(key)).DELETE().build(), HttpResponse.BodyHandlers.discarding()).statusCode();
-        if (status != 204 && status != 404) throw unavailable();
+        // 삭제는 백그라운드 정리에서만 부른다. 권한 부족(403)과 일시 장애(5xx)를 로그로 구분하도록 응답 코드를 남긴다.
+        if (status != 204 && status != 404) throw new IOException("Storage delete returned HTTP " + status);
     }
 
     private HttpRequest.Builder authenticated(URI uri) {

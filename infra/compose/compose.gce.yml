@@ -1,23 +1,32 @@
 name: ai-interview-gce
 
 services:
+  # 한 컨테이너가 VM 메모리(16 GiB)를 다 써서 MySQL 까지 같이 죽는 일을 막는 상한. 12-15 평상시 사용량의 3~4배.
   mysql:
     ports: !reset []
     restart: unless-stopped
+    mem_limit: 2g
 
   rabbitmq:
     ports: !reset []
     restart: unless-stopped
+    mem_limit: 1g
 
+  # 운영만 1.18(ai-worker 클라이언트와 같은 마이너)·비root(UID 1000) 이미지를 쓴다. 1.15 데이터는 마이너마다
+  # 최신 패치(1.16.3 → 1.17.1)를 거쳐 올리고 볼륨 소유자를 1000 으로 바꾼 뒤에 이 설정으로 띄운다(docs/deploy-gce.md).
   qdrant:
+    image: qdrant/qdrant:v1.18.3-unprivileged@sha256:affb67e1d6f2f93d7d20b90d238a7d4b974d36351c162e73bda794e4b2e03483
     ports: !reset []
     restart: unless-stopped
+    mem_limit: 1g
 
   api:
     build:
       context: ../..
       dockerfile: infra/gce/spring.Dockerfile
     environment:
+      # 메모리 상한 안에서 힙을 정한다(기본 25%는 상한이 생기면 너무 작다)
+      JAVA_TOOL_OPTIONS: -XX:MaxRAMPercentage=60
       MYSQL_URL: jdbc:mysql://mysql:3306/${MYSQL_DATABASE:-interview}?connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true
       MYSQL_USER: ${MYSQL_USER:-interview}
       MYSQL_PASSWORD: ${MYSQL_PASSWORD:?Set MYSQL_PASSWORD in .env}
@@ -39,6 +48,8 @@ services:
       SERVER_FORWARD_HEADERS_STRATEGY: framework
       # ai-worker 평가 결과를 받아 언어 보고서로 저장한다
       ANALYSIS_RABBIT_RESULTSLISTENERENABLED: 'true'
+      # CHAT-01: true 면 보고서 질문 답을 ai-worker 가 만든다(ai 프로필 필요). false 면 단어 검색 답
+      CHAT_ANSWER_WORKER: ${CHAT_ANSWER_WORKER:-false}
     depends_on:
       mysql:
         condition: service_healthy
@@ -51,6 +62,7 @@ services:
       start_period: 40s
       retries: 12
     restart: unless-stopped
+    mem_limit: 2g
 
   ai-worker:
     profiles: [ai]
@@ -60,6 +72,8 @@ services:
       args:
         APP_MODULE: ai-worker
     environment:
+      # 메모리 상한 안에서 힙을 정한다(기본 25%는 상한이 생기면 너무 작다)
+      JAVA_TOOL_OPTIONS: -XX:MaxRAMPercentage=60
       RABBITMQ_HOST: rabbitmq
       RABBITMQ_USER: ${RABBITMQ_USER:-interview}
       RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?Set RABBITMQ_PASSWORD in .env}
@@ -74,12 +88,18 @@ services:
       CHAT_MODEL: ${CHAT_MODEL:-gpt-4.1-mini}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       ANTHROPIC_CHAT_MODEL: ${ANTHROPIC_CHAT_MODEL:-claude-haiku-4-5-20251001}
+      # 보고서 질문 답변(CHAT-01). 면접 가이드 벡터 검색은 CHAT_QDRANT_HOST=qdrant 와 임베딩(GMS openai)을 함께 준다
+      WORKER_CHAT_ENABLED: ${CHAT_ANSWER_WORKER:-false}
+      QDRANT_HOST: ${CHAT_QDRANT_HOST:-}
+      EMBEDDING_PROVIDER: ${EMBEDDING_PROVIDER:-none}
+      EMBEDDING_MODEL: ${EMBEDDING_MODEL:-text-embedding-3-small}
     depends_on:
       rabbitmq:
         condition: service_healthy
       mysql:
         condition: service_healthy
     restart: unless-stopped
+    mem_limit: 1536m
 
   vision:
     profiles: [ai]
@@ -94,6 +114,7 @@ services:
       api:
         condition: service_healthy
     restart: unless-stopped
+    mem_limit: 6g
 
   gateway:
     build:
@@ -110,7 +131,13 @@ services:
     volumes:
       - caddy-data:/data
       - caddy-config:/config
+    # 공개 포트를 받는 컨테이너라 root 로 돌리지 않는다. 80·443 은 네임스페이스 sysctl 로 연다.
+    # 기존 볼륨은 소유자를 1000 으로 바꾼 뒤 이 설정으로 띄운다(docs/deploy-gce.md).
+    user: "1000:1000"
+    sysctls:
+      net.ipv4.ip_unprivileged_port_start: 0
     restart: unless-stopped
+    mem_limit: 256m
 
 volumes:
   caddy-data:

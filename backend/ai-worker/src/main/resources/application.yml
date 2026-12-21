@@ -14,13 +14,17 @@ spring:
     model:
       # GMS는 openai, Claude Messages API는 anthropic을 선택한다.
       chat: ${CHAT_PROVIDER:none}
-      embedding: none
+      # 보고서 질문(CHAT-01)의 면접 가이드 벡터 검색용. GMS 는 openai 를 고른다
+      embedding: ${EMBEDDING_PROVIDER:none}
     openai:
       api-key: ${OPENAI_API_KEY:}
       base-url: ${OPENAI_BASE_URL:https://api.openai.com/v1}
       chat:
         options:
           model: ${CHAT_MODEL:gpt-4.1-mini}
+      embedding:
+        options:
+          model: ${EMBEDDING_MODEL:text-embedding-3-small}
     anthropic:
       api-key: ${ANTHROPIC_API_KEY:}
       timeout: 25s
@@ -44,3 +48,10 @@ spring:
 worker:
   evaluate:
     enabled: ${WORKER_EVALUATE_ENABLED:false}
+  chat:
+    # 보고서 질문 답변. api 의 CHAT_ANSWER_WORKER 와 같이 켠다
+    enabled: ${WORKER_CHAT_ENABLED:false}
+    qdrant-host: ${QDRANT_HOST:}
+  compare:
+    # COMPARE-01 보고서 지표 저장·직전 보고서 비교. 따로 주지 않으면 평가 worker 설정을 따른다
+    enabled: ${WORKER_COMPARE_ENABLED:${WORKER_EVALUATE_ENABLED:false}}

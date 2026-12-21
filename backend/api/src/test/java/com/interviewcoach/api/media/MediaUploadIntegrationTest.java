@@ -28,9 +28,12 @@ import javax.crypto.spec.SecretKeySpec;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Primary;
@@ -49,6 +52,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+@ExtendWith(OutputCaptureExtension.class)
 class MediaUploadIntegrationTest {
     private static final byte[] JWT_KEY = new SecureRandom().generateSeed(32);
     private static final JsonMapper JSON = JsonMapper.builder().build();
@@ -126,7 +130,7 @@ class MediaUploadIntegrationTest {
     }
 
     @Test
-    void recoversLostCloudReplyAndPublishesOneOriginalForItsOwner() throws Exception {
+    void recoversLostCloudReplyAndPublishesOneOriginalForItsOwner(CapturedOutput output) throws Exception {
         String ownerToken = account(owner);
         String strangerToken = account(stranger);
         sql.update("INSERT INTO sessions (id, user_id, settings_snapshot, policy_version) VALUES (?, ?, JSON_OBJECT(), 'test')",
@@ -189,6 +193,8 @@ class MediaUploadIntegrationTest {
             FAIL_DELETE.set(true);
             retention.expireMedia();
             assertThat(OBJECTS).containsKey(original);
+            // 운영에서 권한 부족(403)을 로그만 보고 알 수 없었다. 저장소 응답 코드가 경고에 남아야 한다.
+            assertThat(output).contains("Could not purge expired media", "HTTP 503");
             assertThat(request(client, playback, ownerToken, "GET", null, null).statusCode()).isEqualTo(410);
             retention.expireMedia();
             retention.expireMedia();
