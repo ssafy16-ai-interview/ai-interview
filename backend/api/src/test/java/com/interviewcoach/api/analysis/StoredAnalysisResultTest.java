@@ -225,9 +225,18 @@ class StoredAnalysisResultTest {
         ObjectNode failure = envelope().put("status", "FAILED");
         failure.putObject("error").put("code", "LLM_TIMEOUT").put("retryable", true);
         receive(failure);
+        receive(failure);
         assertThat(sql.queryForObject("SELECT error_code FROM analysis_jobs WHERE id = ? AND status = 'FAILED'",
             String.class, job)).isEqualTo("LLM_TIMEOUT");
         assertThat(reportCount()).isZero();
+        // 언어 실패는 라운드를 닫는다. ANALYZING 에 남으면 진행 중 라운드 제약이 다음 답변을 막는다.
+        assertThat(sql.queryForObject("""
+            SELECT CONCAT(status, '/', JSON_UNQUOTE(JSON_EXTRACT(stage_status, '$.language')), '/',
+                          COALESCE(uq_rounds_active_user_guard, 0))
+            FROM rounds WHERE id = ?
+            """, String.class, round)).isEqualTo("FAILED/FAILED/0");
+        assertThat(sql.queryForObject("SELECT COUNT(*) FROM processed_events WHERE round_id = ? AND outcome = 'APPLIED'",
+            Integer.class, round)).isEqualTo(1);
     }
 
     @Test
