@@ -8,7 +8,7 @@
 | Worker → API | `interview.results` | `analysis.results` | `analysis.results.dlq` |
 
 - API는 [AnalysisJob](../../contracts/events/analysis-job.schema.json)의 `LLM_EVALUATE` 작업을 JSON으로 발행한다. `payload_ref`에 전사 ID와 평가에 필요한 질문 정보를 담는다. 발행이 성공하려면 브로커 확인이 ACK이고 mandatory return이 없어야 한다. 전송마다 AMQP 확인 ID를 새로 발급하고 메시지의 `event_id`는 보존한다. 확인 대기 시간이 지나면 발행 성공 여부는 미확정이다.
-- [AnalysisResult](../../contracts/events/analysis-result.schema.json)의 작업·라운드·입력 리비전·시도·lease와 성공/실패 정보를 읽는다. 성공 결과의 필수 필드 모양을 확인하고 피드백 본문은 JSON으로 핸들러에 넘긴다. 결과와 현재 작업을 대조하는 검증 및 피드백 저장·중복 제거는 저장 핸들러에서 맡는다. 파싱 오류와 핸들러 예외는 실패 큐로 보낸다. `FAILED` 결과의 재시도 가능 여부는 핸들러에 전달하며 자동 재시도는 후속이다.
+- [AnalysisResult](../../contracts/events/analysis-result.schema.json)의 작업·라운드·입력 리비전·시도·lease와 성공/실패 정보를 읽는다. 성공 결과의 필수 필드 모양을 확인하고 피드백 본문은 JSON으로 핸들러에 넘긴다. 결과와 현재 작업을 대조하는 검증 및 피드백 저장·중복 제거는 저장 핸들러에서 맡는다. 파싱 오류와 내용이 틀린 결과(검증 실패, 같은 `event_id`의 다른 본문, DB 제약 위반)는 바로 실패 큐로 보낸다. DB 잠금 충돌·연결 끊김·트랜잭션 시작 실패(`TransientDataAccessException`, `RecoverableDataAccessException`, `DataAccessResourceFailureException`, `CannotCreateTransactionException`)는 리스너 안에서 1초·3초 뒤 두 번 더 처리하고, 그래도 실패하면 실패 큐로 보낸다. 이때 작업은 `RUNNING`이라 기한(5분) 만료가 라운드를 `FAILED`로 닫는다. `FAILED` 결과를 받으면 작업과 언어 단계를 `FAILED`로, `ANALYZING` 라운드를 `FAILED`로 바꾼다(기한 초과·발행 실패와 같음). 비언어 관측이 끝나면 비언어만의 `READY` 판이 게시된다. `FAILED` 결과의 재시도 가능 여부는 핸들러에 전달하며 자동 재시도는 후속이다.
 - API의 `StoredAnalysisResultHandler`로 실제 결과를 소비하려면 Spring 속성 `analysis.rabbit.results-listener-enabled=true`를 설정한다. 핸들러는 트랜잭션에서 이벤트·작업·언어 부분 보고서를 반영하고 커밋 후 리스너가 ACK한다. RabbitMQ 구성을 실제 Worker에서 선언할 때 같은 큐 속성을 써야 한다.
 
 ## 검증 재현

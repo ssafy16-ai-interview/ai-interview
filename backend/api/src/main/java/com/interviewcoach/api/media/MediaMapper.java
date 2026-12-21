@@ -18,13 +18,18 @@ interface MediaMapper {
     record AnalysisOriginal(String key, long size) {}
     record AnalysisUpload(String status, long size, String checksum) {}
 
+    // 언어 평가만 실패해 FAILED 가 된 라운드도 비언어 관측이 아직 없으면 vision 이 원본을 다시 읽을 수 있다.
+    // 그 관측으로 NonverbalReports 가 비언어만의 READY 판을 만든다(InternalIntake 는 FAILED 에도 관측을 받는다).
     @Select("""
         SELECT a.object_key AS `key`, a.size_bytes AS size
         FROM media_assets a JOIN rounds r ON r.id = a.round_id
         JOIN sessions s ON s.id = r.session_id AND s.user_id = r.user_id
         JOIN users u ON u.id = r.user_id AND u.status = 'ACTIVE'
         WHERE a.id = #{media} AND r.id = #{round} AND r.input_revision = #{revision}
-            AND r.status IN ('FINALIZING','ANALYZING','PARTIAL_READY') AND s.status = 'ACTIVE'
+            AND (r.status IN ('FINALIZING','ANALYZING','PARTIAL_READY')
+                 OR (r.status = 'FAILED' AND JSON_UNQUOTE(JSON_EXTRACT(r.stage_status, '$.language')) = 'FAILED'
+                     AND JSON_EXTRACT(r.stage_status, '$.nonverbal') IS NULL))
+            AND s.status = 'ACTIVE'
             AND s.deleted_at IS NULL AND s.expires_at > UTC_TIMESTAMP(6)
             AND a.status = 'READY' AND a.kind = 'ORIGINAL_VIDEO' AND a.mime_type = 'video/mp4'
             AND a.deleted_at IS NULL AND a.expires_at > UTC_TIMESTAMP(6)
@@ -40,7 +45,10 @@ interface MediaMapper {
         JOIN sessions s ON s.id = r.session_id AND s.user_id = r.user_id
         JOIN users u ON u.id = r.user_id AND u.status = 'ACTIVE'
         WHERE a.id = #{media} AND r.id = #{round} AND r.input_revision = #{revision}
-            AND r.status IN ('FINALIZING','ANALYZING','PARTIAL_READY') AND s.status = 'ACTIVE'
+            AND (r.status IN ('FINALIZING','ANALYZING','PARTIAL_READY')
+                 OR (r.status = 'FAILED' AND JSON_UNQUOTE(JSON_EXTRACT(r.stage_status, '$.language')) = 'FAILED'
+                     AND JSON_EXTRACT(r.stage_status, '$.nonverbal') IS NULL))
+            AND s.status = 'ACTIVE'
             AND s.deleted_at IS NULL AND s.expires_at > UTC_TIMESTAMP(6)
             AND a.kind = 'ORIGINAL_VIDEO' AND a.mime_type = 'video/mp4' AND a.deleted_at IS NULL
             AND ((a.status = 'UPLOADING' AND a.created_at + INTERVAL 24 HOUR > UTC_TIMESTAMP(6))
