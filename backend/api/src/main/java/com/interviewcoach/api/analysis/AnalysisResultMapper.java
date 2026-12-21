@@ -113,8 +113,13 @@ interface AnalysisResultMapper {
         """)
     void markPartial(String round);
 
+    // 기한 초과·발행 실패(EvaluationQueueMapper)와 같이 언어 실패는 라운드를 FAILED 로 닫는다. ANALYZING 에 두면
+    // expire() 도 실패한 작업을 다시 보지 않아 진행 중 라운드 제약(uq_rounds_active_user)이 새 답변을 계속 막는다.
+    // 비언어 관측이 끝나면 NonverbalReports 가 FAILED 라운드도 비언어만의 READY 판으로 바꾼다.
     @Update("""
-        UPDATE rounds SET stage_status = JSON_SET(stage_status, '$.language', 'FAILED') WHERE id = #{round}
+        UPDATE rounds SET status = CASE WHEN status = 'ANALYZING' THEN 'FAILED' ELSE status END,
+            stage_status = JSON_SET(stage_status, '$.language', 'FAILED')
+        WHERE id = #{round}
         """)
     void markLanguageFailed(String round);
 }
