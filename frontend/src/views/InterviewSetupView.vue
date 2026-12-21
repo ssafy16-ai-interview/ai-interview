@@ -12,7 +12,7 @@ import { checkRecordedVideo, MAX_MP4_MIB } from '../features/interview/recordedV
 import { sessionApi, type CreatedSession, type ServerSession, type SessionInput } from '../features/interview/sessionApi'
 import { uploadAnswerVideo } from '../features/interview/videoUpload'
 import {
-  ANSWER_TIME_OPTIONS, DEFAULT_ANSWER_TIME, QUESTION_LIMIT, answerTimeLabel, deviceLabels, deviceMessages, isAnswerTimeOption,
+  ANSWER_TIME_OPTIONS, DEFAULT_ANSWER_TIME, QUESTION_LIMIT, answerTimeLabel, choosesAnswerTime, deviceLabels, deviceMessages, isAnswerTimeOption,
   sampleQuestions, useInterviewPractice, type AnswerTimeOption,
 } from '../features/interview/practice'
 
@@ -65,6 +65,9 @@ function changeConsent(event: Event) {
 // 저장된 답변 차례(다시 답변·꼬리질문 포함)에 MP4로 답할 때는 그 차례의 질문을 보여 준다.
 const savedFileRound = computed(() => pendingSession.value && pendingRoot.value?.status === 'CREATED' ? pendingRoot.value : undefined)
 const savedQuestion = computed(() => fileSession.value?.root_round.question_text ?? savedFileRound.value?.question_text)
+const showAnswerTime = computed(() => choosesAnswerTime({
+  retry: !!props.retry, followup: !!props.followup, savedSession: !!pendingSession.value || !!fileSession.value, uploadingFile: uploadingFile.value,
+}))
 const question = computed(() => props.retry ? practice.result?.question ?? '' : props.followup
   ? practice.nextFollowup?.question ?? ''
   : (questionSource.value === 'sample' ? sample.value : customQuestion.value).trim())
@@ -322,7 +325,7 @@ async function cancelPending() {
             <option value="file">기존 MP4 업로드</option>
           </select>
         </label>
-        <label v-if="!retry && !followup && !uploadingFile" class="field">
+        <label v-if="showAnswerTime" class="field">
           <span>답변 시간</span>
           <select v-model="answerLimit" :disabled="busy">
             <option v-for="seconds in ANSWER_TIME_OPTIONS" :key="seconds" :value="seconds">{{ answerTimeLabel(seconds) }}</option>

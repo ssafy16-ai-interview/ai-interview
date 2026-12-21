@@ -157,3 +157,4 @@
 | 12-21 10:54 | 진영 | FE-01 PR #28에 main(#50 화면 디자인·#51 AudioWorklet·면뽀)을 반영하고 설계 변경 ID를 C-37로 바꿨다. 운영 CSP를 흉내 낸 로컬 서버에서 OCR wasm이 `script-src 'self'`에 막히는 것을 확인해, `infra/gce/Caddyfile`의 `script-src`에 `'wasm-unsafe-eval'`을 더했다. | 이 커밋 |
 | 12-21 11:36 | 진영 | DEPLOY-01 운영 VM을 main 44533b9로 배포하고(이전 1f786ce, DB 백업 후 재빌드 약 6분 중단) 헬스·CSP 'wasm-unsafe-eval' 헤더·운영 페이지 wasm 컴파일·Vision health·DLQ 0건을 확인해 HANDOFF·DECISIONS에 기록했다. | 이 커밋 |
 | 12-21 12:07 | 진영 | FE-01 면접 설정의 답변 시간을 숫자 입력 대신 30초·1분·1분 30초·2분 선택(기본 2분)으로 바꿨다(C-38). MP4 업로드와 API 30~300초 검증은 유지. 프론트 타입 검사·테스트 21건·빌드 통과. | 이 커밋 |
+| 12-21 12:23 | 진영 | FE-01 PR #56 리뷰 반영: 저장된 면접을 이어 하거나(`pendingSession`) MP4 제출이 저장된 경우(`fileSession`)에도 세션의 답변 시간을 쓰므로 답변 시간 선택 칸을 숨겼다. 프론트 타입 검사·테스트 22건·빌드 통과. | 이 커밋 |

@@ -62,6 +62,11 @@ export function isAnswerTimeOption(value: unknown): value is AnswerTimeOption {
   return ANSWER_TIME_OPTIONS.some(option => option === value)
 }
 
+// 다시 답변·꼬리질문·저장된 면접 이어 하기는 세션에 저장된 시간을, MP4 업로드는 영상 길이를 쓰므로 고르지 않는다.
+export function choosesAnswerTime(state: { retry: boolean; followup: boolean; savedSession: boolean; uploadingFile: boolean }) {
+  return !state.retry && !state.followup && !state.savedSession && !state.uploadingFile
+}
+
 export function answerTimeLabel(seconds: number) {
   const minutes = Math.floor(seconds / 60)
   const rest = seconds % 60

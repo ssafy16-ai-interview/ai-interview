@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { createPinia } from 'pinia'
 import {
-  ANSWER_LIMIT_SECONDS, ANSWER_TIME_OPTIONS, DEFAULT_ANSWER_TIME, answerTimeLabel, formatTime, isAnswerTimeOption, remainingSeconds,
+  ANSWER_LIMIT_SECONDS, ANSWER_TIME_OPTIONS, DEFAULT_ANSWER_TIME, answerTimeLabel, choosesAnswerTime, formatTime, isAnswerTimeOption, remainingSeconds,
   sampleQuestions, useInterviewPractice,
 } from '../src/features/interview/practice.ts'
 
@@ -106,6 +106,14 @@ test('offers only the four answer time options and keeps the MP4 limit separate'
   assert.equal(practice.answerLimit, 60)
   assert.equal(practice.completeAnswer(75), true)
   assert.equal(practice.result.durationSeconds, 60)
+})
+
+test('asks for an answer time only for a new camera session', () => {
+  const fresh = { retry: false, followup: false, savedSession: false, uploadingFile: false }
+  assert.equal(choosesAnswerTime(fresh), true)
+  for (const key of ['retry', 'followup', 'savedSession', 'uploadingFile']) {
+    assert.equal(choosesAnswerTime({ ...fresh, [key]: true }), false, key)
+  }
 })
 
 test('completes one answer, releases the webcam, and preserves the result until leaving', async () => {
