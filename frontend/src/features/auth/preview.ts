@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 import { EmailAuthError, emailApi, withAuthLock } from './emailApi'
+import { knownSignedOut, rememberSignedOut } from './sessionHint'
 
 interface Profile {
   id: string
@@ -82,6 +83,7 @@ export const usePreviewAuth = defineStore('preview-auth', () => {
     expired.value = false
     accessToken = token.access_token
     accessExpiresAt = Date.now() + token.expires_in * 1000
+    rememberSignedOut(false)
     if (enabled) setDemoSignIn(false)
   }
 
@@ -96,11 +98,15 @@ export const usePreviewAuth = defineStore('preview-auth', () => {
 
   function restoreSession(preferServer = false) {
     if ((!preferServer && isPreview.value) || restoring) return restoring ?? Promise.resolve()
+    // A page load after sign-out has no refresh cookie to use; skip the request instead of logging a 401.
+    if (!preferServer && !user.value && knownSignedOut()) return Promise.resolve()
     restoring = withAuthLock(async () => {
       try {
         await acceptServerToken(await emailApi.refresh())
       } catch (error) {
-        if (user.value && error instanceof EmailAuthError && error.status === 401) clearSession(true)
+        if (!(error instanceof EmailAuthError && error.status === 401)) return
+        rememberSignedOut(true)
+        if (user.value) clearSession(true)
       }
     }).finally(() => { restoring = undefined })
     return restoring
@@ -131,6 +137,7 @@ export const usePreviewAuth = defineStore('preview-auth', () => {
 
   async function removeServerAccount(key: string, current: string) {
     await emailApi.remove(await getAccessToken(), key, current)
+    rememberSignedOut(true)
     clearSession()
   }
 
@@ -216,7 +223,10 @@ export const usePreviewAuth = defineStore('preview-auth', () => {
   }
 
   async function logout() {
-    if (user.value && !isPreview.value) await withAuthLock(() => emailApi.logout())
+    if (user.value && !isPreview.value) {
+      await withAuthLock(() => emailApi.logout())
+      rememberSignedOut(true)
+    }
     clearSession()
   }
 
