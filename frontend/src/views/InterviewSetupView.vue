@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import AppButton from '../components/AppButton.vue'
 import AppDialog from '../components/AppDialog.vue'
@@ -12,7 +12,7 @@ import { checkRecordedVideo, MAX_MP4_MIB } from '../features/interview/recordedV
 import { sessionApi, type CreatedSession, type ServerSession, type SessionInput } from '../features/interview/sessionApi'
 import { uploadAnswerVideo } from '../features/interview/videoUpload'
 import {
-  ANSWER_TIME_OPTIONS, DEFAULT_ANSWER_TIME, QUESTION_LIMIT, answerTimeLabel, choosesAnswerTime, deviceLabels, deviceMessages, isAnswerTimeOption,
+  ANSWER_TIME_OPTIONS, DEFAULT_ANSWER_TIME, QUESTION_LIMIT, answerTimeLabel, choosesAnswerTime, deviceLabels, deviceMessages, deviceRecovery, isAnswerTimeOption,
   sampleQuestions, useInterviewPractice, type AnswerTimeOption,
 } from '../features/interview/practice'
 
@@ -68,6 +68,34 @@ const savedQuestion = computed(() => fileSession.value?.root_round.question_text
 const showAnswerTime = computed(() => choosesAnswerTime({
   retry: !!props.retry, followup: !!props.followup, savedSession: !!pendingSession.value || !!fileSession.value, uploadingFile: uploadingFile.value,
 }))
+// 영상 파일은 새 질문이나 아직 촬영 전인 저장된 차례에서만 받는다. 다시 답변·꼬리질문·미리보기는 카메라로만 답한다.
+const fileAllowed = computed(() => canUpload.value && (!pendingSession.value || !!savedFileRound.value))
+const recovery = computed(() => deviceRecovery(Object.values(practice.deviceErrors), { recorderAvailable, fileAllowed: fileAllowed.value }))
+const requestingDevice = computed(() => practice.requesting.camera || practice.requesting.microphone)
+const offDevices = computed(() => (Object.keys(deviceLabels) as (keyof typeof deviceLabels)[]).filter(device => !practice.devices[device]))
+const startDevicesLabel = computed(() => offDevices.value.length === 1 ? `${deviceLabels[offDevices.value[0]!]} 켜기` : '카메라·마이크 켜기')
+const fileInput = ref<HTMLInputElement>()
+
+// 한 번 눌러 두 장치를 차례로 요청한다. 하나가 실패해도 다른 하나는 켜 두고, 오류는 장치별로 남는다.
+async function startDevices() {
+  if (!consentAccepted.value || !recorderAvailable) return
+  await practice.startDevice('camera')
+  await practice.startDevice('microphone')
+}
+
+function chooseInputMode(mode: 'camera' | 'file') {
+  if (busy.value || fileSession.value) return
+  inputMode.value = mode
+  // 파일로 답하는 동안 카메라·마이크를 켜 두지 않는다.
+  if (mode === 'file') practice.stopDevices()
+}
+
+async function answerWithFile() {
+  chooseInputMode('file')
+  await nextTick()
+  fileInput.value?.focus()
+}
+
 const question = computed(() => props.retry ? practice.result?.question ?? '' : props.followup
   ? practice.nextFollowup?.question ?? ''
   : (questionSource.value === 'sample' ? sample.value : customQuestion.value).trim())
@@ -288,7 +316,7 @@ async function cancelPending() {
   <div class="page">
     <div class="page-heading">
       <h1>{{ retry ? '같은 질문에 다시 답할까요?' : followup ? '꼬리질문을 연습할까요?' : '어떤 면접을 연습할까요?' }}</h1>
-      <p>{{ followup ? '다음 질문을 읽고 카메라 화면을 확인해 주세요.' : '질문을 정하고 카메라 화면을 확인해 주세요.' }}</p>
+      <p>{{ followup ? '다음 질문을 읽고 카메라 화면을 확인해 주세요.' : uploadingFile ? '질문을 정하고 답변 영상을 골라 주세요.' : '질문을 정하고 카메라 화면을 확인해 주세요.' }}</p>
     </div>
 
     <div class="practice-setup-grid">
@@ -318,13 +346,15 @@ async function cancelPending() {
             <span class="field-count">{{ customQuestion.length }} / {{ QUESTION_LIMIT }}</span>
           </label>
         </template>
-        <label v-if="canUpload" class="field">
-          <span>답변 제출 방식</span>
-          <select v-model="inputMode" :disabled="busy || !!fileSession">
-            <option value="camera">카메라로 녹화</option>
-            <option value="file">기존 MP4 업로드</option>
-          </select>
-        </label>
+        <div v-if="canUpload" class="field">
+          <span id="input-mode-label">답변 방식</span>
+          <div class="actions" role="group" aria-labelledby="input-mode-label">
+            <AppButton :variant="inputMode === 'camera' ? 'primary' : 'secondary'" :aria-pressed="inputMode === 'camera'"
+              :disabled="busy || !!fileSession" @click="chooseInputMode('camera')">카메라로 녹화</AppButton>
+            <AppButton :variant="inputMode === 'file' ? 'primary' : 'secondary'" :aria-pressed="inputMode === 'file'"
+              :disabled="busy || !!fileSession" @click="chooseInputMode('file')">영상 파일 올리기</AppButton>
+          </div>
+        </div>
         <label v-if="showAnswerTime" class="field">
           <span>답변 시간</span>
           <select v-model="answerLimit" :disabled="busy">
@@ -356,7 +386,7 @@ async function cancelPending() {
         <h2>답변 영상</h2>
         <label class="field">
           <span>MP4 파일</span>
-          <input type="file" accept=".mp4,video/mp4" :disabled="busy || !!fileSession" @change="chooseFile">
+          <input ref="fileInput" type="file" accept=".mp4,video/mp4" :disabled="busy || !!fileSession" @change="chooseFile">
         </label>
         <p class="muted">영상과 소리가 함께 녹음된 5분 이하, {{ MAX_MP4_MIB }} MiB 이하의 MP4를 선택해 주세요.</p>
         <p v-if="checkingFile || filePhase" role="status">{{ checkingFile ? '영상 길이 확인 중' : filePhase }}</p>
@@ -376,12 +406,21 @@ async function cancelPending() {
             <p v-if="practice.deviceErrors[device]" class="form-error" role="alert">{{ deviceMessages[practice.deviceErrors[device]!] }}</p>
           </div>
           <AppButton v-if="practice.devices[device]" variant="secondary" @click="practice.stopDevice(device)">{{ label }} 끄기</AppButton>
-          <AppButton v-else variant="secondary" :disabled="practice.requesting[device] || !consentAccepted || !recorderAvailable"
-            @click="practice.startDevice(device)">{{ label }} {{ practice.deviceErrors[device] ? '다시 확인' : '켜기' }}</AppButton>
         </div>
-        <p v-if="Object.values(practice.deviceErrors).includes('permission')" class="muted">
-          앱 안의 브라우저에서 계속 차단되면 이 페이지 주소를 Chrome 또는 Edge의 주소창에 직접 열어 확인해 보세요.
-        </p>
+        <div v-if="!recovery.blocked && offDevices.length" class="actions">
+          <AppButton :disabled="requestingDevice || !consentAccepted" @click="startDevices">{{ startDevicesLabel }}</AppButton>
+          <p v-if="!consentAccepted" class="muted">촬영·처리 동의에 체크하면 켤 수 있어요.</p>
+        </div>
+        <div v-if="recovery.blocked" class="device-recovery" role="group" aria-labelledby="device-recovery-heading">
+          <h3 id="device-recovery-heading">{{ recovery.fileFallback ? '카메라 없이도 답변할 수 있어요' : '장치를 연결해야 이어갈 수 있어요' }}</h3>
+          <p v-if="recovery.fileFallback" class="muted">미리 찍어 둔 답변 영상(MP4)을 올리면 같은 질문으로 피드백을 받을 수 있어요.</p>
+          <p v-else-if="retry || followup" class="muted">다시 답변과 꼬리질문은 카메라와 마이크로 녹화해야 해요. 장치를 확인한 뒤 다시 시도하거나 피드백으로 돌아가 주세요.</p>
+          <p v-else class="muted">이 화면에서는 카메라와 마이크로만 답변할 수 있어요.</p>
+          <div class="actions">
+            <AppButton v-if="recovery.fileFallback" @click="answerWithFile">카메라 없이 영상 파일로 답변하기</AppButton>
+            <AppButton v-if="recovery.retry" variant="secondary" :disabled="requestingDevice || !consentAccepted" @click="startDevices">다시 시도</AppButton>
+          </div>
+        </div>
       </section>
     </div>
     <section v-if="pendingSession" class="panel completion-actions" aria-labelledby="pending-session-heading">
