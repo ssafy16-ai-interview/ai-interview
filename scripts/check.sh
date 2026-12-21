@@ -31,12 +31,13 @@ fi
 echo "== 2. 프론트 타입 검사·테스트"
 if [ -f frontend/package.json ]; then
   if [ -d frontend/node_modules ]; then
-    if grep -q '"type-check"' frontend/package.json; then
-      (cd frontend && npm run -s type-check) >"$LOG/aii-tsc.log" 2>&1 && ok "type-check 통과" || { ng "type-check 실패 ($LOG/aii-tsc.log)"; tail -8 "$LOG/aii-tsc.log"; }
-    else note "package.json 에 type-check 스크립트 없음"; fi
-    if grep -q '"test:unit"' frontend/package.json; then
-      (cd frontend && npm run -s test:unit -- --run) >"$LOG/aii-vitest.log" 2>&1 && { ok "test:unit 통과"; ran_tests=1; } || { ng "test:unit 실패 ($LOG/aii-vitest.log)"; tail -8 "$LOG/aii-vitest.log"; }
-    else note "package.json 에 test:unit 스크립트 없음"; fi
+    # 스크립트 이름은 frontend/package.json·CI(.github/workflows/env01.yml)와 같게 둔다.
+    if grep -q '"typecheck"' frontend/package.json; then
+      (cd frontend && npm run -s typecheck) >"$LOG/aii-tsc.log" 2>&1 && ok "typecheck 통과" || { ng "typecheck 실패 ($LOG/aii-tsc.log)"; tail -8 "$LOG/aii-tsc.log"; }
+    else ng "package.json 에 typecheck 스크립트 없음 (미검증)"; fi
+    if grep -q '"test"' frontend/package.json; then
+      (cd frontend && npm test) >"$LOG/aii-fe-test.log" 2>&1 && { ok "npm test 통과 ($(grep -E '^(# |ℹ )pass' "$LOG/aii-fe-test.log"))"; ran_tests=1; } || { ng "npm test 실패 ($LOG/aii-fe-test.log)"; tail -8 "$LOG/aii-fe-test.log"; }
+    else ng "package.json 에 test 스크립트 없음 (미검증)"; fi
   else
     ng "frontend/node_modules 없음 → cd frontend && npm ci"
   fi
