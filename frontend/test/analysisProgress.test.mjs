@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { analysisSteps, elapsedLabel, progressHeadline } from '../src/features/interview/analysisProgress.ts'
+import { analysisSteps, elapsedLabel, progressHeadline, STATUS_POLL_LIMIT_MS } from '../src/features/interview/analysisProgress.ts'
 
 const states = steps => Object.fromEntries(steps.map(step => [step.key, step.state]))
 
-test('right after the answer ends, saving and transcribing run while evaluation waits', () => {
+test('right after the answer ends, the video is saved first and later steps wait', () => {
   const steps = analysisSteps({ status: 'FINALIZING', stages: {}, original_media_id: null })
-  assert.deepEqual(states(steps), { upload: 'active', transcript: 'active', language: 'waiting', nonverbal: 'active' })
+  assert.deepEqual(states(steps), { upload: 'active', transcript: 'waiting', language: 'waiting', nonverbal: 'active' })
   assert.equal(progressHeadline(steps), '답변 영상을 저장하고 있어요')
 })
 
@@ -41,12 +41,44 @@ test('a silent answer skips the content evaluation and says why', () => {
   assert.match(steps[2].note, /인식된 말이 없어/)
 })
 
-test('failed or skipped behaviour notes are shown as such, never as done', () => {
+test('failed or skipped steps are shown as such, never as done', () => {
   const failed = analysisSteps({ status: 'FAILED', stages: { language: 'FAILED', nonverbal: 'FAILED' } })
   assert.equal(states(failed).language, 'failed')
   assert.equal(states(failed).nonverbal, 'failed')
   const skipped = analysisSteps({ status: 'PARTIAL_READY', stages: { language: 'SUCCEEDED', nonverbal: 'SKIPPED' } })
   assert.equal(states(skipped).nonverbal, 'skipped')
+})
+
+test('a silent answer published with behaviour notes only keeps the content step skipped', () => {
+  const steps = analysisSteps({
+    status: 'READY', stages: { transcript: 'SUCCEEDED', language: 'SKIPPED', nonverbal: 'SUCCEEDED' }, original_media_id: 'm',
+  })
+  assert.deepEqual(states(steps), { upload: 'done', transcript: 'done', language: 'skipped', nonverbal: 'done' })
+  const failed = analysisSteps({ status: 'READY', stages: { language: 'FAILED', nonverbal: 'SUCCEEDED' } })
+  assert.equal(states(failed).language, 'failed')
+})
+
+test('a failed content evaluation still says behaviour notes may arrive', () => {
+  const steps = analysisSteps({
+    status: 'FAILED', stages: { upload: 'SUCCEEDED', transcript: 'SUCCEEDED', language: 'FAILED' }, elapsed_since_finish_ms: 40_000,
+  })
+  assert.deepEqual(states(steps), { upload: 'done', transcript: 'done', language: 'failed', nonverbal: 'active' })
+  assert.match(steps[3].note, /이어서 보여 드려요/)
+})
+
+test('once the screen stops asking, nothing is shown as still running', () => {
+  const steps = analysisSteps({
+    status: 'PARTIAL_READY', stages: { upload: 'SUCCEEDED', transcript: 'SUCCEEDED', language: 'SUCCEEDED' },
+    elapsed_since_finish_ms: STATUS_POLL_LIMIT_MS,
+  })
+  assert.equal(states(steps).nonverbal, 'missing')
+  assert.match(steps[3].note, /아직 행동 정리 결과가 없어요/)
+  assert.ok(steps.every(step => step.state !== 'active'))
+  assert.equal(progressHeadline(steps), '아직 받지 못한 결과가 있어요')
+  const before = analysisSteps({
+    status: 'PARTIAL_READY', stages: { language: 'SUCCEEDED' }, elapsed_since_finish_ms: STATUS_POLL_LIMIT_MS - 1,
+  })
+  assert.equal(states(before).nonverbal, 'active')
 })
 
 test('a ready round shows every step done while the report loads', () => {

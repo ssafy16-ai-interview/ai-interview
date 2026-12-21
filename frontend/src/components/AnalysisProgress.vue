@@ -25,10 +25,11 @@ const elapsed = computed(() => props.status ? elapsedLabel(props.status.elapsed_
 <template>
   <div class="analysis-progress">
     <h2 v-if="title">{{ title }}</h2>
-    <!-- 바깥 영역이 aria-live 여도 경과 시간·단계 목록은 매번 읽지 않는다. 지금 하는 일 한 문장만 바뀔 때 알린다. -->
+    <!-- 바깥 영역이 aria-live 여도 경과 시간·단계 목록은 매번 읽지 않는다. 지금 하는 일 한 문장과 오래 걸린다는 안내만
+         각자의 알림 영역으로 한 번씩 알린다. -->
     <div aria-live="off">
       <p v-if="headline" class="analysis-progress__headline" aria-live="polite" aria-atomic="true">{{ headline }}</p>
-      <p v-if="elapsed && !tooLong" class="analysis-progress__elapsed muted">{{ elapsed }}</p>
+      <p v-if="elapsed" class="analysis-progress__elapsed muted">{{ elapsed }}</p>
       <ol v-if="steps.length" class="analysis-progress__steps" role="list">
         <li v-for="step in steps" :key="step.key" class="analysis-step" :class="`is-${step.state}`">
           <span class="analysis-step__mark" aria-hidden="true" />
@@ -37,10 +38,10 @@ const elapsed = computed(() => props.status ? elapsedLabel(props.status.elapsed_
           <span v-if="step.note" class="analysis-step__note">{{ step.note }}</span>
         </li>
       </ol>
-    </div>
-    <div v-if="tooLong" class="analysis-progress__late">
-      <p role="status">분석에 시간이 더 걸리고 있어요. 면접 기록에서 나중에 다시 확인할 수 있어요.</p>
-      <AppButton variant="secondary" @click="$emit('refresh')">상태 새로고침</AppButton>
+      <div v-if="tooLong" class="analysis-progress__late">
+        <p role="status">분석에 시간이 더 걸리고 있어요. 면접 기록에서 나중에 다시 확인할 수 있어요.</p>
+        <AppButton variant="secondary" @click="$emit('refresh')">상태 새로고침</AppButton>
+      </div>
     </div>
     <p v-if="languageLink || videoAvailable" class="analysis-progress__meanwhile">
       {{ languageLink ? '언어 피드백은 먼저 볼 수 있어요.' : '그동안 저장된 답변 영상을 먼저 볼 수 있어요.' }}
@@ -134,7 +135,9 @@ const elapsed = computed(() => props.status ? elapsedLabel(props.status.elapsed_
 
 .analysis-step.is-waiting .analysis-step__label { color: var(--muted); }
 
-.analysis-step.is-skipped .analysis-step__mark { border-style: dashed; }
+.analysis-step.is-skipped .analysis-step__mark,
+.analysis-step.is-missing .analysis-step__mark { border-style: dashed; }
+.analysis-step.is-missing .analysis-step__label { color: var(--muted); }
 .analysis-step.is-skipped .analysis-step__label { color: var(--muted); }
 
 .analysis-step.is-failed .analysis-step__mark { border-color: #a62424; }
