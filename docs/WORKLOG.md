@@ -157,3 +157,4 @@
 | 12-21 10:54 | 진영 | FE-01 PR #28에 main(#50 화면 디자인·#51 AudioWorklet·면뽀)을 반영하고 설계 변경 ID를 C-37로 바꿨다. 운영 CSP를 흉내 낸 로컬 서버에서 OCR wasm이 `script-src 'self'`에 막히는 것을 확인해, `infra/gce/Caddyfile`의 `script-src`에 `'wasm-unsafe-eval'`을 더했다. | 이 커밋 |
 | 12-21 11:36 | 진영 | DEPLOY-01 운영 VM을 main 44533b9로 배포하고(이전 1f786ce, DB 백업 후 재빌드 약 6분 중단) 헬스·CSP 'wasm-unsafe-eval' 헤더·운영 페이지 wasm 컴파일·Vision health·DLQ 0건을 확인해 HANDOFF·DECISIONS에 기록했다. | 이 커밋 |
 | 12-21 12:07 | 진영 | scripts/check.sh 프론트 점검이 없는 스크립트 이름(type-check, test:unit -- --run)을 찾아 타입 검사·테스트를 건너뛰던 것을 package.json·CI와 같은 typecheck, npm test로 고쳤다. 스크립트가 없으면 [..] 대신 [!!]로 알린다. 프론트 부분 실행 typecheck 통과, npm test 20건 통과. | 이 커밋 |
+| 12-21 12:07 | 진영 | FE-04 개인정보·처리 안내가 미리보기 기준으로 "영상은 현재 탭에만", "서버나 외부 분석 업체에 보내지 않습니다"라고 하던 것을 실제 동작(분석 서버 처리, GCS 원본 30일, 외부 AI에 질문·전사·지표만, 기록 365일, 삭제·Soft Delete 7일, 동의 철회 범위, 소셜 로그인 저장 항목)으로 고쳤다. 실계정의 탭만 비우던 철회 버튼은 마이페이지 동의 관리 안내로 바꿨다. typecheck·npm test 22건·build 통과. | 이 커밋 |

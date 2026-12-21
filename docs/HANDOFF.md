@@ -79,6 +79,7 @@ bash scripts/check.sh
 - 12-09 DEPLOY-01·MEDIA-02 검증: Edge 합성 장치에서 API 입장권과 Vision WebSocket 대역으로 JPEG 22장, PCM 3개, 종료 메시지 전송을 확인했다. 로컬 MySQL·RabbitMQ에서 녹화 원본의 업로드·재생도 확인했다. Vite 로컬 프록시 기본 Vision 주소는 `ws://127.0.0.1:8000`이다. 실제 GCE·GCS 연결 정보와 검증 절차는 [GCE 배포 문서](deploy-gce.md)에 있다.
 - DEPLOY-01 검증: 로컬 Docker에서 Compose의 전체 이미지 빌드와 ai-worker 포함 기동, 게이트웨이 외의 호스트 포트 비공개를 확인했다. Edge 가상 장치로 HTTP 및 로컬 TLS에서 가입·로그인·새로고침·촬영·답변 종료를 확인했다. TLS에서 Secure 로그인 쿠키를 확인했고, 종료 후 MySQL에 두 시각이 저장됐으며 업로드 요청과 미디어 행은 없었다.
 - 12-21 운영 배포: VM `intemyu-web`을 `1f786ce`에서 main `44533b9`(#52·#53·#28·#54·#26·#27)로 올렸다. 배포 전 DB를 `~/intemyu-gce/backup/db-20261221T022817Z.sql.gz`로 백업했고 마이그레이션·Compose 변경은 없었다. 재빌드 동안 약 6분 끊겼고, 뒤에 컨테이너 7개 healthy, `/healthz` UP, Vision health 전부 true, 평가·결과 DLQ 0건을 확인했다. 되돌릴 때는 VM에서 `1f786ce`를 checkout하고 같은 Compose 명령으로 다시 올린다. VM 디스크가 85%(여유 5GB)라 다음 빌드 전에 쓰지 않는 이미지 정리가 필요하다.
+- 12-21 FE-04 개인정보·처리 안내(`PrivacyView.vue`): 미리보기 기준 문구("현재 탭에만", "서버나 외부 분석 업체에 보내지 않습니다")를 실제 동작으로 고쳤다. 분석 서버의 영상·음성 처리, GCS 원본 30일, 외부 AI에는 질문·전사·말하기 지표(코치 채팅은 보고서 요약·피드백)만 전송, 사전정보 원문은 브라우저 안에서만 처리, 기록 365일 자동 삭제, 소셜 로그인은 식별값·이름만 저장, 삭제 후 GCS Soft Delete 최대 7일, 저장 동의 철회는 기존 영상을 지우지 않음을 적었다. 실계정에서는 탭만 비우던 "촬영 동의 철회" 버튼 대신 마이페이지 동의 관리로 안내한다(실험용 계정은 그대로). **승규에게 알릴 것(frontend·backend/api 담당)**: 서버가 `EXTERNAL_LLM`·`EXTERNAL_STT` 동의를 어디서도 검사하지 않고, 전사는 vision의 faster-whisper로 자체 처리하는데 마이페이지 이름은 「외부 전사 처리」다. `RECORDING_STORAGE` 철회는 새 업로드만 막고 기존 영상 재생·보관은 그대로다. 기록 삭제 대화상자 문구가 서버 기록에도 「이 브라우저의 해당 세션」이라고 한다. `deletion_jobs`·`deletion_tombstones`·`processed_events`는 정리 작업이 없다.
 
 ## 다음 할 일
 
