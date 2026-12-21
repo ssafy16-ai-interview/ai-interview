@@ -30,7 +30,7 @@ button { cursor: pointer; }
 .header-inner { min-height: 70px; display: flex; align-items: center; justify-content: space-between; gap: 24px; }
 .wordmark { font-size: clamp(1.05rem, 2vw, 1.3rem); font-weight: 800; white-space: nowrap; }
 .wordmark span { color: var(--brand); margin-inline: 2px; }
-.header-caption { color: var(--muted); font-size: .85rem; overflow-wrap: anywhere; }
+.header-caption { color: var(--muted); font-size: .85rem; white-space: nowrap; }
 .main-nav { display: flex; align-items: center; gap: clamp(16px, 3vw, 38px); }
 .main-nav :is(a, button) { display: inline-flex; align-items: center; min-height: 44px; border: 0; background: transparent; padding: 2px; color: var(--muted); font-size: .9rem; white-space: nowrap; }
 .main-nav :is(a, button):hover, .main-nav .router-link-exact-active { color: var(--brand); text-decoration: underline; text-underline-offset: 5px; }
@@ -62,6 +62,7 @@ button { cursor: pointer; }
 .field input[readonly] { background: var(--soft); }
 .form-error { color: #a12e28; font-size: .9rem; }
 .preview-note { padding: 8px 12px; border-inline-start: 2px solid var(--brand); background: var(--mint); color: var(--ink); font-size: .8rem; }
+.completion-note { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; margin-bottom: 20px; padding: 12px 16px; font-size: .92rem; }
 
 .login-grid, .signup-grid, .account-grid { display: grid; align-items: start; gap: clamp(20px, 2.55vw, 36px); }
 .login-grid { grid-template-columns: minmax(0, 1.18fr) minmax(0, 1fr); gap: clamp(26px, 7.7vw, 112px); }
@@ -183,6 +184,7 @@ button { cursor: pointer; }
 .completion-highlight { display: grid; gap: 18px; }
 .completion-highlight > h2 + * { margin-top: 0; }
 .completion-count { color: var(--brand); font-size: 1.3rem; font-weight: 700; }
+.completion-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .completion-stats dd { font-variant-numeric: tabular-nums; }
 .completion-actions { margin-top: 20px; }
 
@@ -198,7 +200,7 @@ button { cursor: pointer; }
   .practice-setup-grid, .practice-room-grid, .practice-room-heading { grid-template-columns: minmax(0, 1fr); }
   .header-inner { min-height: 62px; flex-wrap: wrap; gap: 0 12px; padding-block: 10px; }
   .main-nav { order: 1; width: 100%; gap: 14px; flex-wrap: wrap; }
-  .header-caption { font-size: .76rem; max-width: 38%; text-align: end; }
+  .header-caption { font-size: .76rem; text-align: end; }
   .login-grid, .signup-grid, .account-grid, .analysis-comparison { grid-template-columns: minmax(0, 1fr); }
   .signup-aside { padding-top: 0; }
   .stats .panel { padding: 12px; border-radius: 12px; }

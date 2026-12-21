@@ -30,6 +30,8 @@ const labels: Record<string, string> = {
   ACTIVE: '진행 중', COMPLETED: '완료', CANCELLED: '취소',
   READY: '완료', PARTIAL_READY: '언어 피드백 완료', FAILED: '분석 실패',
 }
+// The browser-only preview records exist only for the dev preview accounts.
+const devPreview = import.meta.env.DEV
 let generation = 0
 const clipSeconds = new Intl.NumberFormat('ko-KR', { maximumFractionDigits: 1 })
 
@@ -142,11 +144,14 @@ function change(key: 'from' | 'to' | 'status', event: Event) {
 <template>
   <div class="page">
     <div class="page-heading"><h1>{{ sessionId ? '면접 기록 상세' : '내 면접 기록' }}</h1></div>
-    <p v-if="detail?.status === 'COMPLETED' && route.query.completed === '1'" class="preview-note">면접을 마쳤어요. 저장한 답변과 피드백을 다시 확인할 수 있어요.</p>
+    <div v-if="detail?.status === 'COMPLETED' && route.query.completed === '1'" class="preview-note completion-note">
+      <p>면접을 마쳤어요. 저장한 답변과 피드백을 다시 확인할 수 있어요.</p>
+      <AppButton :to="{ name: 'practice-preparation' }">새 면접 시작</AppButton>
+    </div>
     <section v-if="!sessionId" class="panel history-filters" aria-label="면접 기록 필터">
       <label class="field">시작 날짜 <input type="date" :value="from" @change="change('from', $event)" /></label>
       <label class="field">종료 날짜 <input type="date" :value="to" @change="change('to', $event)" /></label>
-      <label class="field">세션 상태
+      <label class="field">상태
         <select :value="status" @change="change('status', $event)">
           <option value="">전체 상태</option><option value="ACTIVE">진행 중</option>
           <option value="COMPLETED">완료</option><option value="CANCELLED">취소</option>
@@ -188,7 +193,7 @@ function change(key: 'from' | 'to' | 'status', event: Event) {
           <AppButton v-if="round.status === 'CREATED'" :to="{ name: 'practice-setup', query: { session: sessionId, round: round.id } }"
             variant="secondary">이어서 준비</AppButton>
           <AppButton v-else :to="{ name: 'history-round', params: { sessionId, roundNumber: round.sequence_no }, query: route.query }"
-            variant="secondary">확인</AppButton>
+            variant="secondary">피드백 보기</AppButton>
         </li>
       </ol>
     </section>
@@ -217,7 +222,7 @@ function change(key: 'from' | 'to' | 'status', event: Event) {
       <p v-if="!entries.length && !busy && !error" class="muted">조회할 면접 기록이 없어요.</p>
       <div class="actions">
         <AppButton v-if="cursor" :disabled="busy" variant="secondary" @click="load(true)">더 보기</AppButton>
-        <AppButton :to="{ name: 'history', query: { source: 'preview' } }" variant="secondary">이 브라우저의 미리보기 기록</AppButton>
+        <AppButton v-if="devPreview" :to="{ name: 'history', query: { source: 'preview' } }" variant="secondary">이 브라우저의 미리보기 기록</AppButton>
       </div>
     </div>
     <AppDialog v-model="deleteOpen" title="이 면접 기록을 삭제할까요?">

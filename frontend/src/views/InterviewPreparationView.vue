@@ -4,6 +4,7 @@ import { useRouter } from 'vue-router'
 import AppButton from '../components/AppButton.vue'
 import AppField from '../components/AppField.vue'
 import { PREPARATION_TEXT_LIMIT, ROLE_LIMIT, suggestPosting, suggestPreparationQuestion, summarizePreparation } from '../features/interview/preparation'
+import { emptyPreparationDraft } from '../features/interview/preparationDraft'
 import type { PreparationFileTarget } from '../features/interview/preparationImport'
 import { useInterviewPractice } from '../features/interview/practice'
 
@@ -33,6 +34,14 @@ watch(() => practice.preparation, () => {
   formError.value = ''
   practice.preparationConfirmed = false
 }, { deep: true, flush: 'sync' })
+
+const hasInput = computed(() => Object.values(practice.preparation).some(value => value.trim()))
+
+function clearInput() {
+  practice.preparation = emptyPreparationDraft()
+  fileStatus.value = ''
+  fileError.value = ''
+}
 
 const proposedQuestion = computed(() => {
   if (!summary.value) return ''
@@ -131,13 +140,14 @@ function proceed(role: string, question = '') {
               </label>
             </div>
           </div>
-          <p class="muted">파일은 브라우저에서 읽어요. 면접을 시작하면 확인한 직무와 질문이 기록돼요.</p>
+          <p class="muted">파일은 브라우저에서 읽어요. 입력한 내용은 이 브라우저 탭에만 임시로 저장되고, 로그아웃하면 지워져요. 면접을 시작하면 확인한 직무와 질문이 기록돼요.</p>
           <p v-if="fileStatus" class="muted" role="status">{{ fileStatus }}</p>
           <p v-if="fileError" class="form-error" role="alert">{{ fileError }}</p>
           <p v-if="formError" class="form-error" role="alert">{{ formError }}</p>
           <div class="actions">
             <AppButton type="submit" :disabled="readingFile">핵심 내용 확인</AppButton>
             <AppButton variant="text" @click="proceed('')">사전정보 없이 연습</AppButton>
+            <AppButton v-if="hasInput" variant="text" :disabled="readingFile" @click="clearInput">입력 내용 지우기</AppButton>
           </div>
         </form>
       </section>
