@@ -1,9 +1,9 @@
 // 가입 없이 보는 샘플 보고서(/sample)의 고정 데이터. 답변·피드백·관측은 모두 합성한 예시다(AGENTS.md 2절).
 // 말하기 지표와 비언어 문장은 손으로 적지 않고 실제 서비스와 같은 규칙으로 아래 함수가 계산한다.
 // 언어 카드의 근거 발화도 실제 API 처럼 전사 구간을 id 로 골라 그 구간의 글과 시각을 그대로 쓴다.
-import type { TranscriptEvidence } from '../interview/sessionApi.ts'
+import type { MetricComparison, ReportMetric, TranscriptEvidence } from '../interview/sessionApi.ts'
 import { clock } from '../report/languageEvidence.ts'
-import { comparablePreviousScore, overallScoreOf } from '../report/overallScore.ts'
+import { comparablePreviousScore, NONVERBAL_LABELS, overallScoreOf } from '../report/overallScore.ts'
 
 export { clock }
 
@@ -31,7 +31,7 @@ export interface SampleImprovement {
 }
 
 export interface SampleBehaviorEvent {
-  metric_key: 'HEAD_DOWN' | 'GAZE_AWAY'
+  metric_key: 'HEAD_DOWN' | 'GAZE_AWAY' | 'HAND_NEAR_FACE'
   start_ms: number
   end_ms: number
 }
@@ -113,6 +113,27 @@ export function nonverbalCardsOf(events: readonly SampleBehaviorEvent[]) {
   })
 }
 
+/**
+ * ai-worker NonverbalReportMetrics 와 같은 규칙으로 보고서 지표 줄(C-52)을 만든다. 분모는 지표별 유효 관측 시간,
+ * 값은 분당 횟수(소수 둘째 자리). 유효 시간이 0이면 0회가 아니라 측정 못 함이다.
+ */
+export function nonverbalMetricsOf(events: readonly SampleBehaviorEvent[], validMs: Readonly<Record<string, number>>): ReportMetric[] {
+  return Object.entries(validMs).map(([key, ms]) => {
+    const base = { metric_key: key, label: NONVERBAL_LABELS[key] ?? key, unit: 'COUNT_PER_MIN' as const }
+    if (ms <= 0) return { ...base, status: 'NOT_MEASURABLE' as const, value: null, event_count: null, valid_duration_ms: 0 }
+    const count = events.filter(event => event.metric_key === key).length
+    return { ...base, status: 'MEASURED' as const, value: Math.round(count / (ms / 60000) * 100) / 100, event_count: count, valid_duration_ms: ms }
+  })
+}
+
+/** 지표별 유효 관측 시간(합성). 손 지표는 손 가림도 관측으로 쳐서 얼굴 지표보다 길다. 몸 흔들림은 측정 못 한 예. */
+function validMsOf(face: number, hand: number): Record<string, number> {
+  return {
+    GAZE_AWAY: face, HEAD_TURN: face, HEAD_DOWN: face, HEAD_DIRECTION_CHANGE: face,
+    HAND_NEAR_FACE: hand, HAIR_TOUCH: hand, GLASSES_TOUCH: hand, BODY_SWAY: face,
+  }
+}
+
 const spans: SampleSpan[] = [
   { span_id: 's1', start_ms: 600, end_ms: 7800, text: '네, 팀 프로젝트로 만든 스터디 모임 예약 서비스에서 있었던 일입니다.' },
   { span_id: 's2', start_ms: 8200, end_ms: 16900, text: '발표 전에 부하 테스트를 했는데, 모임 목록 조회 응답이 2초 넘게 걸렸습니다.' },
@@ -139,6 +160,23 @@ const behaviorEvents: SampleBehaviorEvent[] = [
   { metric_key: 'HEAD_DOWN', start_ms: 36000, end_ms: 37600 },
   { metric_key: 'GAZE_AWAY', start_ms: 22600, end_ms: 24000 },
 ]
+/** 같은 질문 이전 답변의 감지 구간(합성). 비언어 막대의 「이전」 표식에만 쓴다. */
+const previousBehaviorEvents: SampleBehaviorEvent[] = [
+  { metric_key: 'HEAD_DOWN', start_ms: 5200, end_ms: 6800 },
+  { metric_key: 'HEAD_DOWN', start_ms: 14100, end_ms: 15500 },
+  { metric_key: 'HEAD_DOWN', start_ms: 31000, end_ms: 32300 },
+  { metric_key: 'GAZE_AWAY', start_ms: 9000, end_ms: 10400 },
+  { metric_key: 'GAZE_AWAY', start_ms: 24500, end_ms: 26000 },
+  { metric_key: 'HAND_NEAR_FACE', start_ms: 17000, end_ms: 18200 },
+]
+const nonverbalMetrics = nonverbalMetricsOf(behaviorEvents, { ...validMsOf(72_000, 75_000), BODY_SWAY: 0 })
+const previousNonverbalMetrics = nonverbalMetricsOf(previousBehaviorEvents, validMsOf(42_000, 42_000))
+/** 서버 metric_comparisons 와 같은 모양. 기준 검증 전이라 판정 없이 PENDING_CRITERIA 다. */
+const nonverbalComparisons: MetricComparison[] = nonverbalMetrics.map(row => ({
+  metric_key: row.metric_key, label: row.label, unit: row.unit, value: row.value,
+  baseline_value: previousNonverbalMetrics.find(before => before.metric_key === row.metric_key)?.value ?? null,
+  result: 'PENDING_CRITERIA', definition_changed: false,
+}))
 
 /** 서버 ReportController 처럼 인용한 전사 구간을 시간순으로, 구간의 글·시각 그대로 근거로 붙인다. */
 function evidenceOf(...ids: string[]): TranscriptEvidence[] {
@@ -211,6 +249,8 @@ export const sampleReport = {
   previousOverallScore: comparablePreviousScore(RUBRIC_VERSION, overallScore,
     { rubric_version: RUBRIC_VERSION, rubric_verdicts: previousRubricVerdicts, speech_metrics: previousSpeech }),
   nonverbal: nonverbalCardsOf(behaviorEvents),
+  nonverbalMetrics,
+  nonverbalComparisons,
   /** 실제 화면의 꼬리질문 확인 대화상자는 질문 미리보기만 보여 준다. */
   followupPreview: '응답 시간이 0.3초 정도로 줄었다고 하셨는데, 어떤 도구로 어떤 조건에서 측정하셨나요?',
   coach: {

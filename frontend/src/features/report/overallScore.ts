@@ -159,7 +159,7 @@ export function nextTip(result: OverallScore | null) {
 }
 
 /** 비언어 카드의 짧은 이름(점수 옆 참고 줄). 문장은 서버 NonverbalCards 가 만든다. */
-const NONVERBAL_LABELS: Readonly<Record<string, string>> = {
+export const NONVERBAL_LABELS: Readonly<Record<string, string>> = {
   GAZE_AWAY: '시선 벗어남',
   HEAD_TURN: '고개 돌림',
   HEAD_DOWN: '고개 숙임',

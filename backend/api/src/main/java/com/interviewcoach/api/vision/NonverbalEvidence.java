@@ -23,6 +23,11 @@ public class NonverbalEvidence {
         return scenes;
     }
 
+    /** 카드를 만들 만큼 관측했는지. 보고서 지표 값(C-52)도 카드와 같은 기준으로 「측정 안 됨」을 정한다. */
+    public static boolean observedEnough(double coverage) {
+        return coverage >= NonverbalCards.MIN_COVERAGE;
+    }
+
     /** 카드의 지표. metric_id 없이 저장된 옛 카드는 문장 앞부분으로 찾는다. */
     public static String metricOf(String metricKey, String observation) {
         return metricKey != null ? metricKey : NonverbalCards.legacyMetricKey(observation);
