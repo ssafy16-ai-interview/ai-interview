@@ -5,11 +5,13 @@ import { usePreviewAuth } from './features/auth/preview'
 
 const auth = usePreviewAuth()
 const route = useRoute()
-const navigation = [
+const accountNavigation = [
   { name: 'home', label: '홈', path: '/home' },
   { name: 'practice-preparation', label: '면접 연습', path: '/practice' },
   { name: 'history', label: '내 면접 기록', path: '/history' },
 ]
+const noticeLink = { name: 'notices', label: '공지사항', path: '/notices' }
+const navigation = computed(() => auth.user ? [...accountNavigation, noticeLink] : [noticeLink])
 const initial = computed(() => auth.user?.name.trim().slice(0, 1) || '나')
 </script>
 
@@ -20,7 +22,7 @@ const initial = computed(() => auth.user?.name.trim().slice(0, 1) || '나')
       <RouterLink :to="{ name: auth.user ? 'home' : 'login' }" class="wordmark" aria-label="면뽀 면접 연습">
         <span class="brand-mark" aria-hidden="true">면</span><span class="brand-name">면뽀</span>
       </RouterLink>
-      <nav v-if="auth.user" class="main-nav" aria-label="주 메뉴">
+      <nav class="main-nav" aria-label="주 메뉴">
         <RouterLink v-for="item in navigation" :key="item.name" :to="{ name: item.name }"
           :class="{ 'nav-current': route.path === item.path || route.path.startsWith(item.path + '/') }">{{ item.label }}</RouterLink>
       </nav>

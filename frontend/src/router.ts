@@ -30,6 +30,7 @@ export function createAppRouter(
       { path: '/password/reset', name: 'password-reset', component: () => import('./views/PasswordResetView.vue'), meta: { title: '비밀번호 재설정' } },
       { path: '/privacy', name: 'privacy', component: () => import('./views/PrivacyView.vue'), meta: { title: '개인정보·처리 안내' } },
       { path: '/sample', name: 'sample-report', component: () => import('./views/SampleReportView.vue'), meta: { title: '샘플 보고서' } },
+      { path: '/notices', name: 'notices', component: () => import('./views/NoticeBoardView.vue'), meta: { title: '공지사항' } },
       { path: '/home', name: 'home', component: () => import('./views/HomeView.vue'), meta: { title: '홈', account: true } },
       { path: '/practice/preparation', name: 'practice-preparation', component: () => import('./views/InterviewPreparationView.vue'), meta: { title: '면접 사전정보', account: true } },
       { path: '/practice/setup', name: 'practice-setup', component: () => import('./views/InterviewSetupView.vue'), meta: { title: '면접 준비', account: true } },

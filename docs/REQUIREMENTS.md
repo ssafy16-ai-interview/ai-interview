@@ -35,6 +35,8 @@
 | PERF-01 | 공통 | 동시성·2분 목표 검증 | AI-01, QA-01 | 둘 다 | 진행 중 (STT 동시 실측 12-21: 4 vCPU 1대로 20명 불가, 영상·LLM 포함 부하 미측정) | `docs/research/perf-01-load.md` 「운영 VM STT 동시 실측」, `vision/experiments/scripts/perf01_stt_load.py` |
 | DEPLOY-01 | 공통 | Compute Engine 배포·운영 인수 | ENV-01, QA-01, PERF-01 | 둘 다 | 진행 중 (단일 VM에서 Vue·API·Vision·Worker와 GCS 설정 전달 확인, 실제 GCE·GCS 종단 검증 후속) | `infra/compose/compose.gce.yml`, `docs/deploy-gce.md`, C-15 |
 
+- FE-01 공지사항(C-54, 승규) 진행 중. 공개 목록과 본문 열기를 구현했다. 프론트 타입 검사·테스트 160건, 로컬 빌드와 브라우저 로그인 전후 접근·키보드 펼치기·빈 목록·375px를 확인했다.
+
 ## 제출 요건
 
 | 번호 | 요구 | 상태 | 증거 |
