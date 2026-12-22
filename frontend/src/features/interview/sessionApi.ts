@@ -67,6 +67,8 @@ export interface MetricComparison {
   value: number | null
   baseline_value: number | null
   result: 'IMPROVED' | 'SIMILAR' | 'NEEDS_PRACTICE' | 'NOT_COMPARABLE' | 'PENDING_CRITERIA'
+  /** 측정 기준(비언어 판정 규칙 등)이 바뀌어 비교하지 않았다. 이때 baseline_value 는 비어 있다(C-44). */
+  definition_changed?: boolean
 }
 /** 발화가 없으면 API(ReportController.SpeechSummary)는 이 객체 전체를 null 로 보낸다. 값이 비면 화면은 0이 아니라 「측정 못 함」을 보인다. */
 export interface SpeechMetrics {

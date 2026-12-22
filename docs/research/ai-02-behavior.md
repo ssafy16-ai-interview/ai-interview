@@ -476,9 +476,9 @@ python -m venv venv && venv/Scripts/python -m pip install mediapipe==1.2.3 openc
 ### 이전 답변과 비교 (COMPARE-01)
 
 - vision의 `RUBRIC_VERSION`은 이벤트마다 `rubric_version`으로 가서 `behavior_events.model_version`에만 남는다. api는 지표 정의를 늘 `nonverbal-v1`로 찾고 ai-worker 비교도 정의 버전만 봐서, 버전만 올리면 v1·v2 답변을 같은 기준처럼 비교한다.
-- ai-worker `ReportComparisonJob`이 두 답변의 규칙 버전을 그 관측판의 이벤트에서 읽고, 다르면 비언어 지표를 `NOT_COMPARABLE`(`DEFINITION_CHANGED`)로 남기고 이전 값을 기준선에 넣지 않는다. 화면은 이전 값이 있으면 차이를 보이므로 이전 값을 비운다. 그래서 이전 칸은 「측정 못 함」, 차이는 「비교할 수 없음」으로 보이고, 아래 안내 「측정 기준이 바뀐 지표는 비교하지 않아요」가 붙는다.
+- ai-worker `ReportComparisonJob`이 두 답변의 규칙 버전을 그 관측판의 이벤트에서 읽고, 다르면 비언어 지표를 `NOT_COMPARABLE`(`DEFINITION_CHANGED`)로 남기고 이전 값을 기준선에 넣지 않는다. 보고서 API는 그 줄에 `definition_changed: true`를 내리고, 비교 표는 이전 칸에 「기준 바뀜」, 차이 칸에 「비교할 수 없음」, 아래에 기준이 바뀌었다는 안내 한 줄을 보인다. 운영 DB(읽기만)에서 새 조회문을 돌려 기존 비교 168줄이 모두 `false`인 것을 확인했다.
 - 이벤트가 없는 답변은 버전을 알 수 없어, 그 답변이 끝나기 전 마지막으로 저장된 이벤트의 규칙으로 본다. 운영 DB(읽기만, 12-22): 이벤트 328개가 모두 `nonverbal-v1`이고, READY 보고서 54개 중 23개는 이벤트가 없다. 배포 직후 다른 답변의 v2 이벤트가 아직 없을 때 끝난, 이벤트 없는 답변은 v1으로 잘못 볼 수 있다.
-- 마이그레이션·api 변경은 하지 않았다. api의 보고서 스냅샷 `nonverbal_rules: nonverbal-v1`과 계약 설명은 그대로라 후속으로 남긴다.
+- 마이그레이션은 하지 않았다. api의 보고서 스냅샷 `nonverbal_rules: nonverbal-v1` 고정값은 읽는 곳이 없어 그대로 두었다.
 
 ### 한계
 
