@@ -35,13 +35,15 @@ class AuthController {
     private final EmailAuthService auth;
     private final AccessTokens tokens;
     private final AuthMapper mapper;
+    private final SocialAuth social;
     private final boolean secureCookie;
 
-    AuthController(EmailAuthService auth, AccessTokens tokens, AuthMapper mapper,
+    AuthController(EmailAuthService auth, AccessTokens tokens, AuthMapper mapper, SocialAuth social,
             @Value("${AUTH_COOKIE_SECURE:true}") boolean secureCookie) {
         this.auth = auth;
         this.tokens = tokens;
         this.mapper = mapper;
+        this.social = social;
         this.secureCookie = secureCookie;
     }
 
@@ -56,6 +58,19 @@ class AuthController {
     ResponseEntity<ApiResponses.Success<CsrfResponse>> csrf(CsrfToken token, HttpServletRequest request) {
         requireOrigin(request, false);
         return ApiResponses.success(200, new CsrfResponse(token.getToken(), token.getHeaderName()));
+    }
+
+    @GetMapping("/auth/social/confirmation")
+    ResponseEntity<ApiResponses.Success<SocialAuth.AccountChoice>> accountChoice(HttpServletRequest request) {
+        requireOrigin(request, false);
+        return ApiResponses.success(200, social.accountChoice(request));
+    }
+
+    @PostMapping("/auth/social/confirmation")
+    ResponseEntity<ApiResponses.Success<SocialAuth.AccountDecisionResult>> decideAccount(
+            @RequestBody SocialAuth.AccountDecision decision, HttpServletRequest request, HttpServletResponse response) {
+        requireOrigin(request, true);
+        return ApiResponses.success(200, social.decide(request, response, decision));
     }
 
     @PostMapping("/auth/signup")

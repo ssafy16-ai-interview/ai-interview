@@ -135,7 +135,7 @@ function expire() {
 }
 
 function switchKakaoAccount() {
-  window.location.assign('/api/v1/auth/kakao/login?return_to=/account')
+  window.location.assign('/api/v1/auth/kakao/login?reauthenticate=true&return_to=/account')
 }
 
 function toggleProvider(provider: typeof previewProviders[number]) {

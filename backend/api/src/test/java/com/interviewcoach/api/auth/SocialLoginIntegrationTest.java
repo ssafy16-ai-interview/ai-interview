@@ -39,6 +39,7 @@ import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Primary;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.security.oauth2.client.registration.ClientRegistration;
 import org.springframework.security.oauth2.core.AuthorizationGrantType;
 import org.springframework.security.oauth2.core.ClientAuthenticationMethod;
@@ -54,6 +55,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class SocialLoginIntegrationTest {
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final String ORIGIN = "http://127.0.0.1:" + randomPort();
+    private static final String CONFIRMATION = "/api/v1/auth/social/confirmation";
     private static final HttpServer PROVIDER = startProvider();
     private static final String PROVIDER_ORIGIN = "http://127.0.0.1:" + PROVIDER.getAddress().getPort();
     private static final RSAKey SIGNER = key();
@@ -118,12 +120,92 @@ class SocialLoginIntegrationTest {
             var authorization = begin(browser, "naver");
             String code = UUID.randomUUID().toString();
             authorization.put("subject", "different-from-user-info");
+            authorization.put("user_info_subject", "same-subject");
             CODES.put(code, authorization);
             var callback = get(browser, SocialProviders.callbackPath("naver") + "?code=" + code
                 + "&state=" + authorization.get("state"));
             assertThat(location(callback)).endsWith("/auth/complete?error=failed");
             assertThat(get(browser, "/api/v1/me").statusCode()).isEqualTo(401);
         }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"naver", "kakao"})
+    void decliningKeepsTheCurrentLoginAndAllowsAnotherProviderAccount(String provider) throws Exception {
+        try (var browser = browser()) {
+            String existing = login(browser, "google", UUID.randomUUID().toString());
+            String rejectedSubject = UUID.randomUUID().toString();
+            var callback = finishProvider(browser, provider, begin(browser, provider, "/account"), rejectedSubject, null);
+            assertThat(location(callback)).endsWith("/auth/complete?confirm=1");
+            assertThat(callback.headers().allValues("set-cookie")).noneMatch(value -> value.startsWith("interview_refresh="));
+            assertThat(linkedAccounts(provider, rejectedSubject)).isZero();
+            var rejected = pendingId(browser, provider);
+
+            var refused = browser.send(decision(browser, rejected, false), HttpResponse.BodyHandlers.ofString());
+            assertThat(refused.statusCode()).isEqualTo(200);
+            assertThat(refused.headers().allValues("set-cookie")).noneMatch(value -> value.startsWith("interview_refresh="));
+            assertThat(profile(browser).at("/data/id").asString()).isEqualTo(existing);
+            assertThat(get(browser, CONFIRMATION).statusCode()).isEqualTo(409);
+            assertThat(linkedAccounts(provider, rejectedSubject)).isZero();
+
+            String retry = JSON.readTree(refused.body()).at("/data/location").asString();
+            assertThat(retry).isEqualTo("/api/v1/auth/" + provider + "/login?reauthenticate=true&return_to=/account");
+            var retryQuery = parameters(URI.create(location(get(browser, retry))).getRawQuery());
+            if ("naver".equals(provider)) {
+                assertThat(retryQuery).containsEntry("auth_type", "reauthenticate");
+            } else {
+                assertThat(retryQuery).containsEntry("prompt", "login");
+            }
+            String acceptedSubject = UUID.randomUUID().toString();
+            assertThat(location(finishProvider(browser, provider, retryQuery, acceptedSubject, null)))
+                .endsWith("/auth/complete?confirm=1");
+            var current = pendingId(browser, provider);
+            assertThat(browser.send(decision(browser, rejected, true), HttpResponse.BodyHandlers.ofString()).statusCode())
+                .isEqualTo(409);
+            var accepted = browser.send(decision(browser, current, true), HttpResponse.BodyHandlers.ofString());
+            assertThat(accepted.statusCode()).isEqualTo(200);
+            assertThat(JSON.readTree(accepted.body()).at("/data/location").asString()).isEqualTo("/auth/complete?next=/account");
+            assertThat(linkedAccounts(provider, acceptedSubject)).isEqualTo(1);
+            assertThat(profile(browser).at("/data/id").asString()).isNotEqualTo(existing);
+        }
+    }
+
+    @Test
+    void confirmationRequiresOriginCsrfAndTheSameBrowserAndCanOnlyBeAcceptedOnce() throws Exception {
+        try (var browser = browser(); var otherBrowser = browser()) {
+            String subject = UUID.randomUUID().toString();
+            assertThat(location(finishProvider(browser, "kakao", begin(browser, "kakao"), subject, "확인할 별명")))
+                .endsWith("/auth/complete?confirm=1");
+            var pending = get(browser, CONFIRMATION);
+            assertThat(pending.headers().firstValue("cache-control")).contains("no-store");
+            assertThat(pending.body()).contains("확인할 별명").doesNotContain(subject);
+            String id = pendingId(browser, "kakao");
+            assertThat(get(otherBrowser, CONFIRMATION).statusCode()).isEqualTo(409);
+            assertThat(otherBrowser.send(decision(otherBrowser, id, true), HttpResponse.BodyHandlers.ofString()).statusCode())
+                .isEqualTo(409);
+            var noCsrf = decisionBody(id, true).header("Origin", ORIGIN).build();
+            assertThat(browser.send(noCsrf, HttpResponse.BodyHandlers.ofString()).statusCode()).isEqualTo(403);
+            var wrongOrigin = decision(browser, id, true, "https://outside.example");
+            assertThat(browser.send(wrongOrigin, HttpResponse.BodyHandlers.ofString()).statusCode()).isEqualTo(403);
+            assertThat(linkedAccounts("kakao", subject)).isZero();
+
+            var approve = decision(browser, id, true);
+            var first = browser.sendAsync(approve, HttpResponse.BodyHandlers.ofString());
+            var second = browser.sendAsync(approve, HttpResponse.BodyHandlers.ofString());
+            assertThat(java.util.List.of(first.get().statusCode(), second.get().statusCode())).containsExactlyInAnyOrder(200, 409);
+            assertThat(linkedAccounts("kakao", subject)).isEqualTo(1);
+        }
+    }
+
+    @Test
+    void expiredConfirmationCannotBeReadOrConsumed() {
+        var request = new MockHttpServletRequest();
+        var confirmation = new SocialAuthorizationRequests.Confirmation("id", "naver", "subject", null, "/home",
+            Instant.now().minusSeconds(1));
+        request.getSession().setAttribute(SocialAuthorizationRequests.class.getName(), confirmation);
+        var requests = new SocialAuthorizationRequests();
+        assertThat(requests.confirmation(request)).isNull();
+        assertThat(requests.consumeConfirmation(request, "id")).isNull();
     }
 
     @Test
@@ -144,6 +226,11 @@ class SocialLoginIntegrationTest {
 
     private String displayName(String id) {
         return jdbc.queryForObject("SELECT display_name FROM users WHERE id=?", String.class, id);
+    }
+
+    private int linkedAccounts(String provider, String subject) {
+        return jdbc.queryForObject("SELECT COUNT(*) FROM auth_social_identities WHERE provider=? AND provider_subject=?",
+            Integer.class, provider.toUpperCase(java.util.Locale.ROOT), subject);
     }
 
     @Test
@@ -179,26 +266,65 @@ class SocialLoginIntegrationTest {
 
     private static String login(HttpClient browser, String provider, String subject, String next, String completion,
             String nickname) throws Exception {
-        var authorization = begin(browser, provider, next);
+        var callback = finishProvider(browser, provider, begin(browser, provider, next), subject, nickname);
+        var session = callback;
+        if ("google".equals(provider)) {
+            assertThat(location(callback)).endsWith(completion);
+            assertThat(callback.headers().allValues("set-cookie")).anySatisfy(value ->
+                assertThat(value).contains("INTERVIEW_OAUTH=", "Max-Age=0"));
+        } else {
+            assertThat(location(callback)).endsWith("/auth/complete?confirm=1");
+            assertThat(callback.headers().allValues("set-cookie")).noneMatch(value -> value.startsWith("interview_refresh="));
+            session = browser.send(decision(browser, pendingId(browser, provider), true), HttpResponse.BodyHandlers.ofString());
+            assertThat(session.statusCode()).isEqualTo(200);
+            assertThat(JSON.readTree(session.body()).at("/data/location").asString()).isEqualTo(completion);
+        }
+        assertThat(session.headers().allValues("set-cookie")).anySatisfy(value ->
+            assertThat(value).contains("interview_refresh=", "HttpOnly", "SameSite=Lax"));
+        assertThat(get(browser, "/api/v1/me").statusCode()).isEqualTo(401);
+
+        var user = profile(browser).path("data");
+        assertThat(user.path("social_providers").get(0).asString()).isEqualTo(provider.toUpperCase(java.util.Locale.ROOT));
+        return user.path("id").asString();
+    }
+
+    private static tools.jackson.databind.JsonNode profile(HttpClient browser) throws Exception {
+        var profile = browser.send(HttpRequest.newBuilder(URI.create(ORIGIN + "/api/v1/me"))
+            .header("Authorization", "Bearer " + refresh(browser)).build(), HttpResponse.BodyHandlers.ofString());
+        assertThat(profile.statusCode()).isEqualTo(200);
+        return JSON.readTree(profile.body());
+    }
+
+    private static HttpResponse<String> finishProvider(HttpClient browser, String provider,
+            Map<String, String> authorization, String subject, String nickname) throws Exception {
         String code = UUID.randomUUID().toString();
         authorization.put("subject", subject);
         if (nickname != null) authorization.put("nickname", nickname);
         CODES.put(code, authorization);
-        var callback = get(browser, SocialProviders.callbackPath(provider)
-            + "?code=" + code + "&state=" + authorization.get("state"));
-        assertThat(location(callback)).endsWith(completion);
-        assertThat(callback.headers().allValues("set-cookie")).anySatisfy(value ->
-            assertThat(value).contains("interview_refresh=", "HttpOnly", "SameSite=Lax"));
-        assertThat(callback.headers().allValues("set-cookie")).anySatisfy(value ->
-            assertThat(value).contains("INTERVIEW_OAUTH=", "Max-Age=0"));
-        assertThat(get(browser, "/api/v1/me").statusCode()).isEqualTo(401);
+        return get(browser, SocialProviders.callbackPath(provider) + "?code=" + code + "&state=" + authorization.get("state"));
+    }
 
-        var profile = browser.send(HttpRequest.newBuilder(URI.create(ORIGIN + "/api/v1/me"))
-            .header("Authorization", "Bearer " + refresh(browser)).build(), HttpResponse.BodyHandlers.ofString());
-        assertThat(profile.statusCode()).isEqualTo(200);
-        var user = JSON.readTree(profile.body()).path("data");
-        assertThat(user.path("social_providers").get(0).asString()).isEqualTo(provider.toUpperCase(java.util.Locale.ROOT));
-        return user.path("id").asString();
+    private static String pendingId(HttpClient browser, String provider) throws Exception {
+        var response = get(browser, CONFIRMATION);
+        assertThat(response.statusCode()).isEqualTo(200);
+        var pending = JSON.readTree(response.body()).path("data");
+        assertThat(pending.path("provider").asString()).isEqualTo(provider);
+        return pending.path("confirmation_id").asString();
+    }
+
+    private static HttpRequest decision(HttpClient browser, String id, boolean confirmed) throws Exception {
+        return decision(browser, id, confirmed, ORIGIN);
+    }
+
+    private static HttpRequest decision(HttpClient browser, String id, boolean confirmed, String origin) throws Exception {
+        var csrf = JSON.readTree(get(browser, "/api/v1/auth/csrf").body()).path("data");
+        return decisionBody(id, confirmed).header("Origin", origin)
+            .header(csrf.path("header_name").asString(), csrf.path("token").asString()).build();
+    }
+
+    private static HttpRequest.Builder decisionBody(String id, boolean confirmed) {
+        return HttpRequest.newBuilder(URI.create(ORIGIN + CONFIRMATION)).header("Content-Type", "application/json")
+            .POST(HttpRequest.BodyPublishers.ofString(JSON.writeValueAsString(Map.of("confirmation_id", id, "confirmed", confirmed))));
     }
 
     private static String refresh(HttpClient browser) throws Exception {
@@ -227,7 +353,7 @@ class SocialLoginIntegrationTest {
             assertThat(query).containsKey("nonce");
         }
         if ("kakao".equals(provider)) {
-            assertThat(query).containsEntry("scope", "openid,profile_nickname").containsEntry("prompt", "login");
+            assertThat(query).containsEntry("scope", "openid,profile_nickname").containsEntry("prompt", "select_account");
         }
         return query;
     }
@@ -263,8 +389,7 @@ class SocialLoginIntegrationTest {
                 body = switch (path[2]) {
                     case "jwks" -> JSON.writeValueAsBytes(new JWKSet(SIGNER.toPublicJWK()).toJSONObject());
                     case "token" -> JSON.writeValueAsBytes(token(exchange, path[1]));
-                    case "me" -> JSON.writeValueAsBytes(Map.of("resultcode", "00", "response",
-                        Map.of("id", "same-subject", "nickname", "테스트 사용자")));
+                    case "me" -> JSON.writeValueAsBytes(naverUserInfo(exchange));
                     default -> throw new IllegalArgumentException("unknown fake provider route");
                 };
             } catch (Exception failure) {
@@ -277,6 +402,13 @@ class SocialLoginIntegrationTest {
         }
     }
 
+    private static Map<String, Object> naverUserInfo(HttpExchange exchange) {
+        String authorization = exchange.getRequestHeaders().getFirst("Authorization");
+        String subject = new String(Base64.getUrlDecoder().decode(authorization.substring("Bearer ".length())),
+            StandardCharsets.UTF_8);
+        return Map.of("resultcode", "00", "response", Map.of("id", subject, "nickname", "테스트 사용자"));
+    }
+
     private static Map<String, Object> token(HttpExchange exchange, String provider) throws Exception {
         var fields = parameters(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
         var authorization = CODES.remove(fields.get("code"));
@@ -286,7 +418,9 @@ class SocialLoginIntegrationTest {
                 || !authorization.get("redirect_uri").equals(fields.get("redirect_uri"))) {
             throw new IllegalArgumentException("OAuth binding mismatch");
         }
-        Map<String, Object> result = new LinkedHashMap<>(Map.of("access_token", "fake", "token_type", "Bearer", "expires_in", 600));
+        String access = "naver".equals(provider) ? Base64.getUrlEncoder().withoutPadding().encodeToString(
+            authorization.getOrDefault("user_info_subject", authorization.get("subject")).getBytes(StandardCharsets.UTF_8)) : "fake";
+        Map<String, Object> result = new LinkedHashMap<>(Map.of("access_token", access, "token_type", "Bearer", "expires_in", 600));
         Instant now = Instant.now();
         var claims = new JWTClaimsSet.Builder().issuer(PROVIDER_ORIGIN + "/" + provider)
             .subject(authorization.get("subject")).audience(provider).issueTime(Date.from(now))

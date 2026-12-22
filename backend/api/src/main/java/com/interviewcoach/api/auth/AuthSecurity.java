@@ -95,6 +95,8 @@ class AuthSecurity {
                 .requestMatchers("/actuator/health", "/api/v1/auth/csrf", "/api/v1/auth/signup", "/api/v1/auth/login",
                     "/api/v1/auth/refresh", "/api/v1/auth/logout").permitAll()
                 .requestMatchers(routes.matcher(HttpMethod.GET, "/api/v1/auth/providers"),
+                    routes.matcher(HttpMethod.GET, "/api/v1/auth/social/confirmation"),
+                    routes.matcher(HttpMethod.POST, "/api/v1/auth/social/confirmation"),
                     routes.matcher(HttpMethod.GET, "/api/v1/auth/{provider}/login"),
                     routes.matcher(HttpMethod.GET, "/api/v1/auth/{provider}/callback")).permitAll()
                 .requestMatchers("/api/v1/me", "/api/v1/consents/current").authenticated()
