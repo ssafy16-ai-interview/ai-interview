@@ -19,7 +19,7 @@
 
 | 후보 | 확인한 것 | 판단 |
 | --- | --- | --- |
-| `@mediapipe/tasks-vision` 1.5.0 FaceDetector(BlazeFace short range) | 패키지 Apache-2.0(모델 파일 라이선스는 모델 카드 미확인). JS 166 kB(gzip 50 kB) + wasm 로더 345 kB + wasm 13.8 MB(gzip 3.9 MB) + 모델 230 kB. 운영 CSP(`script-src 'self' 'wasm-unsafe-eval'`, `connect-src 'self'`) 그대로 위반 0건. 로더는 같은 출처 `<script>`를 붙이고 `eval`·`new Function`은 없음 | **채택.** vision 서버 FaceLandmarker의 얼굴 찾기 단계와 같은 BlazeFace 계열이라, 여기서 못 찾는 얼굴은 서버도 놓칠 가능성이 크다 |
+| `@mediapipe/tasks-vision` 1.5.0 FaceDetector(BlazeFace short range) | 패키지 Apache-2.0. 모델도 Apache-2.0(아래 「라이선스」). JS 166 kB(gzip 50 kB) + wasm 로더 345 kB + wasm 13.8 MB(gzip 3.9 MB) + 모델 230 kB. 운영 CSP(`script-src 'self' 'wasm-unsafe-eval'`, `connect-src 'self'`) 그대로 위반 0건. 로더는 같은 출처 `<script>`를 붙이고 `eval`·`new Function`은 없음 | **채택.** vision 서버 FaceLandmarker의 얼굴 찾기 단계와 같은 BlazeFace 계열이라, 여기서 못 찾는 얼굴은 서버도 놓칠 가능성이 크다 |
 | Chrome `FaceDetector`(Shape Detection API) | Windows Chrome 158 헤드리스에서 `typeof FaceDetector === 'undefined'`(기본 꺼짐) | 대부분 사용자에게 없음 |
 | vision 서버로 프레임 전송 | 입장권이 `RECORDING` 라운드에만 나오고(`VisionTickets.java`), WebSocket은 `ready`·`error`·`done`만 돌려줌 | 녹화 전에는 못 씀. 서버 API·부하를 바꿔야 함 |
 
@@ -37,7 +37,38 @@
 | 설정 화면에서 카메라를 켤 때만 받는 것 | 없음 | 14.53 MB (wasm 13.79 MB + 로더 0.35 + JS 0.17 + 모델 0.23) |
 | `dist` 전체 | 23.88 MB | 38.42 MB |
 
-운영 Caddy에는 `encode`가 없어 wasm이 압축 없이 13.8 MB로 나간다(gzip이면 3.9 MB). 한 번 받으면 캐시되지만 첫 점검은 회선에 따라 늦을 수 있다. 그동안 점선은 회색이고 기존 문장만 보인다.
+### 운영 압축 (12-22)
+
+원래 운영 Caddy에는 `encode`가 없어 wasm이 압축 없이 13.8 MB로 나갔다. `infra/gce/Caddyfile`의 `handle /assets/*` 안에만 `encode zstd gzip`을 넣었다. `/api/*`는 CSRF 토큰 같은 비밀 값과 사용자 입력이 한 응답에 실릴 수 있어(BREACH) 압축하지 않는다. `/ws/video`와 화면(`index.html`)도 그대로다.
+
+- 운영 이미지 `caddy:2-alpine`은 12-22 기준 2.11.9(Docker Hub `2-alpine`과 `2.11.9-alpine` digest 같음 `sha256:fc9cbc10…`)다. 2.11.9 `modules/caddyhttp/encode/encode.go`의 기본 대상에 `application/wasm*`, `application/javascript*`, `text/*`(css), `image/svg+xml*`이 있다. 그래서 `match`를 따로 적지 않았다. png·woff2·`.tflite`(확장자를 몰라 `application/octet-stream`)는 빠진다.
+- 압축한 크기 **추정**(로컬 `gzip -5`, Caddy gzip 기본 단계와 같다고 봄. zstd는 도구가 없어 못 잼):
+
+| 파일 | 원래 | gzip |
+| --- | --- | --- |
+| wasm | 13,793,926 B | 3,888,219 B (28%) |
+| wasm 로더 js | 345,233 B | 84,856 B |
+| faceDetector js | 165,765 B | 49,863 B |
+| 첫 화면 index js | 134,048 B | 51,448 B |
+| 모델 tflite (압축 안 함) | 229,746 B | 199,093 B (13%만 줄어 생략) |
+| 글꼴 woff2 (압축 안 함) | 2,057,688 B | 2,045,240 B |
+
+- **Caddy로 실제 응답 헤더를 보는 확인은 못 했다.** 이 PC의 Docker Desktop이 켜지지 않았고(WSL 배포판 모두 Stopped), Caddy 실행 파일을 받아 돌리는 것은 자동 승인 모드에서 막혔다. 배포 전에 아래처럼 확인한다.
+
+```sh
+# 배포 뒤 운영에서 (또는 docker compose 로 gateway 를 띄운 뒤)
+curl -sI -H "Accept-Encoding: zstd, gzip" https://myunbbo.p-e.kr/assets/<vision_wasm_internal-해시>.wasm | grep -i -E "content-encoding|content-type"   # zstd 또는 gzip
+curl -sI -H "Accept-Encoding: zstd, gzip" https://myunbbo.p-e.kr/healthz | grep -i content-encoding                                    # 없어야 함
+curl -s -o /dev/null -w "%{size_download}\n" -H "Accept-Encoding: gzip" https://myunbbo.p-e.kr/assets/<해시>.wasm                    # 실제 전송 크기
+```
+
+받는 동안 점선은 회색이고 기존 문장만 보인다.
+
+### 라이선스 (12-22 확인)
+
+- `@mediapipe/tasks-vision` 1.5.0: Apache-2.0(패키지 `LICENSE`, npm `license` 필드).
+- 모델 `blaze_face_short_range.tflite`: **Apache-2.0.** 공식 [MediaPipe Face Detector 문서](https://ai.google.dev/edge/mediapipe/solutions/vision/face_detector)가 모델을 [litert-community/MediaPipe-FaceDetector-BlazeFace-Short-Range](https://huggingface.co/litert-community/MediaPipe-FaceDetector-BlazeFace-Short-Range)로 안내하고, 그 모델 카드에 `license: apache-2.0`이라고 적혀 있다. 거기 올라온 파일의 sha256(`b4578f35…52f`, 229,746 B)이 저장소에 넣은 파일과 같다.
+- 사용 승인: 12-22 진영(의존성 추가와 운영 압축 설정).
 
 ## 측정 방법
 
@@ -87,5 +118,5 @@
 
 - 실제 웹캠·사람·안경·역광·여러 사람에서 기준값 확인. 실제 노트북에서 점검 화면을 켜고 정상 자세·멀리·가까이·옆으로 앉아 문장이 맞는지 보면 된다.
 - Safari·Firefox·모바일 기기 실제 동작(실패하면 회색 점선으로 돌아가는 길은 확인함).
-- 운영 회선에서 wasm 13.8 MB를 처음 받는 시간. Caddy `encode`를 켜면 3.9 MB가 된다.
+- 운영 회선에서 wasm을 처음 받는 시간, Caddy가 실제로 zstd·gzip으로 주는지(위 curl).
 - MediaPipe가 검출기를 만들 때 `INFO: Created TensorFlow Lite XNNPACK delegate for CPU.`를 `console.error`로 찍는다. 동작에는 영향이 없다.

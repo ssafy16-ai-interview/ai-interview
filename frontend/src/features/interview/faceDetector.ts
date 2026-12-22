@@ -4,7 +4,7 @@
 import { FaceDetector } from '@mediapipe/tasks-vision'
 import wasmLoaderPath from '@mediapipe/tasks-vision/vision_wasm_internal.js?url&no-inline'
 import wasmBinaryPath from '@mediapipe/tasks-vision/vision_wasm_internal.wasm?url&no-inline'
-// BlazeFace short range float16 v1, storage.googleapis.com/mediapipe-models 에서 받음(모델 라이선스는 모델 카드 확인 필요).
+// BlazeFace short range float16 v1, Apache-2.0(huggingface.co/litert-community/MediaPipe-FaceDetector-BlazeFace-Short-Range 모델 카드).
 // sha256 b4578f35940bf5a1a655214a1cce5cab13eba73c1297cd78e1a04c2380b0152f
 import modelAssetPath from '../../assets/models/blaze_face_short_range.tflite?url&no-inline'
 import { MIN_FACE_SCORE, type Box } from './faceGuide'
