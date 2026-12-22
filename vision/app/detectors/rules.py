@@ -2,6 +2,8 @@
 
 MediaPipe 없이 테스트할 수 있게 좌표(정규화 0~1)만 받는다. 숫자는 모두 [임시] 값이다.
 v1 (12-04): 카메라 가림은 손바닥 길이로, 부위는 손가락 끝으로 판단한다(docs/research/ai-02-behavior.md 2차).
+v2 (12-22): 최소 지속 시간을 줄였다. 손 1.0→0.5초, 고개 돌림 1.5→0.8초, 시선 1.5→1.2초, 고개 숙임 2.0→1.0초
+(팀 촬영본 2개·리허설 1개 전후 비교, ai-02-behavior.md 10차). 기준이 달라 v1 결과와 비교하지 않는다.
 """
 
 from __future__ import annotations
@@ -9,7 +11,7 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass
 
-RUBRIC_VERSION = "nonverbal-v1"
+RUBRIC_VERSION = "nonverbal-v2"
 
 # C1-1 hand_near_face [임시]
 FACE_BOX_MARGIN = 0.10      # 얼굴 상자를 얼굴 폭의 10%씩 넓힌다
@@ -18,7 +20,7 @@ MIN_POINTS_INSIDE = 3       # 손 관절 21개 중 3개 이상
 # p01·p02 실측: 얼굴에 댄 손 0.19~0.60, 카메라 가림 0.69~1.09. 간격이 좁아 새 영상으로 다시 확인한다.
 OCCLUSION_PALM_RATIO = 0.70
 GAP_MERGE_S = 0.4
-MIN_DURATION_S = 1.0
+MIN_DURATION_S = 0.5
 # 프레임이 아예 오지 않은 틈(행 없음)은 이 길이 [임시] 까지 앞뒤 관측으로 잇는다. 브라우저는 vision 이 밀리면
 # 프레임을 건너뛰어 12-21 리허설에서는 16초 뒤부터 0.3~0.6초 간격(약 2fps)으로만 왔다(ai-02-behavior.md 9차).
 DROPPED_GAP_S = 1.0
@@ -141,10 +143,13 @@ def to_segments(times_s: list[float], flags: list[bool], frame_s: float,
 # C-3 행동 (12-04 추가). 숫자는 모두 [임시] 이고 p01·p02 분포를 본 뒤 정한 시작값이다.
 
 HEAD_TURN_DEG = 25.0        # C1-2 |yaw − 기준| ≥ 25°
-HEAD_TURN_MIN_S = 1.5
+HEAD_TURN_MIN_S = 0.8
 HEAD_DOWN_DEG = 20.0        # C1-3 pitch − 기준 ≥ 20° (아래)
-HEAD_DOWN_MIN_S = 2.0
-GAZE_OFF_MIN_S = 1.5
+HEAD_DOWN_MIN_S = 1.0
+# 시선은 덜 줄였다: 0.8초에서는 말하며 잠깐 내려다보기·손짓·고개 돌림 끝이 새로 잡힌 것의 대부분이었다(10차)
+GAZE_OFF_MIN_S = 1.2
+HAIR_TOUCH_MIN_S = 0.5
+SMILE_MIN_S = 0.5
 # 시선 각도 = 머리 각도 + 눈 위치를 MPIIFaceGaze(노트북 웹캠 15명) 정답 각도에 맞춘 계수 (ai-02-behavior.md 4차).
 # 본인 기준값과의 차이에 곱한다. 평가용 5명 캘리브레이션 후 평균 오차: 가로 2.9°, 세로 4.3°
 GAZE_H_COEF = {"yaw": 0.94, "gaze": 152.6, "look_lr": 9.8}
@@ -160,6 +165,9 @@ HAIR_HEIGHT = 0.60          # 머리 영역: 얼굴 위쪽 끝에서 얼굴 높�
 GLASSES_RADIUS = 0.15       # 콧등·눈꼬리에서 얼굴 폭의 15% 안
 GLASSES_MAX_S = 2.0         # 안경 고쳐 쓰기는 짧은 동작
 GLASSES_MIN_S = 0.2
+# 안경을 만지는 손가락도 얼굴 상자 안이라 near 가 함께 켜진다. 이 길이 [임시] 이상 손을 대고 있으면 얼굴 쪽 손으로,
+# 그보다 짧으면 안경 만지기로 센다(v1 의 손 최소 시간 1.0초 그대로. 줄이면 안경 만지기가 손으로 바뀐다, 10차)
+GLASSES_NEAR_S = 1.0
 OCCLUSION_GUARD_S = 1.0      # 카메라 가림 전후 1초 [임시] 안의 짧은 손 동작은 버린다
 # C1-4 head_shake: 3초 창에서 yaw 방향 전환 4회 이상, 폭 15° 초과. 전환은 직전 꼭짓점에서 5° [임시] 이상 되돌아올 때만
 SHAKE_WINDOW_S, SHAKE_CHANGES, SHAKE_RANGE_DEG, SHAKE_DEADBAND_DEG = 3.0, 4, 15.0, 5.0

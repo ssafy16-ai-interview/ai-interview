@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 
 import com.interviewcoach.api.vision.NonverbalEvidence;
+import java.time.LocalDateTime;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -35,6 +36,8 @@ class ReportVerbalEvidenceTest {
         // 비언어 카드는 그대로 감지 장면만 쓴다(영상이 없으면 빈 목록).
         assertThat(report.items().get(2).category()).isEqualTo("NONVERBAL");
         assertThat(report.items().get(2).evidence()).isEmpty();
+        assertThat(report.items().get(2).metric_key()).isEqualTo("HEAD_DOWN");
+        assertThat(first.metric_key()).isNull();
         // 근거 발화가 있어도 영상 근거 제한 표시는 남는다.
         assertThat(report.limitations().toString()).contains("VIDEO_EVIDENCE_UNAVAILABLE");
     }
@@ -46,6 +49,31 @@ class ReportVerbalEvidenceTest {
             .report(jwt(), ROUND, null).getBody().data();
         assertThat(report.items()).allSatisfy(card -> assertThat(card.evidence()).isEmpty());
         assertThat(store.askedTranscript).isNull();
+        // 판정을 저장하기 전 보고서는 종합 점수 재료가 없다(화면은 점수 칸을 숨긴다).
+        assertThat(report.rubric_verdicts()).isNull();
+    }
+
+    @Test
+    void servesStoredRubricVerdictsForTheOverallScore() {
+        var store = new FakeStore("""
+            {"verbal_source_span_ids":{},"rubric_verdicts":{"STRUCTURE":"MET","RESULT":"UNDETERMINED"}}
+            """, "[]");
+        var report = new ReportController(store, json, mock(NonverbalEvidence.class))
+            .report(jwt(), ROUND, null).getBody().data();
+        assertThat(report.rubric_verdicts().path("STRUCTURE").asString()).isEqualTo("MET");
+        assertThat(report.rubric_verdicts().path("RESULT").asString()).isEqualTo("UNDETERMINED");
+    }
+
+    @Test
+    void previousAnswerCarriesItsRubricVersionAndVerdicts() {
+        var store = new FakeStore("{}", "[]");
+        store.previous = new ReportMapper.PreviousAnswer("session-0", 1, LocalDateTime.of(2026, 12, 21, 1, 0), "transcript-0",
+            "experience-v1", "{\"rubric_verdicts\":{\"OWN_ACTION\":\"PARTIAL\"}}");
+        var previous = new ReportController(store, json, mock(NonverbalEvidence.class))
+            .transcript(jwt(), ROUND, null).getBody().data().previous_answer_comparison();
+        assertThat(previous.rubric_version()).isEqualTo("experience-v1");
+        assertThat(previous.rubric_verdicts().path("OWN_ACTION").asString()).isEqualTo("PARTIAL");
+        assertThat(previous.speech_metrics().speaking_ms()).isEqualTo(2_000);
     }
 
     private static Jwt jwt() {
@@ -57,6 +85,7 @@ class ReportVerbalEvidenceTest {
         private final String limitations;
         String askedRound;
         String askedTranscript;
+        PreviousAnswer previous;
 
         FakeStore(String snapshot, String limitations) {
             this.snapshot = snapshot;
@@ -80,10 +109,14 @@ class ReportVerbalEvidenceTest {
         }
 
         @Override public List<MetricComparison> comparisons(String report) { return List.of(); }
-        @Override public Transcript reportTranscript(String round, String report) { return null; }
+        @Override public Transcript reportTranscript(String round, String report) {
+            return new Transcript("transcript-1", 1);
+        }
         @Override public Transcript transcript(String round, int revision) { return null; }
-        @Override public PreviousAnswer previousAnswer(String round, String owner) { return null; }
-        @Override public List<Span> spans(String transcript) { return List.of(); }
+        @Override public PreviousAnswer previousAnswer(String round, String owner) { return previous; }
+        @Override public List<Span> spans(String transcript) {
+            return List.of(new Span("span-" + transcript, 0, 0, 2_000, "먼저 문제를 정리했습니다."));
+        }
 
         @Override public List<Span> evidenceSpans(String round, String transcript) {
             askedRound = round;

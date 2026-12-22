@@ -49,15 +49,21 @@ export interface ReportItem {
   explanation: string
   suggestion: string
   evidence?: (BehaviorScene | TranscriptEvidence)[]
+  /** 비언어 카드의 지표(GAZE_AWAY 등). 언어 카드는 null. */
+  metric_key?: string | null
 }
+/** 평가 기준 A-1 항목별 판정. 서버가 저장 때 항목·판정값을 검사했다(C-47). */
+export type RubricVerdicts = Record<string, 'MET' | 'PARTIAL' | 'UNMET' | 'UNDETERMINED'>
 export interface ServerReport {
   report_id: string
   status: 'PARTIAL' | 'READY'
   summary: string
   strengths: string[]
   items: ReportItem[]
-  versions?: { model: string }
+  versions?: { model: string; prompt?: string; rubric?: string }
   metric_comparisons?: MetricComparison[]
+  /** 옛 보고서·비언어만 보고서·모의 분석은 null 이고, 화면은 종합 점수를 숨긴다. */
+  rubric_verdicts?: RubricVerdicts | null
 }
 /** 직전 답변(같은 질문) 대비 지표. 판정 기준 검증 전에는 result 가 PENDING_CRITERIA 다. */
 export interface MetricComparison {
@@ -67,6 +73,8 @@ export interface MetricComparison {
   value: number | null
   baseline_value: number | null
   result: 'IMPROVED' | 'SIMILAR' | 'NEEDS_PRACTICE' | 'NOT_COMPARABLE' | 'PENDING_CRITERIA'
+  /** 측정 기준(비언어 판정 규칙 등)이 바뀌어 비교하지 않았다. 이때 baseline_value 는 비어 있다(C-44). */
+  definition_changed?: boolean
 }
 /** 발화가 없으면 API(ReportController.SpeechSummary)는 이 객체 전체를 null 로 보낸다. 값이 비면 화면은 0이 아니라 「측정 못 함」을 보인다. */
 export interface SpeechMetrics {
@@ -80,6 +88,9 @@ export interface PreviousAnswerComparison {
   sequence_no: number
   ended_at: string
   speech_metrics: SpeechMetrics
+  /** 종합 점수는 판정 기준(rubric_version)이 같을 때만 비교한다. */
+  rubric_version?: string | null
+  rubric_verdicts?: RubricVerdicts | null
 }
 export interface CreatedSession { session: ServerSession; root_round: ServerRound }
 export type CaptureMime = 'video/webm' | 'video/mp4'

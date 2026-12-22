@@ -76,6 +76,16 @@ class FeedbackComparatorTest {
     }
 
     @Test
+    void changedRulesAreNotComparedEvenWithTheSameDefinition() {
+        var c = FeedbackComparator.rulesChanged(obs(1.0, 120_000));
+        assertThat(c.comparable()).isFalse();
+        assertThat(c.result()).isEqualTo(Result.NOT_COMPARABLE);
+        assertThat(c.reasons()).containsExactly(Reason.DEFINITION_CHANGED);
+        assertThat(c.delta()).isNull();
+        assertThat(c.value()).isEqualTo(1.0);
+    }
+
+    @Test
     void zeroBaselineUsesAbsoluteThresholdOnly() {
         assertThat(FeedbackComparator.compare(HAND, obs(0.0, 120_000), obs(1.0, 120_000)).result())
             .isEqualTo(Result.NEEDS_PRACTICE);

@@ -48,8 +48,8 @@ def behaviors(rows: list[dict], baseline_s: float, frame_s: float) -> tuple[dict
                 and not tu and not dn and not ho for (h, v), tu, dn, ho in zip(offsets, turn, down, hand_on)]
     hair = [bool(r.get("hair")) for r in rows]
     # 안경을 만지는 손가락도 얼굴 상자 안이라 프레임 단위 near 는 함께 켜진다.
-    # 1초 이상 이어진 hand_near_face 구간 안의 프레임만 그쪽 행동으로 보고 뺀다.
-    near_segs = br.to_segments(t, [bool(r.get("near")) for r in rows], frame_s)
+    # GLASSES_NEAR_S(1초) 이상 이어진 near 구간 안의 프레임만 얼굴 쪽 손으로 보고 뺀다.
+    near_segs = br.to_segments(t, [bool(r.get("near")) for r in rows], frame_s, min_s=br.GLASSES_NEAR_S)
     in_near = [any(s.start_s <= tt < s.end_s for s in near_segs) for tt in t]
     glasses = [bool(r.get("glasses")) and not n for r, n in zip(rows, in_near)]
     smile = [(r.get("smile") or 0) >= br.SMILE_SCORE for r in rows]
@@ -59,7 +59,8 @@ def behaviors(rows: list[dict], baseline_s: float, frame_s: float) -> tuple[dict
     sway_x = [None if (c is None or not fw) else c / fw for c in get("cx")]  # 얼굴 폭 단위
 
     segs = {
-        "hand_near_face": br.to_segments(t, [bool(r.get("near")) for r in rows], frame_s),
+        "hand_near_face": br.to_segments(t, [bool(r.get("near")) for r in rows], frame_s,
+                                          min_s=br.MIN_DURATION_S),
         # 얼굴이 한 프레임보다 길게 끊기면 그 앞뒤 움직임을 이어 세지 않는다
         "head_shake": br.oscillation_segments(t, get("yaw"), br.SHAKE_WINDOW_S, br.SHAKE_CHANGES,
                                               br.SHAKE_RANGE_DEG, br.SHAKE_DEADBAND_DEG, max_gap_s=frame_s * 1.5),
@@ -68,11 +69,15 @@ def behaviors(rows: list[dict], baseline_s: float, frame_s: float) -> tuple[dict
         "head_turn": br.to_segments(t, turn, frame_s, min_s=br.HEAD_TURN_MIN_S),
         "head_down": br.to_segments(t, down, frame_s, min_s=br.HEAD_DOWN_MIN_S),
         "gaze_away": br.to_segments(t, gaze_off, frame_s, min_s=br.GAZE_OFF_MIN_S),
-        "hair_touch": br.to_segments(t, hair, frame_s, min_s=0.5),
+        "hair_touch": br.to_segments(t, hair, frame_s, min_s=br.HAIR_TOUCH_MIN_S),
         "glasses_touch": br.drop_near(br.short_events(t, glasses, frame_s), t,
                                       [bool(r.get("occlusion")) for r in rows], br.OCCLUSION_GUARD_S),
-        "smile": br.to_segments(t, smile, frame_s, min_s=0.5),
+        "smile": br.to_segments(t, smile, frame_s, min_s=br.SMILE_MIN_S),
     }
+    # 1초 미만의 손 구간이 안경 만지기와 겹치면 안경 만지기로만 센다(한 동작을 두 번 세지 않는다)
+    segs["hand_near_face"] = [s for s in segs["hand_near_face"]
+                              if s.duration_s + 1e-9 >= br.GLASSES_NEAR_S
+                              or not any(g.start_s < s.end_s and s.start_s < g.end_s for g in segs["glasses_touch"])]
     face_frames = sum(r["face"] for r in rows) or 1
     minutes = max(t[-1] - t[0], frame_s) / 60 if len(t) > 1 else 1  # 시각이 모두 같아도 0 으로 나누지 않는다
     summary = {

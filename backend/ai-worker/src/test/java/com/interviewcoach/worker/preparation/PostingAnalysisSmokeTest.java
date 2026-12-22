@@ -45,7 +45,18 @@ import static org.assertj.core.api.Assertions.assertThat;
 })
 class PostingAnalysisSmokeTest {
     @Autowired
+    ChatModel shared;
+
+    @Autowired
+    org.springframework.core.env.Environment environment;
+
+    /** 운영과 같은 공고 분석 전용 모델(호출 제한 30초, PreparationConfig.generationModel). */
     ChatModel model;
+
+    @org.junit.jupiter.api.BeforeEach
+    void preparationModel() {
+        model = PreparationConfig.generationModel(shared, environment);
+    }
 
     @Value("${spring.ai.anthropic.chat.model}")
     String modelName;
