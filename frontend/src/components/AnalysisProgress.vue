@@ -39,12 +39,12 @@ const elapsed = computed(() => props.status ? elapsedLabel(props.status.elapsed_
         </li>
       </ol>
       <div v-if="tooLong" class="analysis-progress__late">
-        <p role="status">분석에 시간이 더 걸리고 있어요. 면접 기록에서 나중에 다시 확인할 수 있어요.</p>
-        <AppButton variant="secondary" @click="$emit('refresh')">상태 새로고침</AppButton>
+        <p role="status">조금 더 걸리고 있어요. 나중에 면접 기록에서 봐도 돼요.</p>
+        <AppButton variant="secondary" @click="$emit('refresh')">새로고침</AppButton>
       </div>
     </div>
     <p v-if="languageLink || videoAvailable" class="analysis-progress__meanwhile">
-      {{ languageLink ? '언어 피드백은 먼저 볼 수 있어요.' : '그동안 저장된 답변 영상을 먼저 볼 수 있어요.' }}
+      {{ languageLink ? '언어 피드백은 먼저 볼 수 있어요.' : '그동안 답변 영상을 먼저 볼 수 있어요.' }}
     </p>
     <AppButton v-if="languageLink" variant="secondary" :to="languageLink">언어 피드백 보기</AppButton>
   </div>

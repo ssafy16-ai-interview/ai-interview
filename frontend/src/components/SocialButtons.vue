@@ -72,8 +72,8 @@ const googleLayers = [
     </button>
   </div>
   <AppDialog v-model="show" :title="auth.enabled ? `${provider} 로그인 미리보기` : `${provider} 로그인`">
-    <p v-if="auth.enabled">이 과정은 이 브라우저의 실험용 계정으로 진행됩니다.</p>
-    <p v-else>이 로그인 수단은 아직 설정되지 않았어요.</p>
+    <p v-if="auth.enabled">이 브라우저의 실험용 계정으로 진행해요.</p>
+    <p v-else>아직 쓸 수 없는 로그인 수단이에요.</p>
     <p v-if="failed" class="form-error" role="alert">미리보기 계정을 열지 못했어요.</p>
     <template #actions>
       <AppButton variant="secondary" @click="show = false">취소</AppButton>

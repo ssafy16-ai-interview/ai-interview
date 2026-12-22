@@ -76,7 +76,7 @@ watch(() => props.guide ? video.value : null, (element, _, onCleanup) => {
     </div>
     <div v-if="!stream || hidden" class="camera-preview-copy">
       <h2><slot name="title">카메라 미리보기</slot></h2>
-      <p><slot>얼굴과 양손이 화면에 들어오게 앉아 주세요.</slot></p>
+      <p><slot>얼굴과 양손이 보이게 앉아 주세요.</slot></p>
     </div>
   </div>
 </template>
