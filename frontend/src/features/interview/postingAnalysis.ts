@@ -2,8 +2,8 @@
 // 서버(ai-worker)가 요건·근거 문장이 공고에 실제로 있는지 검증한 결과만 받는다. 여기서는 모양만 다시 확인한다.
 import { PREPARATION_TEXT_LIMIT, ROLE_LIMIT } from './preparation.ts'
 
-export const AI_ANALYSIS_NOTICE = '공고를 AI로 읽거나 「AI로 면접 질문 만들기」를 누르면 공고(이미지·글), 회사 이름, 지원 직무와 입력한 이력서·자기소개서 글을 외부 AI 제공자에 보내 분석해요. 외부 언어 분석에 동의한 계정만 보내고, 이 서비스 서버에는 저장하지 않아요. 동의는 마이페이지 처리 동의에서 철회할 수 있어요.'
-export const AI_ANALYSIS_WAITING = '질문을 만들고 골라요. 30초쯤 걸릴 수 있어요.'
+export const AI_ANALYSIS_NOTICE = '공고 AI 읽기와 「AI로 면접 질문 만들기」는 공고(이미지·글)·회사 이름·지원 직무·이력서·자기소개서 글을 외부 AI 제공자에 보내요. 외부 언어 분석에 동의한 계정만 보내고 서버에는 저장하지 않아요. 동의는 마이페이지 처리 동의에서 철회할 수 있어요.'
+export const AI_ANALYSIS_WAITING = '질문을 만드는 중이에요(30초쯤).'
 
 /** 서버(ai-worker QuestionPlan.Type)와 같은 이름. 이 순서가 실제 면접 흐름이자 화면에 보여 주는 순서다. */
 export const QUESTION_TYPES = [
@@ -31,7 +31,7 @@ export function plannedQuestionCount(requested: number, hasImages: boolean) {
 export function questionShortfall(requested: number, planned: number, made: number) {
   const notes: string[] = []
   if (planned < requested) notes.push(`이미지 공고는 ${planned}개까지 만들어요.`)
-  if (made < planned) notes.push(`${planned}개 중 ${made}개만 만들었어요(검사를 통과하지 못한 질문은 뺐어요).`)
+  if (made < planned) notes.push(`${planned}개 중 ${made}개만 만들었어요(검사에서 걸러졌어요).`)
   return notes.join(' ')
 }
 

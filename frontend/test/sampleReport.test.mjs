@@ -49,7 +49,7 @@ test('sample comparison summary uses the same helper and states only measured ch
   ], { against: '지난 면접 답변' }), '지난 면접 답변보다 발화 시간이 30.7초에서 67.7초로 길어졌어요. 군말은 5회에서 3회로, 3초 이상 침묵은 2회에서 1회로 줄었어요.')
   const view = readFileSync(new URL('../src/views/SampleReportView.vue', import.meta.url), 'utf8')
   assert.match(view, /describeChange\(comparisonRows, \{ against: '지난 면접 답변' \}\)/)
-  assert.match(view, /지난 면접\(.*\)에서 같은 질문에 처음 답한 기록과 비교했어요/)
+  assert.match(view, /지난 면접\(.*\)의 같은 질문 첫 답변과 비교했어요/)
   assert.doesNotMatch(view, /판정 기준 검증 전/)
   // 측정 못 한 값을 0으로 채우지 않는다(POL-20)
   assert.doesNotMatch(view, /\?\? 0|speaking_ms \/ 1000/)
@@ -109,7 +109,7 @@ test('sample language evidence has the API shape and quotes whole transcript spa
   assert.match(sampleReport.improvements[0].evidence[0].text, /0\.3초/)
 })
 
-test('sample overall score uses the same rule as the real report and both pages place the gauge first', async () => {
+test('sample overall score uses the same rule as the real report and both pages place the gauge, then the cards, then the summary', async () => {
   const { overallScoreOf } = await import('../src/features/report/overallScore.ts')
   const sample = sampleReport.overallScore
   assert.equal(sample.score, 88)
@@ -117,6 +117,10 @@ test('sample overall score uses the same rule as the real report and both pages 
   assert.equal(sampleReport.previousOverallScore, 60)
   for (const page of ['../src/views/SampleReportView.vue', '../src/components/ServerRoundReport.vue']) {
     const view = readFileSync(new URL(page, import.meta.url), 'utf8')
-    assert.ok(view.indexOf('<OverallScoreGauge') < view.indexOf('<h2>종합 피드백</h2>'), page)
+    const gauge = view.indexOf('<OverallScoreGauge')
+    const cards = view.indexOf('id="improvements-heading"')
+    const summary = view.indexOf('<h2>요약</h2>')
+    assert.ok(gauge >= 0 && cards >= 0 && summary >= 0, page)
+    assert.ok(gauge < cards && cards < summary, page)
   }
 })

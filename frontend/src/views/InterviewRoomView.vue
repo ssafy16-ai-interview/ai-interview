@@ -80,7 +80,7 @@ async function startCountdown() {
     if (countdown.value === 0) finishCountdown()
   }, 100)
   // 화면 읽기 도구에는 숫자마다가 아니라 시작할 때 한 번만 알린다.
-  countdownMessage.value = `${COUNTDOWN_SECONDS}초 뒤 녹화를 시작해요. 바로 시작하려면 건너뛰기를 누르거나 Esc 키를 누르세요.`
+  countdownMessage.value = `${COUNTDOWN_SECONDS}초 뒤 녹화를 시작해요. 건너뛰기나 Esc 키로 바로 시작해요.`
   await nextTick()
   skipButton.value?.$el.focus({ preventScroll: true })
 }
@@ -272,13 +272,13 @@ onUnmounted(() => {
         <div class="room-preview">
           <CameraPreview :stream="practice.stream" :hidden="hidePreview">
             <template #title>{{ recordingStopped ? '촬영을 마쳤어요' : hidePreview ? '미리보기를 숨겼어요' : '카메라가 꺼졌어요' }}</template>
-            {{ recordingStopped ? '카메라가 꺼졌어요.' : hidePreview && practice.stream ? '카메라 연결은 유지되고 있어요.' : '카메라를 다시 켜려면 설정 화면으로 돌아가 주세요.' }}
+            {{ recordingStopped ? '카메라가 꺼졌어요.' : hidePreview && practice.stream ? '카메라는 켜져 있어요.' : '설정 화면에서 다시 켜 주세요.' }}
           </CameraPreview>
           <div v-if="phase === 'countdown'" class="countdown-overlay">
             <span :key="countdown" class="countdown-number" aria-hidden="true">{{ countdown || 1 }}</span>
-            <p>질문을 떠올려 보세요. 곧 녹화를 시작해요.</p>
+            <p>곧 녹화를 시작해요</p>
             <AppButton ref="skipButton" variant="secondary" @click="finishCountdown">건너뛰기</AppButton>
-            <p class="countdown-key">Esc 키를 눌러도 바로 시작해요.</p>
+            <p class="countdown-key">Esc 키로도 바로 시작해요</p>
           </div>
         </div>
         <div class="actions">
@@ -289,17 +289,15 @@ onUnmounted(() => {
             {{ hidePreview ? '미리보기 보이기' : '미리보기 숨기기' }}
           </AppButton>
         </div>
-        <p class="silence-warning" :class="{ 'is-on': silenceWarning }" role="status">{{ silenceWarning ? '소리가 들리지 않습니다. 마이크를 확인해 주세요.' : '' }}</p>
+        <p class="silence-warning" :class="{ 'is-on': silenceWarning }" role="status">{{ silenceWarning ? '소리가 안 들려요. 마이크를 확인해 주세요.' : '' }}</p>
         <p v-if="captureError" class="form-error" role="alert">{{ captureError }}</p>
-        <p v-if="visionWarning" class="muted" role="status">실시간 분석에서 일부 데이터가 누락됐어요. 답변 영상은 저장할 수 있어요.</p>
+        <p v-if="visionWarning" class="muted" role="status">실시간 분석 일부가 빠졌어요. 영상은 그대로 저장할 수 있어요.</p>
         <progress v-if="phase === 'uploading'" :value="uploadProgress" max="100" aria-label="영상 조각 전송 진행률"></progress>
         <p v-else-if="!practice.devicesReady && phase === 'recording'" class="form-error" role="alert">카메라나 마이크 연결이 끊겼어요.</p>
-        <p class="muted">남은 시간이 다 되면 답변을 자동으로 종료해요.</p>
       </section>
       <aside class="panel practice-tip">
-        <h2>답변 안내</h2>
-        <p><strong>본인의 경험과 행동, 결과를 차례로 이야기해 주세요.</strong></p>
-        <p class="muted">{{ roundId ? '답변을 마치면 영상을 저장해요.' : '녹화는 이 탭에서만 재생할 수 있어요.' }}</p>
+        <h2>답변 마치기</h2>
+        <p class="muted">시간이 다 되면 자동으로 끝나요.</p>
         <div class="actions room-actions">
           <AppButton v-if="phase === 'device-error'" :to="{ name: practice.result ? 'practice-result' : 'practice-setup' }">다시 준비하기</AppButton>
           <AppButton v-else-if="phase === 'start-error'" @click="beginCapture">촬영 시작 다시 시도</AppButton>

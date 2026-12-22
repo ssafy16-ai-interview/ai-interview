@@ -182,7 +182,7 @@ function applyPendingSeek() {
 
 function playerFailed() {
   pendingSeekMs = undefined
-  replayError.value = '영상을 재생하지 못했어요. 재생 주소를 다시 받을 수 있어요.'
+  replayError.value = '영상을 재생하지 못했어요. 「재생 주소 갱신」을 눌러 주세요.'
 }
 
 async function loadReplay() {
@@ -371,10 +371,9 @@ watch(() => [route.params.sessionId, route.params.roundNumber, refresh.value], a
               :too-long="waitingTooLong" :video-available="!!status?.original_media_id" @refresh="refresh++" />
           </section>
           <template v-else-if="!props.nonverbal">
-            <p v-if="mockReport" class="preview-note">모의 분석 결과입니다. 실제 답변을 전사하거나 평가한 결과는 아니에요.</p>
+            <p v-if="mockReport" class="preview-note">모의 분석 결과예요. 실제 답변을 받아쓰거나 평가하지 않았어요.</p>
             <OverallScoreGauge v-if="overallScore" :result="overallScore" :previous="previousOverallScore"
               :nonverbal-note="overallNonverbalNote" :nonverbal-to="feedbackLink(true)" />
-            <section class="panel"><h2>종합 피드백</h2><p>{{ report.summary }}</p></section>
             <section v-if="verbalItems.length" class="panel" aria-labelledby="improvements-heading">
               <h2 id="improvements-heading">고칠 점</h2>
               <div class="improvement-list">
@@ -382,6 +381,7 @@ watch(() => [route.params.sessionId, route.params.roundNumber, refresh.value], a
                   @replay="replayEvidence" @locate="answerTranscript?.reveal($event)" />
               </div>
             </section>
+            <section class="panel"><h2>요약</h2><p>{{ report.summary }}</p></section>
             <section v-if="report.strengths.length" class="panel">
               <h2>잘한 점</h2><ul><li v-for="(strength, index) in report.strengths" :key="index">{{ strength }}</li></ul>
             </section>
@@ -393,13 +393,13 @@ watch(() => [route.params.sessionId, route.params.roundNumber, refresh.value], a
                 <div><dt>군말</dt><dd>{{ formatChangeValue(speechMetrics.filler_count, '회') }}</dd></div>
                 <div><dt>3초 이상 침묵</dt><dd>{{ formatChangeValue(speechMetrics.long_silence_count, '회') }}</dd></div>
               </dl>
-              <p class="muted">전사에서 인식한 발화 구간 기준이며, 침묵은 발화 사이에서 셉니다.</p>
+              <p class="muted">받아쓴 발화 기준 · 침묵은 발화 사이에서 세요.</p>
             </section>
             <section v-if="speechMetrics && !mockReport" class="panel" aria-labelledby="previous-answer-heading">
               <h2 id="previous-answer-heading">이전 답변 비교</h2>
               <template v-if="previousAnswer && comparisonRows.length">
                 <p v-if="speechChange" class="change-summary">{{ speechChange }}</p>
-                <p>지난 면접({{ answerDate.format(new Date(previousAnswer.ended_at)) }})에서 같은 질문에 처음 답한 기록과 비교했어요.</p>
+                <p>지난 면접({{ answerDate.format(new Date(previousAnswer.ended_at)) }})의 같은 질문 첫 답변과 비교했어요.</p>
                 <div class="comparison-table">
                   <table>
                     <thead><tr><th scope="col">지표</th><th scope="col">이전</th><th scope="col">이번</th><th scope="col">차이</th></tr></thead>
@@ -417,7 +417,7 @@ watch(() => [route.params.sessionId, route.params.roundNumber, refresh.value], a
                   이전 보고서 열기
                 </AppButton>
               </template>
-              <p v-else class="muted">지난 면접에서 같은 질문에 처음 답한 기록이 있으면 여기서 말하기 지표를 비교해요.</p>
+              <p v-else class="muted">지난 면접에 같은 질문이 있으면 여기서 비교해요.</p>
             </section>
             <section v-if="transcriptSpans.length" class="panel" aria-labelledby="answer-transcript-heading">
               <h2 id="answer-transcript-heading">답변 전문</h2>
@@ -426,7 +426,7 @@ watch(() => [route.params.sessionId, route.params.roundNumber, refresh.value], a
           </template>
           <section v-else class="panel">
             <h2>비언어 피드백</h2>
-            <p v-if="mockReport">모의 면접에서는 언어 피드백과 답변 영상을 확인할 수 있어요. 비언어 관측은 제공되지 않아요.</p>
+            <p v-if="mockReport">모의 면접에는 비언어 관측이 없어요.</p>
             <template v-else-if="nonverbalItems.length">
               <div v-for="card in nonverbalItems" :key="card.id" class="nonverbal-card">
                 <p><strong>{{ card.observation }}</strong></p><p>{{ card.explanation }}</p><p>{{ card.suggestion }}</p>
@@ -436,15 +436,14 @@ watch(() => [route.params.sessionId, route.params.roundNumber, refresh.value], a
             </template>
             <template v-else-if="nonverbalUnavailable || report.status === 'READY'">
               <p>표시할 수 있는 비언어 피드백이 없어요.</p>
-              <p class="muted">얼굴이 화면에 충분히 보이지 않았거나 관찰할 수 있는 시간이 짧으면 비언어 피드백을 만들지 않아요.
-                다음 답변에서는 얼굴과 어깨가 화면 가운데에 밝게 보이도록 촬영해 보세요.</p>
+              <p class="muted">얼굴이 잘 안 보였거나 관측 시간이 짧으면 만들지 않아요. 얼굴과 어깨가 가운데에 밝게 보이게 찍어 보세요.</p>
             </template>
             <AnalysisProgress v-else :status="status" :too-long="waitingTooLong" :language-link="feedbackLink(false)"
               @refresh="refresh++" />
           </section>
           <section v-if="report && props.nonverbal && nonverbalComparisons.length" class="panel"
             aria-labelledby="nonverbal-comparison-heading">
-            <h2 id="nonverbal-comparison-heading">같은 질문의 이전 답변과 비교</h2>
+            <h2 id="nonverbal-comparison-heading">이전 답변 비교</h2>
             <p>같은 질문에 바로 전에 답한 기록(다시 답변 포함)과 비교했어요.</p>
             <div class="comparison-table">
               <table>
@@ -459,16 +458,15 @@ watch(() => [route.params.sessionId, route.params.roundNumber, refresh.value], a
                 </tbody>
               </table>
             </div>
-            <p v-if="nonverbalSkipped" class="muted">한쪽에서 측정하지 못했거나 측정 기준이 바뀐 지표는 비교하지 않아요.</p>
-            <p v-if="nonverbalRulesChanged" class="muted">이전 답변 뒤에 비언어 동작을 더 짧은 것까지 세도록 기준이 바뀌어, 「기준 바뀜」 지표는 이번 수치만 보여 드려요.</p>
-            <p class="muted">횟수는 얼굴·손이 보인 시간 1분당, 미소·미간은 얼굴이 보인 시간 중 그 표정이 나온 비율이에요.
-              좋아졌는지는 판단하지 않고 바뀐 수치만 보여 드려요.</p>
+            <p v-if="nonverbalSkipped" class="muted">한쪽이 측정 못 했거나 기준이 바뀐 지표는 비교하지 않아요.</p>
+            <p v-if="nonverbalRulesChanged" class="muted">「기준 바뀜」은 더 짧은 동작까지 세도록 기준이 바뀌어 이번 수치만 보여요.</p>
+            <p class="muted">횟수는 얼굴·손이 보인 1분당, 미소·미간은 얼굴이 보인 시간 중 비율이에요. 좋고 나쁨은 판단하지 않아요.</p>
           </section>
           <ReportChat v-if="report && !props.nonverbal" :key="report.report_id" :report-id="report.report_id" />
         </div>
         <aside v-if="mediaId" class="review-media" aria-label="답변 영상">
           <section v-if="mediaId" ref="mediaPanel" class="panel report-feedback">
-            <h2>저장된 답변 영상</h2>
+            <h2>답변 영상</h2>
             <video v-if="showFullReplay && replay" ref="fullPlayer" :key="replay.url" :src="replay.url" class="report-video" controls playsinline
               preload="metadata" referrerpolicy="no-referrer" @loadedmetadata="applyPendingSeek" @error="playerFailed" />
             <AppButton variant="secondary" :disabled="openingReplay" @click="openReplay">
@@ -484,7 +482,7 @@ watch(() => [route.params.sessionId, route.params.roundNumber, refresh.value], a
         <AppButton v-if="activeSession && (report || failed)" :disabled="committing" variant="secondary"
           @click="nextAnswer('RETRY')">다시 답변</AppButton>
         <AppButton v-if="activeSession && (report || failed)" :disabled="committing" @click="finishSession">면접 마치기</AppButton>
-        <AppButton :to="backLink" variant="secondary">면접 기록 상세로</AppButton>
+        <AppButton :to="backLink" variant="secondary">면접 기록으로</AppButton>
       </div>
       <p v-if="actionError" class="form-error" role="alert">{{ actionError }}</p>
       <AppDialog v-model="followupOpen" title="꼬리질문">

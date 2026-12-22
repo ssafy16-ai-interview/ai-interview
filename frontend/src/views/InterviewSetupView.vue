@@ -109,9 +109,9 @@ const micLevel = ref(0)
 const micCheck = ref<MicCheck>('listening')
 const micMeter = ref(false)
 const micCheckMessages: Record<MicCheck, string> = {
-  listening: '아무 말이나 해 보세요. 소리가 잡히는지 확인해요.',
+  listening: '아무 말이나 해 보세요.',
   heard: '소리가 들려요.',
-  silent: '소리가 들리지 않아요. 마이크 음소거를 확인하거나 위에서 다른 마이크를 골라 주세요.',
+  silent: '소리가 안 들려요. 음소거를 풀거나 다른 마이크를 골라 주세요.',
 }
 watch(() => practice.devices.microphone, (stream, _, onCleanup) => {
   micLevel.value = 0
@@ -246,7 +246,7 @@ async function startPractice() {
         return
       }
     }
-    startError.value = error instanceof EmailAuthError ? error.message : '면접을 저장하지 못했어요. 연결을 확인한 뒤 다시 시도해 주세요.'
+    startError.value = error instanceof EmailAuthError ? error.message : '면접을 저장하지 못했어요. 다시 시도해 주세요.'
   } finally {
     busy.value = false
   }
@@ -392,21 +392,20 @@ async function cancelPending() {
   <div class="page">
     <div class="page-heading">
       <h1>{{ retry ? '같은 질문에 다시 답할까요?' : followup ? '꼬리질문을 연습할까요?' : '어떤 면접을 연습할까요?' }}</h1>
-      <p>{{ followup ? '다음 질문을 읽고 카메라 화면을 확인해 주세요.' : uploadingFile ? '질문을 정하고 답변 영상을 골라 주세요.' : '질문을 정하고 카메라 화면을 확인해 주세요.' }}</p>
+      <p>{{ followup ? '질문을 읽고 카메라를 확인해 주세요.' : uploadingFile ? '질문을 정하고 영상을 골라 주세요.' : '질문을 정하고 카메라를 확인해 주세요.' }}</p>
     </div>
 
     <div class="practice-setup-grid">
       <section class="panel question-panel">
-        <h2>질문 준비</h2>
+        <h2>질문</h2>
         <p v-if="!followup && !retry && practice.practiceRole" class="muted">지원 직무 · {{ practice.practiceRole }}</p>
         <div v-if="followup || retry || savedQuestion" class="followup-question">
           <p><strong>{{ savedQuestion ?? question }}</strong></p>
         </div>
         <div v-else-if="practice.preparedHidden" class="followup-question">
-          <p><strong>실전 면접 질문 1개를 준비했어요.</strong></p>
-          <p v-if="inputMode === 'file'">{{ question }}</p>
-          <p v-else class="muted">질문은 녹화 직전에 공개돼요.</p>
-          <AppButton variant="text" :disabled="busy" @click="chooseOwnQuestion">질문을 직접 정하기</AppButton>
+          <p v-if="inputMode === 'file'"><strong>{{ question }}</strong></p>
+          <p v-else><strong>실전 면접</strong> · 질문은 녹화 직전에 공개돼요.</p>
+          <AppButton variant="text" :disabled="busy" @click="chooseOwnQuestion">질문 직접 정하기</AppButton>
         </div>
         <template v-else>
           <div class="actions" role="group" aria-label="질문 입력 방식">
@@ -416,15 +415,15 @@ async function cancelPending() {
               :aria-pressed="questionSource === 'custom'" @click="questionSource = 'custom'">직접 입력</AppButton>
           </div>
           <label v-if="questionSource === 'sample'" class="field">
-            <span>질문 선택</span>
+            <span>질문</span>
             <select v-model="sample">
               <option v-for="item in sampleQuestions" :key="item" :value="item">{{ item }}</option>
             </select>
           </label>
           <label v-else class="field">
-            <span>연습할 질문</span>
+            <span>질문</span>
             <textarea v-model="customQuestion" rows="4" :maxlength="QUESTION_LIMIT"
-              placeholder="연습하고 싶은 질문을 입력해 주세요."></textarea>
+              placeholder="질문을 입력해 주세요."></textarea>
             <span class="field-count">{{ customQuestion.length }} / {{ QUESTION_LIMIT }}</span>
           </label>
         </template>
@@ -444,7 +443,7 @@ async function cancelPending() {
           </select>
         </label>
         <label v-if="!storesVideo" class="field">
-          <span>분석 미리보기 시나리오</span>
+          <span>미리보기 시나리오</span>
           <select v-model="practice.scenario">
             <option v-for="(label, value) in previewScenarios" :key="value" :value="value">{{ label }}</option>
           </select>
@@ -457,7 +456,7 @@ async function cancelPending() {
           <span>MP4 파일</span>
           <input ref="fileInput" type="file" accept=".mp4,video/mp4" :disabled="busy || !!fileSession" @change="chooseFile">
         </label>
-        <p class="muted">영상과 소리가 함께 녹음된 5분 이하, {{ MAX_MP4_MIB }} MiB 이하의 MP4를 선택해 주세요.</p>
+        <p class="muted">소리가 있는 MP4 · 5분, {{ MAX_MP4_MIB }} MiB 이하</p>
         <p v-if="checkingFile || filePhase" role="status">{{ checkingFile ? '영상 길이 확인 중' : filePhase }}</p>
         <progress v-if="filePhase === 'MP4 업로드 중'" :value="fileProgress" max="100" aria-label="MP4 업로드 진행률"></progress>
         <RecordingConsent :checked="consentAccepted" :disabled="busy" :stores-video="storesVideo" :mock-video="mockVideo"
@@ -469,7 +468,7 @@ async function cancelPending() {
           <template #title>연습 전 미리보기</template>
         </CameraPreview>
         <div v-if="practice.stream" class="setup-framing">
-          <p class="muted">점선 안에 얼굴이, 화면 아래쪽에 양손이 보이게 앉아 주세요.</p>
+          <p class="muted">점선 안에 얼굴, 화면 아래에 양손이 보이게 앉아 주세요.</p>
           <p class="face-fit" :class="faceFit && (faceFit === 'inside' ? 'is-inside' : 'is-outside')" role="status">{{ faceFit ? faceFitMessages[faceFit] : '' }}</p>
         </div>
         <p v-if="!recorderAvailable" class="form-error" role="alert">이 브라우저에서는 녹화를 지원하지 않아요.</p>
@@ -500,15 +499,14 @@ async function cancelPending() {
         <p class="setup-permission-hint" :class="{ 'is-on': slowPermission && requestingDevice }" role="status">{{ slowPermission && requestingDevice ? permissionWaitMessage : '' }}</p>
         <div v-if="!recovery.blocked && offDevices.length" class="actions">
           <AppButton :disabled="requestingDevice || !consentAccepted" @click="startDevices">{{ startDevicesLabel }}</AppButton>
-          <span v-if="!consentAccepted" class="muted">위 촬영·처리 동의에 체크해야 켤 수 있어요.</span>
+          <span v-if="!consentAccepted" class="muted">위 동의에 체크하면 켤 수 있어요.</span>
         </div>
         <div v-if="recovery.blocked" class="device-recovery" role="group" aria-labelledby="device-recovery-heading">
           <h3 id="device-recovery-heading">{{ recovery.fileFallback ? '카메라 없이도 답변할 수 있어요' : '장치를 연결해야 이어갈 수 있어요' }}</h3>
-          <p v-if="recovery.fileFallback" class="muted">미리 찍어 둔 답변 영상(MP4)을 올리면 같은 질문으로 피드백을 받을 수 있어요.</p>
-          <p v-else-if="retry || followup" class="muted">다시 답변과 꼬리질문은 카메라와 마이크로 녹화해야 해요. 장치를 확인한 뒤 다시 시도하거나 피드백으로 돌아가 주세요.</p>
-          <p v-else class="muted">이 화면에서는 카메라와 마이크로만 답변할 수 있어요.</p>
+          <p v-if="recovery.fileFallback" class="muted">찍어 둔 MP4를 올려도 피드백을 받아요.</p>
+          <p v-else-if="retry || followup" class="muted">다시 답변·꼬리질문은 카메라로만 답할 수 있어요.</p>
           <div class="actions">
-            <AppButton v-if="recovery.fileFallback" @click="answerWithFile">카메라 없이 영상 파일로 답변하기</AppButton>
+            <AppButton v-if="recovery.fileFallback" @click="answerWithFile">영상 파일로 답하기</AppButton>
             <AppButton v-if="recovery.retry" variant="secondary" :disabled="requestingDevice || !consentAccepted" @click="startDevices">다시 시도</AppButton>
           </div>
         </div>
@@ -517,9 +515,8 @@ async function cancelPending() {
     <section v-if="pendingSession" class="panel completion-actions" aria-labelledby="pending-session-heading">
       <h2 id="pending-session-heading">진행 중인 면접이 있어요</h2>
       <p v-if="pendingRoot">{{ pendingRoot.question_text }}</p>
-      <p v-else class="muted">현재 이 화면에서 다시 열 수 없는 단계예요.</p>
-      <p v-if="pendingRoot?.status === 'RECORDING'" class="muted">이전 촬영을 정리하면 새 면접을 시작할 수 있어요.</p>
-      <p v-if="pendingRoot?.status === 'FINALIZING'" class="muted">답변 종료 시각이 저장됐어요. 새 면접을 시작하려면 이전 면접을 정리해 주세요.</p>
+      <p v-else class="muted">여기서는 이어갈 수 없는 단계예요.</p>
+      <p v-if="pendingRoot?.status === 'RECORDING' || pendingRoot?.status === 'FINALIZING'" class="muted">이전 면접을 취소하면 새로 시작할 수 있어요.</p>
       <div v-if="pendingRoot" class="actions completion-actions">
         <AppButton v-if="savedFileRound && uploadingFile" :disabled="busy || checkingFile || !selectedFile || !consentAccepted"
           @click="startSavedFile">업로드하고 분석</AppButton>
@@ -538,8 +535,8 @@ async function cancelPending() {
       <AppButton v-else :to="{ name: 'practice-preparation' }" :disabled="busy" variant="secondary">사전정보로 돌아가기</AppButton>
     </div>
     <AppDialog v-model="confirmCancel" :title="pendingSession ? '이전 면접을 취소할까요?' : 'MP4 제출을 취소할까요?'">
-      <p v-if="pendingSession">저장된 질문과 촬영 시각은 남고, 이전 면접은 취소 상태가 됩니다.</p>
-      <p v-else>이 답변은 취소 상태가 되고, 올린 영상은 곧 삭제됩니다.</p>
+      <p v-if="pendingSession">질문과 촬영 시각은 남고 면접은 취소돼요.</p>
+      <p v-else>이 답변은 취소되고 올린 영상은 곧 삭제돼요.</p>
       <p v-if="cancelError" class="form-error" role="alert">{{ cancelError }}</p>
       <template #actions>
         <AppButton variant="secondary" :disabled="busy" @click="confirmCancel = false">돌아가기</AppButton>

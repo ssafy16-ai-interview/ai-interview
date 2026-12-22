@@ -29,6 +29,6 @@ const pair = computed(() => previous.value ? [previous.value, props.session] : [
         </div>
       </div>
     </template>
-    <p v-else class="muted">같은 기본 질문으로 진행한 이전 면접 기록이 없어요.</p>
+    <p v-else class="muted">같은 질문으로 한 이전 면접이 없어요.</p>
   </section>
 </template>

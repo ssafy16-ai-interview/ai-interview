@@ -23,8 +23,8 @@ const emit = defineEmits<{ replay: [startMs: number]; locate: [spanId: string] }
   <article class="improvement">
     <h3 class="improvement__title"><span class="improvement__label">관찰</span>{{ observation }}</h3>
     <dl class="improvement__parts">
-      <div><dt>왜 중요한가</dt><dd>{{ explanation }}</dd></div>
-      <div><dt>다음 답변에서 해 볼 것</dt><dd>{{ suggestion }}</dd></div>
+      <div><dt>이유</dt><dd>{{ explanation }}</dd></div>
+      <div><dt>이렇게 해 보세요</dt><dd>{{ suggestion }}</dd></div>
     </dl>
     <div v-if="evidence.length" class="improvement__evidence">
       <p class="improvement__label">관련 발화</p>
@@ -38,8 +38,8 @@ const emit = defineEmits<{ replay: [startMs: number]; locate: [spanId: string] }
               이 부분 다시 보기
             </AppButton>
             <span v-if="replay === 'disabled' && replayNote" class="improvement__note">{{ replayNote }}</span>
-            <AppButton v-if="canLocate" variant="text" :aria-label="`답변 전문에서 보기, ${clock(source.start_ms)}`"
-              @click="emit('locate', source.span_id)">답변 전문에서 보기</AppButton>
+            <AppButton v-if="canLocate" variant="text" :aria-label="`전문에서 보기, ${clock(source.start_ms)}`"
+              @click="emit('locate', source.span_id)">전문에서 보기</AppButton>
           </div>
         </li>
       </ul>

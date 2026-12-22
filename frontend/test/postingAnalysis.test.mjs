@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { analysisFallbackReason, chooseRole, groupQuestions, mergePostingText, nextQuestionIndex, plannedQuestionCount, questionShortfall, readPostingAnalysis, reviewNotice } from '../src/features/interview/postingAnalysis.ts'
+import { AI_ANALYSIS_NOTICE, analysisFallbackReason, chooseRole, groupQuestions, mergePostingText, nextQuestionIndex, plannedQuestionCount, questionShortfall, readPostingAnalysis, reviewNotice } from '../src/features/interview/postingAnalysis.ts'
 
 test('reads the server analysis defensively and keeps at most eight questions', () => {
   const question = { question: ' Spring API 구조를 설명해 주세요. ', requirement: 'Spring 경험', evidence: 'Spring 경험', resume_evidence: null }
@@ -68,4 +68,11 @@ test('review status is read and explained only when the review ran or failed', (
   assert.match(reviewNotice('INVALID'), /자동 검사만/)
   assert.equal(reviewNotice('OFF'), '')
   assert.equal(reviewNotice(undefined), '')
+})
+
+test('the external AI notice keeps every fact even when the copy is shortened', () => {
+  // 보내는 것, 동의한 계정만, 서버 저장 안 함, 마이페이지에서 철회
+  for (const fact of ['공고(이미지·글)', '회사 이름', '지원 직무', '이력서·자기소개서', '외부 AI 제공자', '외부 언어 분석에 동의한 계정만', '저장하지 않아요', '마이페이지', '철회']) {
+    assert.ok(AI_ANALYSIS_NOTICE.includes(fact), fact)
+  }
 })

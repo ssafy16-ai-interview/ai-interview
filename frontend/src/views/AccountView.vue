@@ -176,8 +176,7 @@ async function removeAccount() {
 <template>
   <div class="page">
     <div class="page-heading">
-      <h1>나의 계정을 관리하세요</h1>
-      <p>내 정보와 로그인 방법, 연결된 소셜 계정을 관리하세요.</p>
+      <h1>내 계정</h1>
     </div>
     <div class="account-grid">
       <div class="account-column">
@@ -198,7 +197,7 @@ async function removeAccount() {
           <h2>연결된 소셜 계정</h2>
           <ul class="provider-list">
             <li v-for="provider in previewProviders" :key="provider">
-              <div><strong>{{ provider }}</strong><span class="muted">{{ auth.socialOwners[provider] === auth.user?.email ? '연결됨' : '아직 연결하지 않았어요.' }}</span></div>
+              <div><strong>{{ provider }}</strong><span class="muted">{{ auth.socialOwners[provider] === auth.user?.email ? '연결됨' : '연결 안 됨' }}</span></div>
               <AppButton variant="secondary" :aria-label="`${provider} 계정 ${auth.socialOwners[provider] === auth.user?.email ? '해제하기' : '연결하기'}`"
                 @click="toggleProvider(provider)">{{ auth.socialOwners[provider] === auth.user?.email ? '해제하기' : '연결하기' }}</AppButton>
             </li>
@@ -221,7 +220,7 @@ async function removeAccount() {
         </section>
         <section class="panel">
           <h2>로그인 상태</h2>
-          <p class="muted">{{ auth.isPreview ? '실험용 계정' : auth.user?.email ? '이메일 계정' : '소셜 계정' }}으로 로그인되어 있어요.</p>
+          <p class="muted">{{ auth.isPreview ? '실험용 계정' : auth.user?.email ? '이메일 계정' : '소셜 계정' }}으로 로그인했어요.</p>
           <div class="actions"><AppButton variant="secondary" @click="logoutError = ''; confirmLogout = true">로그아웃</AppButton>
             <AppButton v-if="auth.user?.socialProviders?.includes('KAKAO')" variant="secondary"
               @click="switchKakaoAccount">다른 카카오 계정으로 로그인</AppButton>
@@ -267,7 +266,7 @@ async function removeAccount() {
       </template>
     </AppDialog>
     <AppDialog v-model="confirmLogout" title="로그아웃할까요?">
-      <p>로그인 화면으로 돌아갑니다.</p>
+      <p>로그인 화면으로 돌아가요.</p>
       <p v-if="logoutError" class="form-error" role="alert">{{ logoutError }}</p>
       <template #actions>
         <AppButton variant="secondary" :disabled="logoutPending" @click="confirmLogout = false">취소</AppButton>
