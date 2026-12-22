@@ -116,10 +116,10 @@ button { cursor: pointer; }
 .setup-device p { margin-top: 0; }
 .device-recovery { display: grid; gap: 8px; padding: 14px 16px; border-left: 3px solid var(--brand); border-radius: 6px; background: var(--mint); }
 .device-recovery .actions { margin-top: 4px; }
-.setup-consent { scroll-margin-block: 96px; transition: background-color .3s; }
-.setup-consent.is-highlighted { margin-inline: -10px; padding-inline: 10px; padding-bottom: 10px; border-radius: 6px; background: var(--mint); }
-.setup-consent-hint { display: flex; flex-wrap: wrap; align-items: center; gap: 0 12px; }
-.setup-framing { font-size: .9rem; }
+.setup-framing { display: grid; gap: 4px; font-size: .9rem; }
+.face-fit.is-inside { color: var(--brand); font-weight: 700; }
+.face-fit.is-inside::before { content: '✓ '; }
+.face-fit.is-outside { color: #8a4b00; font-weight: 700; }
 .setup-device-choice, .mic-check { grid-column: 1 / -1; }
 .setup-device-choice { gap: 4px; }
 .setup-device-choice span { font-size: .9rem; }
@@ -132,9 +132,12 @@ button { cursor: pointer; }
 .mic-check-state.is-silent { color: #8a4b00; font-weight: 700; }
 .setup-permission-hint.is-on, .silence-warning.is-on { padding: 10px 14px; border-left: 3px solid #b26b00; border-radius: 6px; background: #fff4e0; color: #5c3600; font-weight: 600; }
 .camera-guide { position: absolute; inset: 0; display: grid; justify-items: center; pointer-events: none; }
-.camera-guide span { margin-top: 6%; inline-size: 18%; block-size: 62%; border: 2px dashed rgb(255 255 255 / .75); border-radius: 50%; }
+.camera-guide span { margin-top: 6%; inline-size: 18%; block-size: 62%; border: 2px dashed rgb(255 255 255 / .75); border-radius: 50%; filter: drop-shadow(0 0 2px rgb(0 0 0 / .55)); transition: border-color .2s; }
+/* 얼굴 위치 판정. 색은 보조이고 같은 내용을 .face-fit 문장으로 준다. */
+.camera-guide.is-inside span { border: 3px dashed rgb(110 231 150); }
+.camera-guide.is-outside span { border: 3px dashed rgb(255 92 92); }
 @media (prefers-reduced-motion: reduce) {
-  .setup-consent, .mic-meter span { transition: none; }
+  .mic-meter span, .camera-guide span { transition: none; }
 }
 .camera-preview {
   position: relative;
@@ -405,3 +408,5 @@ input[type="file"]::file-selector-button { padding: 4px 9px; border: 1px solid v
   .practice-room-heading { grid-template-columns: minmax(0, 1fr); }
   .timer-panel { text-align: start; }
 }
+.preparation-details summary { cursor: pointer; color: var(--muted); font-size: .9rem; }
+.preparation-details p { margin: 6px 0 0; }

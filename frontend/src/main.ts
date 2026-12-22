@@ -7,6 +7,7 @@ import { useInterviewPractice } from './features/interview/practice'
 import { clearPreparationDraft, emptyPreparationDraft, readPreparationDraft, writePreparationDraft } from './features/interview/preparationDraft'
 import { clearPreparedQuestions, readPreparedQuestions, writePreparedQuestions } from './features/interview/preparedQuestions'
 import { createAppRouter, pageTitle } from './router.ts'
+import { isStaleBuildError, shouldReloadForStaleBuild, STALE_RELOAD_KEY } from './staleBuild.ts'
 import './styles.css'
 
 const pinia = createPinia()
@@ -55,6 +56,19 @@ const router = createAppRouter(
     followup: practice.pendingFollowup && Boolean(practice.nextFollowup),
   }),
 )
+
+// 배포 전에 연 탭이 사라진 화면 파일을 받으려다 실패하면 가려던 주소를 새 빌드로 다시 연다(30초에 한 번까지).
+router.onError((error, to) => {
+  if (!isStaleBuildError(error)) return
+  let last: string | null = null
+  try { last = sessionStorage.getItem(STALE_RELOAD_KEY) } catch { /* 저장소를 못 쓰면 기록 없이 한 번 연다 */ }
+  if (!shouldReloadForStaleBuild(Date.now(), last)) {
+    console.error('새 화면 파일을 받지 못했어요. 새로고침해 주세요.', error)
+    return
+  }
+  try { sessionStorage.setItem(STALE_RELOAD_KEY, String(Date.now())) } catch { /* 위와 같음 */ }
+  window.location.assign(to.fullPath)
+})
 
 router.afterEach((to, from, failure) => {
   if (!failure) document.title = pageTitle(to.meta)

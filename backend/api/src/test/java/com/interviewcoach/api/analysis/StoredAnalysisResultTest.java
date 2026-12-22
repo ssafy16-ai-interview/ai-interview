@@ -165,6 +165,8 @@ class StoredAnalysisResultTest {
             var previous = answer.path("previous_answer_comparison");
             assertThat(previous.path("session_id").asString()).isEqualTo(olderSession);
             assertThat(previous.path("speech_metrics").path("speaking_ms").asInt()).isEqualTo(2000);
+            assertThat(previous.path("rubric_version").asString()).isEqualTo("v1");
+            assertThat(previous.path("rubric_verdicts").isMissingNode() || previous.path("rubric_verdicts").isNull()).isTrue();
             assertThat(answer.path("speech_metrics").path("speaking_ms").asInt()).isEqualTo(100);
             assertThat(get(client, transcriptPath, outsider).statusCode()).isEqualTo(404);
 
@@ -206,6 +208,13 @@ class StoredAnalysisResultTest {
             .isEqualTo("PARTIAL_READY");
         assertThat(sql.queryForObject("SELECT observation FROM feedback_items WHERE report_id = ?", String.class, report))
             .isEqualTo("오류 재현 과정을 언급했어요.");
+        // 종합 점수 재료: 검증한 판정을 보고서 snapshot 에 둔다(C-47).
+        assertThat(sql.queryForObject(
+            "SELECT JSON_UNQUOTE(JSON_EXTRACT(input_snapshot, '$.rubric_verdicts.OWN_ACTION')) FROM reports WHERE id = ?",
+            String.class, report)).isEqualTo("MET");
+        assertThat(sql.queryForObject(
+            "SELECT JSON_UNQUOTE(JSON_EXTRACT(input_snapshot, '$.rubric_verdicts.RESULT')) FROM reports WHERE id = ?",
+            String.class, report)).isEqualTo("UNDETERMINED");
         assertThat(sql.queryForObject("""
             SELECT f.transcript_span_id FROM followup_sources f JOIN followup_candidates c ON c.id = f.candidate_id
             WHERE c.report_id = ?
@@ -336,6 +345,9 @@ class StoredAnalysisResultTest {
         card.putArray("source_event_ids");
         result.putArray("followup_candidates").addObject().put("text", "어떤 테스트를 작성했나요?")
             .put("rationale", "재현 절차를 더 구체화해요.").putArray("source_span_ids").add(source);
+        var rubric = result.putArray("rubric");
+        rubric.addObject().put("key", "OWN_ACTION").put("verdict", "MET").putArray("source_span_ids").add(source);
+        rubric.addObject().put("key", "RESULT").put("verdict", "UNDETERMINED").putArray("source_span_ids");
         return root;
     }
 

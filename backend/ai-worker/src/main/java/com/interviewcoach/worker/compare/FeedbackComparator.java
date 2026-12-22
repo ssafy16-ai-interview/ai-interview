@@ -100,6 +100,14 @@ public final class FeedbackComparator {
         return out;
     }
 
+    /**
+     * 비언어 판정 규칙(vision RUBRIC_VERSION)이 다른 두 답변의 비언어 지표. 지표 정의(metric_definitions)는 같아도
+     * 구간을 세는 기준이 달라 수치를 비교하지 않는다(evaluation-criteria 0절, C-44).
+     */
+    public static Comparison rulesChanged(MetricObservation current) {
+        return notComparable(current, Result.NOT_COMPARABLE, List.of(Reason.DEFINITION_CHANGED));
+    }
+
     private static Comparison notComparable(MetricObservation current, Result result, List<Reason> reasons) {
         return new Comparison(current.metricKey(), false, current.value(), current.validDurationMs(), null, result,
             List.copyOf(reasons));

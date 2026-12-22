@@ -7,12 +7,14 @@ import AnswerTranscript from './AnswerTranscript.vue'
 import AppDialog from './AppDialog.vue'
 import BehaviorScenePreview from './BehaviorScenePreview.vue'
 import LanguageImprovementCard from './LanguageImprovementCard.vue'
+import OverallScoreGauge from './OverallScoreGauge.vue'
 import ReportChat from './ReportChat.vue'
 import { STATUS_POLL_LIMIT_MS } from '../features/interview/analysisProgress'
 import { describeChange, formatChangeDifference, formatChangeValue, nonverbalChangeRow, secondsOf, type ChangeRow } from '../features/interview/changeSummary'
 import { openPlayback, sessionApi, type FollowupStatus, type NewRoundInput, type PreparedQuestionInfo, type PreviousAnswerComparison, type RoundStatus, type ReportItem, type ServerReport, type SpeechMetrics, type TranscriptSpan } from '../features/interview/sessionApi'
 import { QUESTION_TYPES } from '../features/interview/postingAnalysis'
 import { behaviorSceneOf, citedSpanIds, replayStartSeconds, transcriptEvidenceOf } from '../features/report/languageEvidence'
+import { comparablePreviousScore, nonverbalNote, overallScoreOf } from '../features/report/overallScore'
 
 const props = defineProps<{ nonverbal?: boolean }>()
 const route = useRoute()
@@ -25,6 +27,8 @@ const status = ref<RoundStatus>()
 const transcriptSpans = ref<TranscriptSpan[]>([])
 const speechMetrics = ref<SpeechMetrics | null>(null)
 const previousAnswer = ref<PreviousAnswerComparison | null>(null)
+// 전사(말하기 지표) 응답을 받은 뒤에만 종합 점수를 그린다. 먼저 그리면 전달력이 빠진 점수가 잠깐 보인다.
+const transcriptSettled = ref(false)
 const speechNumber = new Intl.NumberFormat('ko-KR', { maximumFractionDigits: 1 })
 const answerDate = new Intl.DateTimeFormat('ko-KR', { dateStyle: 'medium' })
 const comparisonRows = computed((): ChangeRow[] => {
@@ -61,6 +65,12 @@ const nonverbalItems = computed(() => report.value?.items.filter(item =>
 // 언어 고칠 점은 저장 순서(priority) 그대로 보인다. 프롬프트가 중요도 내림차순을 보장하지 않아 순위를 붙이지 않는다.
 const verbalItems = computed(() => report.value?.items.filter(item => item.category === 'VERBAL') ?? [])
 const citedSpans = computed(() => citedSpanIds(verbalItems.value))
+// 종합 점수(C-47): 서버가 검증해 저장한 항목별 판정 + 전사 말하기 지표. 판정이 없는 옛 보고서는 숨긴다.
+const overallScore = computed(() => mockReport.value || !transcriptSettled.value ? null
+  : overallScoreOf(report.value?.rubric_verdicts, speechMetrics.value))
+const previousOverallScore = computed(() =>
+  comparablePreviousScore(report.value?.versions?.rubric, overallScore.value, previousAnswer.value))
+const overallNonverbalNote = computed(() => nonverbalNote(report.value?.items ?? []))
 const answerTranscript = ref<InstanceType<typeof AnswerTranscript>>()
 const mediaPanel = ref<HTMLElement>()
 const fullPlayer = ref<HTMLVideoElement>()
@@ -86,6 +96,7 @@ const nonverbalComparisons = computed(() => (report.value?.metric_comparisons ??
 // 비언어 탭은 같은 질문에 바로 전에 답한 기록(같은 면접의 다시 답변 포함)과 비교한다(ReportComparisonJob.previousReport).
 // 한 줄 요약은 두지 않는다: 최소 관측 시간이 정해지지 않아 몇 초 관측한 분당 횟수도 단정하게 된다(DECISIONS).
 const nonverbalChangeRows = computed(() => nonverbalComparisons.value.map(nonverbalChangeRow))
+const nonverbalRulesChanged = computed(() => nonverbalComparisons.value.some(row => row.definition_changed))
 const nonverbalSkipped = computed(() => nonverbalChangeRows.value.some(row => row.previous == null || row.current == null))
 function metricValue(value: number | null, unit: string) {
   if (value === null) return '측정 못 함'
@@ -250,6 +261,7 @@ watch(() => [route.params.sessionId, route.params.roundNumber, refresh.value], a
   transcriptSpans.value = []
   speechMetrics.value = null
   previousAnswer.value = null
+  transcriptSettled.value = false
   followupStatus.value = undefined
   activeSession.value = false
   actionError.value = ''
@@ -294,6 +306,7 @@ watch(() => [route.params.sessionId, route.params.roundNumber, refresh.value], a
                 previousAnswer.value = null
               }
             }
+            if (active) transcriptSettled.value = true
           }
           // 지표 비교는 READY 뒤에 ai-worker 가 붙인다. 아직 없으면 한 번만 다시 받는다.
           if (snapshot.status === 'READY' && !mockReport.value && !comparisonRefetched
@@ -359,6 +372,8 @@ watch(() => [route.params.sessionId, route.params.roundNumber, refresh.value], a
           </section>
           <template v-else-if="!props.nonverbal">
             <p v-if="mockReport" class="preview-note">모의 분석 결과입니다. 실제 답변을 전사하거나 평가한 결과는 아니에요.</p>
+            <OverallScoreGauge v-if="overallScore" :result="overallScore" :previous="previousOverallScore"
+              :nonverbal-note="overallNonverbalNote" :nonverbal-to="feedbackLink(true)" />
             <section class="panel"><h2>종합 피드백</h2><p>{{ report.summary }}</p></section>
             <section v-if="verbalItems.length" class="panel" aria-labelledby="improvements-heading">
               <h2 id="improvements-heading">고칠 점</h2>
@@ -437,7 +452,7 @@ watch(() => [route.params.sessionId, route.params.roundNumber, refresh.value], a
                 <tbody>
                   <tr v-for="(row, index) in nonverbalComparisons" :key="row.metric_key">
                     <th scope="row">{{ row.label }}</th>
-                    <td>{{ metricValue(row.baseline_value, row.unit) }}</td>
+                    <td>{{ row.definition_changed ? '기준 바뀜' : metricValue(row.baseline_value, row.unit) }}</td>
                     <td>{{ metricValue(row.value, row.unit) }}</td>
                     <td>{{ formatChangeDifference(nonverbalChangeRows[index]) }}</td>
                   </tr>
@@ -445,6 +460,7 @@ watch(() => [route.params.sessionId, route.params.roundNumber, refresh.value], a
               </table>
             </div>
             <p v-if="nonverbalSkipped" class="muted">한쪽에서 측정하지 못했거나 측정 기준이 바뀐 지표는 비교하지 않아요.</p>
+            <p v-if="nonverbalRulesChanged" class="muted">이전 답변 뒤에 비언어 동작을 더 짧은 것까지 세도록 기준이 바뀌어, 「기준 바뀜」 지표는 이번 수치만 보여 드려요.</p>
             <p class="muted">횟수는 얼굴·손이 보인 시간 1분당, 미소·미간은 얼굴이 보인 시간 중 그 표정이 나온 비율이에요.
               좋아졌는지는 판단하지 않고 바뀐 수치만 보여 드려요.</p>
           </section>
