@@ -3,16 +3,18 @@ import { useRouter } from 'vue-router'
 import { onMounted, ref } from 'vue'
 import AppButton from './AppButton.vue'
 import AppDialog from './AppDialog.vue'
-import { previewProviders, usePreviewAuth } from '../features/auth/preview'
+import { usePreviewAuth } from '../features/auth/preview'
 import { apiRequest } from '../features/auth/emailApi'
+
+const providerIds = { Google: 'google', 카카오: 'kakao' } as const
+type LoginProvider = keyof typeof providerIds
 
 const router = useRouter()
 const auth = usePreviewAuth()
-const provider = ref<typeof previewProviders[number]>('Google')
+const provider = ref<LoginProvider>('Google')
 const show = ref(false)
 const failed = ref(false)
 const active = ref<string[] | null>(null)
-const providerIds = { Google: 'google', 네이버: 'naver', 카카오: 'kakao' } as const
 
 onMounted(async () => {
   try {
@@ -22,7 +24,7 @@ onMounted(async () => {
   }
 })
 
-function select(value: typeof previewProviders[number]) {
+function select(value: LoginProvider) {
   const id = providerIds[value]
   if (active.value?.includes(id) || (active.value === null && !auth.enabled)) {
     window.location.assign(`/api/v1/auth/${id}/login`)
@@ -64,9 +66,6 @@ const googleLayers = [
       </span>
       Google로 로그인
     </button>
-    <button type="button" class="social-button naver" @click="select('네이버')">
-      <img src="/social/OAuthNaverOfficialIcon.png" width="20" height="20" alt="">네이버 로그인
-    </button>
     <button type="button" class="social-button kakao" @click="select('카카오')">
       <img src="/social/OAuthKakaoOfficialSymbol.svg" alt="">카카오 로그인
     </button>
@@ -87,7 +86,6 @@ const googleLayers = [
 .social-button { display: flex; align-items: center; justify-content: center; gap: 12px; min-height: 48px; padding: 10px; border: 1px solid transparent; border-radius: 10px; font-weight: 600; }
 .social-button:hover { filter: brightness(.95); }
 .google { border-color: #747775; color: #1f1f1f; background: white; }
-.naver { color: white; background: #03a94d; }
 .kakao { color: #191919; background: #fee500; }
 .google-logo { position: relative; display: block; inline-size: 20px; block-size: 20px; overflow: clip; }
 .google-layer { position: absolute; mask-image: url('/social/Vector.svg'); mask-size: 19.573px 20px; mask-repeat: no-repeat; mask-clip: no-clip; }
