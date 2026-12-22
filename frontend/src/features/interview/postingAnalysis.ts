@@ -3,7 +3,7 @@
 import { PREPARATION_TEXT_LIMIT, ROLE_LIMIT } from './preparation.ts'
 
 export const AI_ANALYSIS_NOTICE = '공고를 AI로 읽거나 「AI로 면접 질문 만들기」를 누르면 공고(이미지·글), 회사 이름, 지원 직무와 입력한 이력서·자기소개서 글을 외부 AI 제공자에 보내 분석해요. 외부 언어 분석에 동의한 계정만 보내고, 이 서비스 서버에는 저장하지 않아요. 동의는 마이페이지 처리 동의에서 철회할 수 있어요.'
-export const AI_ANALYSIS_WAITING = 'AI가 공고를 읽고 면접 질문을 만들고 있어요. 30초쯤 걸릴 수 있어요.'
+export const AI_ANALYSIS_WAITING = '질문을 만들고 골라요. 30초쯤 걸릴 수 있어요.'
 
 /** 서버(ai-worker QuestionPlan.Type)와 같은 이름. 이 순서가 실제 면접 흐름이자 화면에 보여 주는 순서다. */
 export const QUESTION_TYPES = [
@@ -30,9 +30,21 @@ export function plannedQuestionCount(requested: number, hasImages: boolean) {
 /** 요청보다 적게 나왔을 때 화면에 보일 안내. 모자라지 않으면 빈 문자열. */
 export function questionShortfall(requested: number, planned: number, made: number) {
   const notes: string[] = []
-  if (planned < requested) notes.push(`공고 이미지를 AI로 읽을 때는 시간 제한 때문에 질문을 ${planned}개까지 만들어요.`)
-  if (made < planned) notes.push(`${planned}개 중 검증을 통과한 ${made}개만 만들었어요. 공고에 없는 내용이나 채용에서 묻지 않는 질문은 뺐어요.`)
+  if (planned < requested) notes.push(`이미지 공고는 ${planned}개까지 만들어요.`)
+  if (made < planned) notes.push(`${planned}개 중 ${made}개만 만들었어요(검사를 통과하지 못한 질문은 뺐어요).`)
   return notes.join(' ')
+}
+
+/**
+ * 서버 review_status 를 화면 안내로 바꾼다. REVIEWED 면 검토를 거쳤고, 검토를 못 했으면(시간 부족·실패) 그 사실을 알린다.
+ * OFF(검토하지 않는 요청)나 모르는 값은 안내하지 않는다.
+ */
+export function reviewNotice(status: string | undefined) {
+  if (status === 'REVIEWED') return 'AI 면접 코치가 골랐어요.'
+  if (status && ['SKIPPED', 'TIMEOUT', 'FAILED', 'INVALID'].includes(status)) {
+    return '자동 검사만 거쳤어요(AI 코치 검토는 못 했어요).'
+  }
+  return ''
 }
 
 function questionType(value: unknown): QuestionType {
@@ -53,6 +65,8 @@ export interface PostingAnalysis {
   role: string
   requirements: string[]
   questions: PostingQuestion[]
+  /** 서버가 준 검토 단계 결과(REVIEWED·OFF·SKIPPED·TIMEOUT·FAILED·INVALID). 옛 응답에는 없다. */
+  review_status?: string
   /** 화면이 붙이는 값: 고른 질문 수와 실제로 만들 질문 수. */
   requested_count?: number
   planned_count?: number
@@ -85,6 +99,7 @@ export function readPostingAnalysis(data: unknown): PostingAnalysis {
         resume_evidence: text(q.resume_evidence, 350),
       }
     }).filter(q => q.question).slice(0, QUESTION_COUNT_MAX),
+    ...(text(value.review_status, 20) ? { review_status: text(value.review_status, 20) } : {}),
   }
 }
 

@@ -20,6 +20,9 @@ record QuestionPlan(List<Type> types, int count, Map<Type, Integer> quotas) {
      * (docs/research, 12-22) 모델 호출 제한이 25초라 이미지 요청은 5개까지만 만든다.
      */
     static final int MAX_IMAGE_COUNT = 5;
+    /** 검토 단계에 줄 여분 후보 수와 후보 상한. 글 8개 요청은 9.0초였고(1차 실측) 11개면 약 11.5초로 추정한다. */
+    static final int REVIEW_SPARE = 3;
+    static final int MAX_CANDIDATES = 11;
 
     /** code 는 api·화면과 같은 이름이다. 선언 순서가 질문을 보여 주는 순서(실제 면접 흐름)다. */
     enum Type {
@@ -103,9 +106,18 @@ record QuestionPlan(List<Type> types, int count, Map<Type, Integer> quotas) {
      * 더 만든 몫도 같은 순서(직무 먼저)로 유형에 나눈다. 예전 요청(LEGACY)은 v1 과 같게 더 달라고 하지 않는다.
      */
     QuestionPlan withSpares(boolean hasImages) {
+        return withSpares(hasImages, false);
+    }
+
+    /**
+     * reviewing(검토 단계가 고른다)이면 글 요청은 요청 수 + 3개(최대 {@link #MAX_CANDIDATES})를 만들어 검토가 고를 몫을
+     * 둔다. 이미지 요청은 옮겨 적기에 시간을 다 써서(5개 21.9~22.3초) 검토가 있어도 여분 1개만 둔다.
+     */
+    QuestionPlan withSpares(boolean hasImages, boolean reviewing) {
         if (this == LEGACY) return this;
-        int spare = hasImages ? 1 : count >= DEFAULT_COUNT ? 2 : 1;
-        return new QuestionPlan(types, count + spare, distribute(types, count + spare));
+        int spare = hasImages ? 1 : reviewing ? REVIEW_SPARE : count >= DEFAULT_COUNT ? 2 : 1;
+        int total = hasImages ? count + spare : Math.min(count + spare, Math.max(count, MAX_CANDIDATES));
+        return new QuestionPlan(types, total, distribute(types, total));
     }
 
     int quota(Type type) {

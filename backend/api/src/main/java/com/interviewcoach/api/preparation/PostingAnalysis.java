@@ -92,10 +92,15 @@ class PostingAnalysis {
     record Question(String question, String requirement, String evidence, String resume_evidence, String type) {}
 
     record WorkerResult(String status, String error_code, String posting_text, List<String> roles, String role,
-                        List<String> requirements, List<Question> questions, String model, String prompt_version) {}
+                        List<String> requirements, List<Question> questions, String model, String prompt_version,
+                        String review_status) {}
 
+    /**
+     * review_status: REVIEWED(면접 코치 역할 검토로 골랐다), OFF(검토하지 않는 요청), SKIPPED·TIMEOUT·FAILED·INVALID
+     * (검토를 못 해 코드 검사만 거쳤다). 화면이 검토 여부를 알린다.
+     */
     record Analysis(String posting_text, List<String> roles, String role, List<String> requirements,
-                    List<Question> questions, String model_version, String prompt_version) {}
+                    List<Question> questions, String model_version, String prompt_version, String review_status) {}
 
     static final class Failure extends RuntimeException {
         final int status;
@@ -157,7 +162,8 @@ class PostingAnalysis {
         }
         return ApiResponses.success(200, new Analysis(nullToEmpty(result.posting_text()), list(result.roles()),
             nullToEmpty(result.role()), list(result.requirements()), list(result.questions()), result.model(),
-            result.prompt_version()));
+            result.prompt_version(), result.review_status() == null ? "OFF" : result.review_status()));
+
     }
 
     private static boolean consented(JdbcTemplate db, String user) {

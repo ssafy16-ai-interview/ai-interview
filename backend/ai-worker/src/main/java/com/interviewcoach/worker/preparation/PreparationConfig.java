@@ -10,6 +10,7 @@ import org.springframework.amqp.core.QueueBuilder;
 import org.springframework.ai.anthropic.AnthropicChatModel;
 import org.springframework.ai.anthropic.AnthropicSetup;
 import org.springframework.ai.chat.model.ChatModel;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -42,13 +43,19 @@ class PreparationConfig {
     }
 
     @Bean
-    PostingAnalysisService postingAnalysisService(ChatModel chatModel, Environment environment) {
+    PostingAnalysisService postingAnalysisService(ChatModel chatModel, Environment environment,
+                                                  @Value("${worker.preparation.review-enabled:true}") boolean review) {
         String modelProperty = switch (environment.getRequiredProperty("spring.ai.model.chat")) {
             case "anthropic" -> "spring.ai.anthropic.chat.model";
             case "openai" -> "spring.ai.openai.chat.options.model";
             default -> throw new IllegalStateException("Unsupported provider for posting analysis");
         };
-        return new PostingAnalysisService(generationModel(chatModel, environment), environment.getRequiredProperty(modelProperty));
+        // 검토 단계(면접 코치 역할 2차 호출)는 기본으로 켠다. 시간이 모자라거나 실패하면 코드 검사만 거친 결과를 낸다.
+        // 생성·검토 모두 공고 분석 전용 모델(호출 제한 30초)을 쓴다. 검토 시간은 REVIEW_MAX_MS·기한으로 따로 줄인다.
+        ChatModel model = generationModel(chatModel, environment);
+        return new PostingAnalysisService(model, environment.getRequiredProperty(modelProperty),
+            PostingAnalysisService.PROMPT_VERSION, review ? new QuestionReview(model) : null,
+            PostingAnalysisService.REVIEW_MAX_MS, Clock.systemUTC());
     }
 
     /**
