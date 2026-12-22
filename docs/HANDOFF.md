@@ -65,8 +65,11 @@ bash scripts/env_check.sh
 bash scripts/check.sh
 ```
 
+- AI-02 `nonverbal-v2`(12-22, C-44): 최소 지속 시간 손 0.5초, 고개 돌림 0.8초, 고개 숙임 1.0초, 시선 1.2초 [임시]. 1초 미만 손 구간이 안경 만지기와 겹치면 안경으로만 센다. ai-worker 비교는 두 답변의 규칙 버전(`behavior_events.model_version`)이 다르면 비언어 지표를 비교하지 않는다. 근거는 `docs/research/ai-02-behavior.md` 10차
+
 ## 알려진 약점과 위험
 
+- AI-02 v2 최소 시간(12-22): 정답 시간표 영상이 없어 정밀도·재현율은 미측정이다. 고개 숙임은 표본이 없어 1.0초의 근거가 없다. 유효 구간으로 잘린 한 동작은 조각마다 이벤트가 되어(고개 돌림 0.5초+0.1초) 짧게 할수록 횟수가 부풀 수 있다. 이벤트가 없는 답변의 규칙 버전은 그 답변 전 마지막 이벤트로 추정한다. api 보고서 스냅샷 `nonverbal_rules`는 `nonverbal-v1` 고정값 그대로다(승규 영역, 후속). `ReportComparisonJobTest`의 새 DB 테스트는 로컬 MySQL이 없어 실행하지 못했다(미검증)
 - 실시간 촬영 프레임 누락(12-21 리허설 라운드 a251b8ac): 브라우저는 JPEG 인코딩 중이거나 WebSocket 버퍼가 512KB를 넘으면 프레임을 건너뛰어, 16초 뒤부터 약 2fps로만 왔다. 원인(vision 처리 지연인지)은 미확인. 비언어 규칙은 1초 이하 빈 틈을 잇게 고쳤지만(ai-02-behavior.md 9차) 고개 젓기·몸 흔들림은 2fps로 잡기 어렵다
 - MEDIA-02 프레임 빠짐(12-22): 12-21 리허설에서 녹화 16초 뒤 분석 프레임이 약 2fps로 줄었다. 바쁜 메인 스레드의 `toBlob` 지연은 로컬에서 재현하고 워커로 고쳤지만, 리허설 PC의 실제 원인(메인 스레드 부하·네트워크·서버)은 미확인이다. 다음 리허설에서 라운드 품질의 유효 fps와 `FRAME_DROPPED`를 다시 보고, 그래도 빠지면 vision에 프레임별 처리 시간·도착 지연 로그를 더한다
 - MEDIA-02 마이크 기준 −45 dBFS는 Chrome 가짜 마이크와 합성 음성으로만 정한 [임시] 값이다. 실제 마이크의 잡음 바닥이 −45 근처인 시끄러운 곳에서는 「소리가 들려요」가 말 없이도 뜨고 무음 경고가 뜨지 않을 수 있다. 실제 노트북에서 `docs/research/media-02-mic-level.md`의 콘솔 코드로 재야 한다. 얼굴·양손이 화면에 들어오는지는 자동으로 확인하지 않는다(vision WebSocket은 녹화 중 `RECORDING` 라운드에만 입장권이 나오고 실시간 결과를 돌려주지 않음).
@@ -112,7 +115,7 @@ bash scripts/check.sh
    - 7차: 실시간 JPEG 경로로 녹화 후 남는 비전 처리 0.012초
    - 남은 것: 실제 5분 답변으로 LLM 시간 재기, MEDIA-02에서 실제 브라우저로 다시 확인
 5. vision-api(12-07): `vision/app/main.py` FastAPI + `vision/Dockerfile`. 녹화 중 프레임 WebSocket 수신 → 실시간 MediaPipe 추론 → 종료 시 ObservationBatch 를 api `POST /internal/v1/rounds/{id}/observations` 로 전송. 입장권 형식(HMAC, `app/service/ticket.py`), 내부 API Bearer 토큰, rotation_deg 방향은 12-07 `DECISIONS.md`에 결정으로 올렸다. 음성은 같은 WebSocket의 PCM으로 받아 20초 조각 전사 후 `POST /internal/v1/rounds/{id}/transcripts`로 보낸다(12-21 갱신). 저장 MP4 경로는 `app/service/recorded.py`·`progressive.py`
-5-1. AI-02: 기록은 `docs/research/ai-02-behavior.md` 1~5차·9차. 규칙은 서비스 코드 `vision/app/`으로 옮겼다(`observe()` → ObservationBatch events·quality).
+5-1. AI-02: 기록은 `docs/research/ai-02-behavior.md` 1~5차·9~10차. 규칙은 서비스 코드 `vision/app/`으로 옮겼다(`observe()` → ObservationBatch events·quality).
    - 12-21 9차: 실시간 촬영에서 프레임이 빠지면(리허설은 16초 뒤 약 2fps) 행동 구간이 안 만들어지던 것을 고쳤다. 행이 없는 1초 [임시] 이하 틈은 잇는다(`rules.DROPPED_GAP_S`). 연속 입력 결과는 같다. 프레임이 왜 빠졌는지(vision 처리 지연 또는 브라우저)는 미확인이다
    - 남은 것:
      - 대본 촬영 2종(머리·안경 만지기, 몸 흔들림). 공개 데이터를 찾았지만 없다(5차). 촬영 안내와 평가 도구 `label_eval.py` 는 준비됨(7차)
