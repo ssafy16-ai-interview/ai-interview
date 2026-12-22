@@ -44,6 +44,11 @@ export const deviceMessages: Record<DeviceError, string> = {
   ended: '장치 연결이 끊겼어요. 연결 상태를 확인하고 다시 시도해 주세요.',
 }
 
+// 권한 확인이 이보다 오래 걸리면 요청 창이 조용히 접혔다고 보고(주소창 아이콘으로만 뜨는 경우) 허용하는 곳을 알려 준다.
+// 이미 허용한 장치는 보통 바로 열리므로 사람이 요청 창을 읽을 시간만큼 기다린다. 측정값이 아닌 안내 시점이다.
+export const PERMISSION_HINT_MS = 3000
+export const permissionWaitMessage = '권한 요청 창이 보이지 않으면 주소창의 카메라 아이콘을 눌러 허용해 주세요.'
+
 // 장치 점검이 막혔을 때 무엇을 권할지 정한다. 다시 시도는 권한·연결처럼 사용자가 고칠 수 있는 오류에만,
 // 영상 파일 답변은 이 차례가 파일 제출을 받을 때(fileAllowed)만 권한다.
 export function deviceRecovery(errors: readonly (DeviceError | null)[], state: { recorderAvailable: boolean; fileAllowed: boolean }) {
@@ -99,6 +104,8 @@ export const useInterviewPractice = defineStore('interview-practice', () => {
   const devices = shallowReactive<Record<Device, MediaStream | null>>({ camera: null, microphone: null })
   const requesting = reactive({ camera: false, microphone: false })
   const deviceErrors = reactive<Record<Device, DeviceError | null>>({ camera: null, microphone: null })
+  // 사용자가 고른 장치의 deviceId. 빈 문자열이면 브라우저 기본 장치를 쓴다. 다시 답변·꼬리질문에서도 같은 장치를 쓴다.
+  const chosenDevices = reactive<Record<Device, string>>({ camera: '', microphone: '' })
   const stream = computed(() => devices.camera)
   const devicesReady = computed(() => Boolean(devices.camera && devices.microphone))
   const question = ref('')
@@ -167,10 +174,24 @@ export const useInterviewPractice = defineStore('interview-practice', () => {
     requesting[device] = true
     try {
       const video = device === 'camera'
-      const next = await mediaDevices.getUserMedia({
-        audio: !video,
-        video: video ? { width: { ideal: 1280 }, height: { ideal: 720 } } : false,
-      })
+      const request = (deviceId: string) => {
+        const chosen = deviceId ? { deviceId: { exact: deviceId } } : {}
+        return mediaDevices.getUserMedia({
+          audio: video ? false : deviceId ? chosen : true,
+          video: video ? { ...chosen, width: { ideal: 1280 }, height: { ideal: 720 } } : false,
+        })
+      }
+      let next: MediaStream
+      try {
+        next = await request(chosenDevices[device])
+      } catch (error) {
+        // 고른 장치를 뽑았으면 그 선택을 잊고 브라우저 기본 장치로 한 번 더 요청한다.
+        const name = error instanceof Error ? error.name : ''
+        if (!chosenDevices[device] || (name !== 'OverconstrainedError' && name !== 'NotFoundError')) throw error
+        chosenDevices[device] = ''
+        if (version !== requestVersion[device]) return
+        next = await request('')
+      }
       if (version !== requestVersion[device]) {
         next.getTracks().forEach(track => track.stop())
         return
@@ -192,6 +213,18 @@ export const useInterviewPractice = defineStore('interview-practice', () => {
     } finally {
       if (version === requestVersion[device]) requesting[device] = false
     }
+  }
+
+  // 설정 화면에서 고른 카메라·마이크로 바꾼다. 켜져 있던 장치만 새로 열고, 꺼져 있으면 다음에 켤 때 쓴다.
+  async function chooseDevice(
+    device: Device, deviceId: string,
+    mediaDevices: Pick<MediaDevices, 'getUserMedia'> | undefined = globalThis.navigator?.mediaDevices,
+  ) {
+    if (chosenDevices[device] === deviceId && (devices[device] || requesting[device])) return
+    chosenDevices[device] = deviceId
+    if (!devices[device] && !requesting[device]) return
+    stopDevice(device)
+    await startDevice(device, mediaDevices)
   }
 
   function begin(text: string, limit = ANSWER_LIMIT_SECONDS, origin: typeof serverRound.value = null) {
@@ -328,7 +361,7 @@ export const useInterviewPractice = defineStore('interview-practice', () => {
     savedSessionId.value = ''
   }
 
-  return { stream, devices, devicesReady, requesting, deviceErrors, recordingStream, question, answerLimit, serverRound, result, rounds, sessionFinished, savedSessionId,
+  return { stream, devices, devicesReady, requesting, deviceErrors, chosenDevices, chooseDevice, recordingStream, question, answerLimit, serverRound, result, rounds, sessionFinished, savedSessionId,
     preparation, preparationConfirmed, practiceRole, preparedQuestion, recordingConsent, scenario, kind, recordingUrl, analysisReady,
     followupsUsed, totalSeconds, pendingFollowup, nextFollowup, startDevice, stopDevice, stopDevices, begin,
     completeAnswer, prepareFollowup, cancelFollowupPreview, startFollowup, cancelAnswer, finishSession, reset,
