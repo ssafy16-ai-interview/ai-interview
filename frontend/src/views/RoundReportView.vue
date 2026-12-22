@@ -8,6 +8,7 @@ import ServerRoundReport from '../components/ServerRoundReport.vue'
 import { usePreviewAuth } from '../features/auth/preview'
 import { useInterviewHistory } from '../features/interview/history'
 import { formatTime, useInterviewPractice } from '../features/interview/practice'
+import { QUESTION_TYPES } from '../features/interview/postingAnalysis'
 
 const props = defineProps<{ nonverbal?: boolean }>()
 const practice = useInterviewPractice()
@@ -25,6 +26,9 @@ const result = computed(() => {
   const session = history.records.find(record => record.id === route.params.sessionId)
   return session?.rounds.find(round => String(round.number) === route.params.roundNumber)
 })
+// AI가 만든 질문으로 연습했으면 유형과 근거 요건(공고 문장)을 함께 보여 복습하게 한다(이 탭에 남은 질문 목록 기준).
+const preparedQuestion = computed(() => practice.preparedAnalysis?.questions.find(item => item.question === result.value?.question))
+const preparedTypeLabel = computed(() => QUESTION_TYPES.find(item => item.code === preparedQuestion.value?.type)?.label ?? '')
 
 const heading = computed(() => props.nonverbal ? '비언어 피드백' : '언어 피드백')
 
@@ -118,6 +122,11 @@ function finish() {
           <section class="report-evidence">
             <h2>이번 연습의 질문</h2>
             <p class="report-question">{{ result.question }}</p>
+            <template v-if="preparedQuestion">
+              <p class="muted">준비한 질문 · {{ preparedTypeLabel }}</p>
+              <p v-if="preparedQuestion.requirement" class="muted">요건: {{ preparedQuestion.requirement }}</p>
+              <p v-if="preparedQuestion.evidence" class="muted">공고 근거: “{{ preparedQuestion.evidence }}”</p>
+            </template>
           </section>
 
           <InterviewPlayback :key="result.number" :src="inHistory ? undefined : practice.recordingUrl"

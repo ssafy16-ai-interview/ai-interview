@@ -31,10 +31,25 @@ class PostingAnalysisTest {
     final List<Map<?, ?>> sent = new ArrayList<>();
 
     PostingAnalysis controller(byte[] reply, int perHour) {
+        return controller(reply, perHour, user -> true);
+    }
+
+    PostingAnalysis controller(byte[] reply, int perHour, java.util.function.Predicate<String> consented) {
         return new PostingAnalysis(body -> {
             sent.add(JSON.readValue(body, Map.class));
             return reply;
-        }, new PostingAnalysisLimits(perHour, 3, clock), 35_000, clock);
+        }, new PostingAnalysisLimits(perHour, 3, clock), consented, 35_000, clock);
+    }
+
+    @Test
+    void refusesWithoutExternalLlmConsentAndSendsNothing() throws Exception {
+        var controller = controller(ok(), 20, user -> !"u1".equals(user));
+
+        assertFailure(() -> controller.analyze(user("u1"), request(Map.of("posting_text", "모집: 백엔드 개발자"))),
+            422, "CONSENT_REQUIRED");
+        assertThat(sent).isEmpty();
+        assertThat(controller.analyze(user("u2"), request(Map.of("posting_text", "모집: 백엔드 개발자")))
+            .getStatusCode().value()).isEqualTo(200);
     }
 
     static Jwt user(String id) {
@@ -163,11 +178,11 @@ class PostingAnalysisTest {
         assertFailure(() -> controller(badImage, 20).analyze(user("u1"), request(Map.of("posting_text", "공고"))),
             422, "INVALID_IMAGE");
         var thrower = new PostingAnalysis(body -> { throw new IllegalStateException("broker down"); },
-            new PostingAnalysisLimits(20, 3, clock), 35_000, clock);
+            new PostingAnalysisLimits(20, 3, clock), user -> true, 35_000, clock);
         assertFailure(() -> thrower.analyze(user("u1"), request(Map.of("posting_text", "공고"))), 503, "ANALYSIS_UNAVAILABLE");
         // 실패한 뒤에도 같은 사용자의 다음 요청이 막히지 않는다(동시 1건 자리를 돌려줬다)
         assertFailure(() -> thrower.analyze(user("u1"), request(Map.of("posting_text", "공고"))), 503, "ANALYSIS_UNAVAILABLE");
-        var disabled = new PostingAnalysis(null, new PostingAnalysisLimits(20, 3, clock), 35_000, clock);
+        var disabled = new PostingAnalysis(null, new PostingAnalysisLimits(20, 3, clock), user -> true, 35_000, clock);
         assertFailure(() -> disabled.analyze(user("u1"), request(Map.of("posting_text", "공고"))), 503, "ANALYSIS_UNAVAILABLE");
     }
 

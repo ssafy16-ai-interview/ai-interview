@@ -2,7 +2,7 @@
 // 서버(ai-worker)가 요건·근거 문장이 공고에 실제로 있는지 검증한 결과만 받는다. 여기서는 모양만 다시 확인한다.
 import { PREPARATION_TEXT_LIMIT, ROLE_LIMIT } from './preparation.ts'
 
-export const AI_ANALYSIS_NOTICE = '「AI로 읽기」·「AI로 면접 질문 만들기」를 누르면 공고(이미지·글), 회사 이름, 지원 직무와 입력한 이력서·자기소개서 글을 외부 AI 제공자에 보내 분석해요. 이 서비스 서버에는 저장하지 않아요.'
+export const AI_ANALYSIS_NOTICE = '공고를 AI로 읽거나 「AI로 면접 질문 만들기」를 누르면 공고(이미지·글), 회사 이름, 지원 직무와 입력한 이력서·자기소개서 글을 외부 AI 제공자에 보내 분석해요. 외부 언어 분석에 동의한 계정만 보내고, 이 서비스 서버에는 저장하지 않아요. 동의는 마이페이지 처리 동의에서 철회할 수 있어요.'
 export const AI_ANALYSIS_WAITING = '질문을 만들고 골라요. 30초쯤 걸릴 수 있어요.'
 
 /** 서버(ai-worker QuestionPlan.Type)와 같은 이름. 이 순서가 실제 면접 흐름이자 화면에 보여 주는 순서다. */
@@ -136,6 +136,7 @@ export function chooseRole(current: string, autoFilled: string, analyzed: string
 
 /** 서버 오류 코드별로, 브라우저 처리로 돌아갈 때 보여 줄 짧은 이유. */
 export function analysisFallbackReason(code: string | undefined, status: number | undefined) {
+  if (code === 'CONSENT_REQUIRED') return '외부 언어 분석 동의가 없어서'
   if (code === 'RATE_LIMITED') return 'AI 분석 횟수를 다 써서'
   if (code === 'ANALYSIS_IN_PROGRESS') return '앞선 AI 분석이 아직 끝나지 않아'
   if (code === 'PAYLOAD_TOO_LARGE') return '이미지가 너무 커서'
@@ -143,4 +144,60 @@ export function analysisFallbackReason(code: string | undefined, status: number 
   if (code === 'ANALYSIS_TIMEOUT' || code === 'TimeoutError') return 'AI 분석이 늦어져서'
   if (status === 401) return '로그인이 끝나서'
   return 'AI 분석을 쓸 수 없어서'
+}
+
+/**
+ * 공고 이미지를 어떻게 읽을지. 서버 계정이 아니면 브라우저. 동의했으면 AI(실패하면 브라우저로 돌아감).
+ * 동의하지 않았으면 이 탭에서 거절하지 않은 동안 한 번 묻는다.
+ */
+export function postingReader(canUseAi: boolean, consent: { accepted: boolean } | null, declined: boolean): 'ai' | 'ask' | 'browser' {
+  if (!canUseAi) return 'browser'
+  if (consent?.accepted) return 'ai'
+  return declined ? 'browser' : 'ask'
+}
+
+/** 실전 모드 안내: "직무 2개, 인성 1개" (면접 순서). 질문 글은 보이지 않는다. */
+export function typeSummary(questions: PostingQuestion[]) {
+  return groupQuestions(questions).map(group => `${group.label} ${group.items.length}개`).join(', ')
+}
+
+/**
+ * 답변을 마친 질문을 「연습함」에 더한다. AI가 만든 질문이 아니거나(예시·직접 입력·꼬리질문) 이미 있으면 그대로 돌려준다.
+ */
+export function withPracticed(questions: PostingQuestion[], practiced: readonly string[], question: string) {
+  return questions.some(item => item.question === question) && !practiced.includes(question) ? [...practiced, question] : [...practiced]
+}
+
+/** 서버에 함께 저장할 질문 유형과 근거(보고서·면접 기록에서 복습용). AI가 만든 질문이 아니면 undefined. */
+export function preparedQuestionInfo(questions: PostingQuestion[], question: string) {
+  const found = questions.find(item => item.question === question)
+  if (!found) return undefined
+  return {
+    type: found.type,
+    ...(found.requirement ? { requirement: found.requirement } : {}),
+    ...(found.evidence ? { evidence: found.evidence } : {}),
+  }
+}
+
+/** 아직 연습하지 않은 질문 수. */
+export function remainingQuestions(questions: PostingQuestion[], practiced: readonly string[]) {
+  return questions.filter(question => !practiced.includes(question.question)).length
+}
+
+/**
+ * 실전 모드: 아직 연습하지 않은 질문 중 하나를 무작위로 꺼낸다. 유형이 한쪽으로 몰리지 않게, 지금까지 가장 적게
+ * 연습한 유형(남은 질문이 있는 것) 가운데서 먼저 고르고 그 유형 안에서 무작위로 고른다. 다 썼으면 -1.
+ */
+export function drawQuestion(questions: PostingQuestion[], practiced: readonly string[], random: () => number = Math.random) {
+  const left = questions.map((question, index) => ({ question, index })).filter(item => !practiced.includes(item.question.question))
+  if (!left.length) return -1
+  const done = new Map<string, number>()
+  for (const question of questions) {
+    if (practiced.includes(question.question)) done.set(question.type, (done.get(question.type) ?? 0) + 1)
+  }
+  const fewest = Math.min(...left.map(item => done.get(item.question.type) ?? 0))
+  const types = [...new Set(left.filter(item => (done.get(item.question.type) ?? 0) === fewest).map(item => item.question.type))]
+  const type = types[Math.min(types.length - 1, Math.floor(random() * types.length))]
+  const pool = left.filter(item => item.question.type === type)
+  return pool[Math.min(pool.length - 1, Math.floor(random() * pool.length))]!.index
 }
