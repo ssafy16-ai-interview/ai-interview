@@ -150,15 +150,27 @@ class SessionService {
     CaptureStarted startCapture(String user, String roundId, JsonNode input) {
         var round = ownedRoundForUpdate(user, roundId);
         requireActive(round);
-        onlyFields(input, Set.of("video"));
+        onlyFields(input, Set.of("video", "restart"));
         var video = input.path("video");
         onlyFields(video, Set.of("mime_type"));
         String mime = optionalText(video, "mime_type");
         if (mime == null || !CAPTURE_TYPES.contains(mime)) {
             throw fail(422, "UNSUPPORTED_CAPTURE", "이 녹화 형식은 지원하지 않아요.");
         }
+        var restart = input.path("restart");
+        if (!restart.isMissingNode() && !restart.isBoolean()) {
+            throw fail(422, "INVALID_INPUT", "다시 녹화 여부를 확인해 주세요.");
+        }
         if ("CREATED".equals(round.status())) {
             mapper.startRootCapture(roundId, mime);
+            round = mapper.lockOwnedRound(roundId, user);
+        } else if (restart.asBoolean(false) && "RECORDING".equals(round.status()) && round.localCapture()) {
+            // 녹화 중에 화면을 떠났다가 같은 질문을 처음부터 다시 녹화한다(C-53). 입력 버전을 올려 이전 시도의 관측은
+            // 보고서에서 빠지고(버전으로 거른다) 늦게 도착한 이전 결과는 vision 수신에서 거절된다. 전사는 버전으로
+            // 거르지 않으므로 이전 시도에서 이미 받은 것을 지운다. 녹화 중인 라운드라 보고서·평가 작업은 아직 없다.
+            mapper.deleteTranscriptSpans(roundId);
+            mapper.deleteTranscripts(roundId);
+            mapper.restartRootCapture(roundId, mime);
             round = mapper.lockOwnedRound(roundId, user);
         } else if (!"RECORDING".equals(round.status()) || !round.localCapture() || !mime.equals(round.mimeType())) {
             throw fail(409, "INVALID_STATE", "이 질문의 촬영을 시작할 수 없어요.");

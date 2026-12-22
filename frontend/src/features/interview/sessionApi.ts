@@ -172,10 +172,11 @@ export const sessionApi = {
   }),
   complete: (session: string) => request<{ id: string; status: string }>(`/sessions/${encodeURIComponent(session)}/complete`, { method: 'POST' }),
   playback: (id: string) => request<{ url: string; expires_at: string; duration_ms: number }>(`/media/${encodeURIComponent(id)}/playback`),
-  startCapture: (id: string, mimeType: CaptureMime) => request<{ round_id: string; status: 'RECORDING'; started_at: string; input_revision: number }>(
+  /** restart: 녹화 중에 멈춘 라운드를 처음부터 다시 녹화한다(C-53). 서버가 입력 버전을 올리고 이전 시도의 전사를 지운다. */
+  startCapture: (id: string, mimeType: CaptureMime, restart = false) => request<{ round_id: string; status: 'RECORDING'; started_at: string; input_revision: number }>(
     `/rounds/${encodeURIComponent(id)}/start`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ video: { mime_type: mimeType } }),
+      body: JSON.stringify(restart ? { video: { mime_type: mimeType }, restart: true } : { video: { mime_type: mimeType } }),
     },
   ),
   endCapture: (id: string) => request<{ round_id: string; status: 'FINALIZING'; started_at: string; ended_at: string; input_revision: number }>(
