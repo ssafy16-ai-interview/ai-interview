@@ -55,7 +55,10 @@ button { cursor: pointer; }
 .button--text:hover { text-decoration: underline; text-underline-offset: 4px; }
 .button:disabled { cursor: default; opacity: .6; }
 .form { display: grid; gap: 16px; }
-.field { display: grid; gap: 6px; color: var(--muted); font-weight: 600; font-size: .875rem; }
+/* 입력칸 이름은 진하고 굵게 둬 어디에 넣을지 먼저 보이게 한다. (선택)·글자 수 같은 보조 표시는 옅게 둔다. */
+.field { display: grid; gap: 6px; color: var(--ink); font-weight: 700; font-size: .9375rem; }
+.field-optional, .field-count { color: var(--muted); font-weight: 500; }
+.field-required { margin-left: 6px; padding: 1px 6px; border-radius: 4px; background: var(--brand); color: #fff; font-size: .75rem; font-weight: 700; vertical-align: 1px; }
 .field :is(input, select, textarea) { min-width: 0; width: 100%; min-height: 48px; padding: 10px 13px; color: var(--ink); border: 1px solid var(--border); border-radius: 6px; background: var(--paper); font-size: 1rem; font-weight: 400; }
 .field input::placeholder { color: var(--muted); opacity: 1; }
 .field input[readonly] { background: var(--soft); }

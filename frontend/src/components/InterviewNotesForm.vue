@@ -33,11 +33,11 @@ function save() {
 <template>
   <form class="form interview-notes-form" @submit.prevent="save">
     <label class="field">
-      <span>제목 (선택)</span>
+      <span>제목 <span class="field-optional">(선택)</span></span>
       <input ref="titleInput" v-model="title" type="text" :maxlength="INTERVIEW_TITLE_LIMIT" :placeholder="titlePlaceholder">
     </label>
     <label class="field">
-      <span>메모 (선택)</span>
+      <span>메모 <span class="field-optional">(선택)</span></span>
       <textarea v-model="memo" rows="4" :maxlength="INTERVIEW_MEMO_LIMIT" placeholder="다음에 기억할 점"></textarea>
     </label>
     <div class="actions">

@@ -172,10 +172,10 @@ function change(key: 'from' | 'to' | 'status', event: Event) {
         </div>
       </div>
       <form v-else class="form interview-notes-form" @submit.prevent="saveNotes">
-        <label class="field"><span>제목 (선택)</span>
+        <label class="field"><span>제목 <span class="field-optional">(선택)</span></span>
           <input v-model="title" :maxlength="INTERVIEW_TITLE_LIMIT" :placeholder="detail.rounds[0]?.question_text" />
         </label>
-        <label class="field"><span>메모 (선택)</span>
+        <label class="field"><span>메모 <span class="field-optional">(선택)</span></span>
           <textarea v-model="memo" :maxlength="INTERVIEW_MEMO_LIMIT" rows="4"></textarea>
         </label>
         <div class="actions">
