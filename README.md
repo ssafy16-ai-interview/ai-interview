@@ -201,6 +201,7 @@ flowchart TB
 
 | 문서 | 내용 |
 | --- | --- |
+| [최종 산출물 목록](docs/deliverables/README.md) | 제출 산출물 모음: [ERD·DDL](docs/deliverables/erd.md), [유스케이스](docs/deliverables/usecase.md), [클래스 다이어그램](docs/deliverables/class-diagram.md), [알고리즘 적용 기획서](docs/deliverables/algorithms.md), [언어 평가·RAG 검증 보고서](docs/deliverables/verification-report.md) |
 | [기획서](docs/PROPOSAL.md) ([PDF](docs/PROPOSAL.pdf)) | 개요, 요구사항 명세, 화면, 시스템 설계, 알고리즘 적용 기획서 |
 | [REQUIREMENTS](docs/REQUIREMENTS.md) | 작업 22개의 상태와 증거(테스트·커밋) |
 | [DECISIONS](docs/DECISIONS.md) · [설계 변경](docs/spec/CHANGES.md) | 결정 기록, 노션 설계 대비 변경 |
