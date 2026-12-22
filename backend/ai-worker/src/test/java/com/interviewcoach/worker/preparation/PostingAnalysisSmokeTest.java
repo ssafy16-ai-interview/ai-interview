@@ -28,7 +28,8 @@ import static org.assertj.core.api.Assertions.assertThat;
  * 공고 분석을 운영과 같은 Claude 경로로 잰다: 이미지에서 옮긴 공고 글의 핵심어 정확도·글자 2-gram F1(브라우저
  * Tesseract 측정과 같은 방식, docs/research/fe-01-preparation-import.md), 응답 시간, 검증을 통과한 질문 수.
  * <p>
- * POSTING_EVAL_DIR 에 공고 이미지(*.png)와 정답 gt.json({"1.png": {"text", "keywords"}})을 둔다. 저장소에는 넣지 않는다.
+ * POSTING_EVAL_DIR 에 공고 이미지(*.png·jpg·webp)와 정답 gt.json({"1.png": {"text", "keywords"}})을 둔다. 저장소에는 넣지 않는다.
+ * gt.json 에 없는 이미지(또는 gt.json 이 없을 때)도 돌고, 핵심어·F1 은 "-" 로 쓴다.
  * 합성 공고 글 + 합성 이력서 사례(eval/posting-analysis-text.json)도 함께 돈다(실제 사람 이력서 아님).
  * 이미지마다 세 가지로 돈다: v1(직무 3개), v2 기본(자기소개·회사·직무·인성 5개), v2 최대(5가지 유형 8개 — 응답 시간 상한 확인).
  * 글 사례는 JSON 의 prompt·company·types·count 를 따른다(없으면 v2 기본).
@@ -60,18 +61,21 @@ class PostingAnalysisSmokeTest {
         List<Case> cases = new ArrayList<>();
         String dir = System.getenv("POSTING_EVAL_DIR");
         if (dir != null && !dir.isBlank()) {
-            JsonNode truth = json.readTree(Files.readString(Path.of(dir, "gt.json"), StandardCharsets.UTF_8));
-            for (var entry : truth.properties()) {
-                byte[] image = Files.readAllBytes(Path.of(dir, entry.getKey()));
+            Path gt = Path.of(dir, "gt.json");
+            JsonNode truth = Files.exists(gt) ? json.readTree(Files.readString(gt, StandardCharsets.UTF_8)) : null;
+            for (String name : imageNames(Path.of(dir))) {
+                byte[] image = Files.readAllBytes(Path.of(dir, name));
+                JsonNode entry = truth == null ? null : truth.get(name);
+                // 정답이 없는 이미지는 핵심어·F1 을 "-" 로 두고 시간·질문·검증만 낸다(truth 빈 문자열 = 이미지 사례)
                 List<String> keywords = new ArrayList<>();
-                entry.getValue().get("keywords").forEach(k -> keywords.add(k.asString()));
+                if (entry != null) entry.get("keywords").forEach(k -> keywords.add(k.asString()));
                 List<String> images = List.of(Base64.getEncoder().encodeToString(image));
-                String text = entry.getValue().get("text").asString();
-                cases.add(new Case(entry.getKey(), PostingAnalysisService.PROMPT_V1,
+                String text = entry == null ? "" : entry.get("text").asString();
+                cases.add(new Case(name, PostingAnalysisService.PROMPT_V1,
                     new Request("", "", "", images, 0), text, keywords));
-                cases.add(new Case(entry.getKey(), PostingAnalysisService.PROMPT_VERSION,
+                cases.add(new Case(name, PostingAnalysisService.PROMPT_VERSION,
                     new Request("", "", "", images, 0, "", DEFAULT_TYPES, 5), text, keywords));
-                cases.add(new Case(entry.getKey(), PostingAnalysisService.PROMPT_VERSION,
+                cases.add(new Case(name, PostingAnalysisService.PROMPT_VERSION,
                     new Request("", "", "", images, 0, "", ALL_TYPES, QuestionPlan.MAX_COUNT), text, keywords));
             }
         }
@@ -112,7 +116,7 @@ class PostingAnalysisSmokeTest {
                 if (!"OK".equals(result.status())) failures.merge(c.name(), 1, Integer::sum);
                 String keywordScore = "-";
                 String f1 = "-";
-                if (c.truth() != null && "OK".equals(result.status())) {
+                if (c.truth() != null && !c.truth().isEmpty() && "OK".equals(result.status())) {
                     String got = PostingAnalysisValidator.normalize(result.posting_text());
                     long hit = c.keywords().stream().filter(k -> got.contains(PostingAnalysisValidator.normalize(k))).count();
                     keywordScore = hit + "/" + c.keywords().size();
@@ -156,6 +160,14 @@ class PostingAnalysisSmokeTest {
         System.out.println(report);
         assertThat(cases).isNotEmpty();
         assertThat(failures).as("실패 사례").isEmpty();
+    }
+
+    /** 평가 폴더의 공고 이미지 이름(이름순). gt.json 에 정답이 없어도 돈다. */
+    static List<String> imageNames(Path dir) throws java.io.IOException {
+        try (var files = Files.list(dir)) {
+            return files.map(path -> path.getFileName().toString())
+                .filter(name -> name.matches("(?i).+\\.(png|jpe?g|webp)$")).sorted().toList();
+        }
     }
 
     /** 순서를 보지 않는 글자 2-gram F1. */

@@ -2,7 +2,7 @@
 // 서버(ai-worker)가 요건·근거 문장이 공고에 실제로 있는지 검증한 결과만 받는다. 여기서는 모양만 다시 확인한다.
 import { PREPARATION_TEXT_LIMIT, ROLE_LIMIT } from './preparation.ts'
 
-export const AI_ANALYSIS_NOTICE = '「AI로 읽기」·「AI로 면접 질문 만들기」를 누르면 공고(이미지·글), 회사 이름, 지원 직무와 입력한 이력서·자기소개서 글을 외부 AI 제공자에 보내 분석해요. 이 서비스 서버에는 저장하지 않아요.'
+export const AI_ANALYSIS_NOTICE = '공고를 AI로 읽거나 「AI로 면접 질문 만들기」를 누르면 공고(이미지·글), 회사 이름, 지원 직무와 입력한 이력서·자기소개서 글을 외부 AI 제공자에 보내 분석해요. 외부 언어 분석에 동의한 계정만 보내고, 이 서비스 서버에는 저장하지 않아요. 동의는 마이페이지 처리 동의에서 철회할 수 있어요.'
 export const AI_ANALYSIS_WAITING = 'AI가 공고를 읽고 면접 질문을 만들고 있어요. 30초쯤 걸릴 수 있어요.'
 
 /** 서버(ai-worker QuestionPlan.Type)와 같은 이름. 이 순서가 실제 면접 흐름이자 화면에 보여 주는 순서다. */
@@ -121,6 +121,7 @@ export function chooseRole(current: string, autoFilled: string, analyzed: string
 
 /** 서버 오류 코드별로, 브라우저 처리로 돌아갈 때 보여 줄 짧은 이유. */
 export function analysisFallbackReason(code: string | undefined, status: number | undefined) {
+  if (code === 'CONSENT_REQUIRED') return '외부 언어 분석 동의가 없어서'
   if (code === 'RATE_LIMITED') return 'AI 분석 횟수를 다 써서'
   if (code === 'ANALYSIS_IN_PROGRESS') return '앞선 AI 분석이 아직 끝나지 않아'
   if (code === 'PAYLOAD_TOO_LARGE') return '이미지가 너무 커서'
@@ -128,4 +129,14 @@ export function analysisFallbackReason(code: string | undefined, status: number 
   if (code === 'ANALYSIS_TIMEOUT' || code === 'TimeoutError') return 'AI 분석이 늦어져서'
   if (status === 401) return '로그인이 끝나서'
   return 'AI 분석을 쓸 수 없어서'
+}
+
+/**
+ * 공고 이미지를 어떻게 읽을지. 서버 계정이 아니면 브라우저. 동의했으면 AI(실패하면 브라우저로 돌아감).
+ * 동의하지 않았으면 이 탭에서 거절하지 않은 동안 한 번 묻는다.
+ */
+export function postingReader(canUseAi: boolean, consent: { accepted: boolean } | null, declined: boolean): 'ai' | 'ask' | 'browser' {
+  if (!canUseAi) return 'browser'
+  if (consent?.accepted) return 'ai'
+  return declined ? 'browser' : 'ask'
 }

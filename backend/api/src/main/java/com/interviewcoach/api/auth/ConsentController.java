@@ -22,8 +22,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/v1/consents")
 class ConsentController {
-    private static final String POLICY = "v2.0";
-    private static final String RECORDING_POLICY = "video-storage-gcs-v1";
+    private static final String POLICY = ConsentVersions.POLICY;
     private static final List<String> PURPOSES = List.of("RECORDING_STORAGE", "EXTERNAL_STT", "EXTERNAL_LLM", "CHAT_AI");
     private final AuthMapper accounts;
     private final ConsentMapper store;
@@ -75,6 +74,6 @@ class ConsentController {
     }
 
     private static String version(String purpose) {
-        return "RECORDING_STORAGE".equals(purpose) ? RECORDING_POLICY : POLICY;
+        return ConsentVersions.of(purpose);
     }
 }
