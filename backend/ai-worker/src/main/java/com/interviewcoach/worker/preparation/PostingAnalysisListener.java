@@ -21,8 +21,11 @@ import tools.jackson.databind.json.JsonMapper;
  */
 public class PostingAnalysisListener {
     static final String QUEUE = "interview.preparation";
-    /** 모델 호출 제한 25초 + 이미지 자르기·응답 여유. 기한까지 이만큼 남지 않았으면 시작하지 않는다. */
-    static final long REQUIRED_MS = 27_000;
+    /**
+     * 공고 분석 모델 호출 제한({@link PreparationConfig#GENERATION_TIMEOUT}, 30초) + 이미지 자르기·응답 여유 1초.
+     * 기한(api 대기 35초)까지 이만큼 남지 않았으면 시작하지 않는다. 그래서 큐에서 4초 넘게 기다린 요청은 버린다.
+     */
+    static final long REQUIRED_MS = PreparationConfig.GENERATION_TIMEOUT.toMillis() + 1_000;
     private static final Logger log = LoggerFactory.getLogger(PostingAnalysisListener.class);
 
     private final Function<Request, Result> analyzer;
