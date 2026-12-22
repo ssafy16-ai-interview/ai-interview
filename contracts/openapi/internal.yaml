@@ -216,7 +216,7 @@ components:
           additionalProperties: { type: [number, string, integer, boolean] }
         rubric_version:
           type: string
-          description: 제안. 판정 규칙 버전 (예 nonverbal-v1). metric_definitions.definition_version 과 맞춘다.
+          description: 비언어 판정 규칙 버전 (예 nonverbal-v2). api 는 behavior_events.model_version 에 남긴다. 지표 정의 버전(metric_definitions.definition_version, nonverbal-v1)과는 따로 올린다. 규칙이 다른 답변끼리는 비언어 지표를 비교하지 않는다(C-44).
     ObservationQuality:
       type: object
       additionalProperties: false

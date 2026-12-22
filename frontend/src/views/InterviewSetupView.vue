@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import AppButton from '../components/AppButton.vue'
 import AppDialog from '../components/AppDialog.vue'
 import CameraPreview from '../components/CameraPreview.vue'
+import RecordingConsent from '../components/RecordingConsent.vue'
 import { EmailAuthError } from '../features/auth/emailApi'
 import { usePreviewAuth } from '../features/auth/preview'
 import { createMicCheck, levelPercent, watchAudioLevel, type MicCheck } from '../features/interview/audioLevel'
@@ -78,21 +79,6 @@ const requestingDevice = computed(() => practice.requesting.camera || practice.r
 const offDevices = computed(() => (Object.keys(deviceLabels) as (keyof typeof deviceLabels)[]).filter(device => !practice.devices[device]))
 const startDevicesLabel = computed(() => offDevices.value.length === 1 ? `${deviceLabels[offDevices.value[0]!]} 켜기` : '카메라·마이크 켜기')
 const fileInput = ref<HTMLInputElement>()
-
-// 동의 체크박스는 데스크톱에서 왼쪽 칸 아래에 있어 장치 켜기 버튼에서 보이지 않는다. 자동으로 체크하지는 않고 그 자리로 데려간다.
-const consentInput = useTemplateRef<HTMLInputElement>('consentInput')
-const consentHighlight = ref(false)
-let consentHighlightTimer: number | undefined
-function goToConsent() {
-  const input = consentInput.value
-  if (!input) return
-  const smooth = !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
-  input.scrollIntoView({ behavior: smooth ? 'smooth' : 'auto', block: 'center' })
-  input.focus({ preventScroll: true })
-  consentHighlight.value = true
-  window.clearTimeout(consentHighlightTimer)
-  consentHighlightTimer = window.setTimeout(() => { consentHighlight.value = false }, 2500)
-}
 
 // 권한 요청 창이 조용히 접히면 「권한 확인 중」에서 멈춘 것처럼 보이므로, 오래 걸리면 허용하는 곳을 알려 준다.
 const slowPermission = ref(false)
@@ -174,7 +160,6 @@ const question = computed(() => props.retry ? practice.result?.question ?? '' : 
 
 onBeforeUnmount(() => {
   disposed = true
-  window.clearTimeout(consentHighlightTimer)
   fileController.abort()
 })
 onMounted(async () => {
@@ -440,19 +425,6 @@ async function cancelPending() {
             <option v-for="(label, value) in previewScenarios" :key="value" :value="value">{{ label }}</option>
           </select>
         </label>
-        <div class="setup-consent" :class="{ 'is-highlighted': consentHighlight }">
-          <h3>촬영·처리 동의</h3>
-          <p v-if="storesVideo && mockVideo" class="muted">답변 영상과 음성은 개발 서버에 저장됩니다. 분석에는 합성 답변과 모의 피드백을 사용합니다.</p>
-          <p v-else-if="uploadingFile" class="muted">선택한 영상과 음성을 피드백을 위해 분석해요. 언어 평가를 위해 질문, 답변 전사, 말하기 지표를 외부 AI 제공자에 전송해요. 원본은 비공개 Google Cloud Storage에 저장되며 30일 동안 재생할 수 있어요.</p>
-          <p v-else-if="storesVideo" class="muted">답변 영상과 음성은 비공개 Google Cloud Storage에 전송됩니다.
-            촬영 중에는 서비스 분석 서버에서 영상과 음성을 처리해요. 언어 평가를 위해 질문, 답변 전사, 말하기 지표를 외부 AI 제공자에 전송해요.
-            저장한 영상은 30일 동안 재생할 수 있어요.</p>
-          <p v-else class="muted">미리보기 영상과 음성은 현재 탭에서만 재생됩니다.</p>
-          <label class="consent-choice"><input ref="consentInput" :checked="consentAccepted" type="checkbox"
-            :disabled="busy" @change="changeConsent"> {{ uploadingFile ? '선택한 영상의 저장과 분석에 동의합니다.' : storesVideo
-              ? '답변을 녹화하고 위와 같이 처리하는 데 동의합니다.'
-              : '카메라와 마이크로 답변을 녹화하는 데 동의합니다.' }}</label>
-        </div>
       </section>
 
       <section v-if="uploadingFile" class="panel">
@@ -464,6 +436,8 @@ async function cancelPending() {
         <p class="muted">영상과 소리가 함께 녹음된 5분 이하, {{ MAX_MP4_MIB }} MiB 이하의 MP4를 선택해 주세요.</p>
         <p v-if="checkingFile || filePhase" role="status">{{ checkingFile ? '영상 길이 확인 중' : filePhase }}</p>
         <progress v-if="filePhase === 'MP4 업로드 중'" :value="fileProgress" max="100" aria-label="MP4 업로드 진행률"></progress>
+        <RecordingConsent :checked="consentAccepted" :disabled="busy" :stores-video="storesVideo" :mock-video="mockVideo"
+          :uploading-file="uploadingFile" @change="changeConsent" />
       </section>
       <section v-else class="panel setup-camera" aria-labelledby="device-check-heading">
         <h2 id="device-check-heading">카메라·마이크 점검</h2>
@@ -497,13 +471,12 @@ async function cancelPending() {
             <p class="mic-check-state" :class="`is-${micCheck}`" role="status">{{ micCheckMessages[micCheck] }}</p>
           </div>
         </div>
+        <RecordingConsent :checked="consentAccepted" :disabled="busy" :stores-video="storesVideo" :mock-video="mockVideo"
+          :uploading-file="uploadingFile" @change="changeConsent" />
         <p class="setup-permission-hint" :class="{ 'is-on': slowPermission && requestingDevice }" role="status">{{ slowPermission && requestingDevice ? permissionWaitMessage : '' }}</p>
         <div v-if="!recovery.blocked && offDevices.length" class="actions">
           <AppButton :disabled="requestingDevice || !consentAccepted" @click="startDevices">{{ startDevicesLabel }}</AppButton>
-          <div v-if="!consentAccepted" class="setup-consent-hint">
-            <span class="muted">촬영·처리 동의에 체크해야 켤 수 있어요.</span>
-            <AppButton variant="text" @click="goToConsent">동의 항목으로 이동</AppButton>
-          </div>
+          <span v-if="!consentAccepted" class="muted">위 촬영·처리 동의에 체크해야 켤 수 있어요.</span>
         </div>
         <div v-if="recovery.blocked" class="device-recovery" role="group" aria-labelledby="device-recovery-heading">
           <h3 id="device-recovery-heading">{{ recovery.fileFallback ? '카메라 없이도 답변할 수 있어요' : '장치를 연결해야 이어갈 수 있어요' }}</h3>

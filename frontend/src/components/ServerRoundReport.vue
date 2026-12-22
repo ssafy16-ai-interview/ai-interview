@@ -83,6 +83,7 @@ const nonverbalComparisons = computed(() => (report.value?.metric_comparisons ??
 // 비언어 탭은 같은 질문에 바로 전에 답한 기록(같은 면접의 다시 답변 포함)과 비교한다(ReportComparisonJob.previousReport).
 // 한 줄 요약은 두지 않는다: 최소 관측 시간이 정해지지 않아 몇 초 관측한 분당 횟수도 단정하게 된다(DECISIONS).
 const nonverbalChangeRows = computed(() => nonverbalComparisons.value.map(nonverbalChangeRow))
+const nonverbalRulesChanged = computed(() => nonverbalComparisons.value.some(row => row.definition_changed))
 const nonverbalSkipped = computed(() => nonverbalChangeRows.value.some(row => row.previous == null || row.current == null))
 function metricValue(value: number | null, unit: string) {
   if (value === null) return '측정 못 함'
@@ -423,7 +424,7 @@ watch(() => [route.params.sessionId, route.params.roundNumber, refresh.value], a
                 <tbody>
                   <tr v-for="(row, index) in nonverbalComparisons" :key="row.metric_key">
                     <th scope="row">{{ row.label }}</th>
-                    <td>{{ metricValue(row.baseline_value, row.unit) }}</td>
+                    <td>{{ row.definition_changed ? '기준 바뀜' : metricValue(row.baseline_value, row.unit) }}</td>
                     <td>{{ metricValue(row.value, row.unit) }}</td>
                     <td>{{ formatChangeDifference(nonverbalChangeRows[index]) }}</td>
                   </tr>
@@ -431,6 +432,7 @@ watch(() => [route.params.sessionId, route.params.roundNumber, refresh.value], a
               </table>
             </div>
             <p v-if="nonverbalSkipped" class="muted">한쪽에서 측정하지 못했거나 측정 기준이 바뀐 지표는 비교하지 않아요.</p>
+            <p v-if="nonverbalRulesChanged" class="muted">이전 답변 뒤에 비언어 동작을 더 짧은 것까지 세도록 기준이 바뀌어, 「기준 바뀜」 지표는 이번 수치만 보여 드려요.</p>
             <p class="muted">횟수는 얼굴·손이 보인 시간 1분당, 미소·미간은 얼굴이 보인 시간 중 그 표정이 나온 비율이에요.
               좋아졌는지는 판단하지 않고 바뀐 수치만 보여 드려요.</p>
           </section>
