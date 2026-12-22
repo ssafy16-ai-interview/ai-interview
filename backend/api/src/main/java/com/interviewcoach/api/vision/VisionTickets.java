@@ -1,6 +1,7 @@
 package com.interviewcoach.api.vision;
 
 import com.interviewcoach.api.ApiResponses;
+import com.interviewcoach.api.auth.ConsentVersions;
 import com.interviewcoach.api.media.AnalysisVideoSource;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
@@ -25,6 +26,9 @@ import tools.jackson.databind.json.JsonMapper;
  * 촬영 중인 라운드에 vision {@code /ws/video} 입장권을 발급한다.
  * 형식은 vision/app/service/ticket.py 와 같다: base64url(JSON) + "." + base64url(HMAC-SHA256(JSON 부분)).
  * 브라우저가 주소가 아니라 첫 메시지로 보내므로 접근 로그에 남지 않는다.
+ * <p>
+ * 계정의 외부 전사 처리(EXTERNAL_STT) 동의가 지금 정책 버전이면 {@code external_stt: true} 를 싣는다. vision 은 이 값과
+ * 자기 기능 플래그(STT_GEMINI_FIX)가 모두 켜졌을 때만 답변 음성을 외부 AI 로 보내 전사 글을 고친다. 동의는 발급 시점 값이다.
  */
 @RestController
 @RequestMapping("/api/v1/rounds")
@@ -76,6 +80,9 @@ class VisionTickets {
             .put("exp", exp).put("input_revision", round.revision()).put("round_id", id).put("stream_id", stream);
         if (media != null) claims.put("media_id", media);
         if (progressive) claims.put("upload_bytes", uploadBytes).put("chunk_bytes", chunkBytes);
+        if (Boolean.TRUE.equals(store.externalSttAccepted(jwt.getSubject(), ConsentVersions.EXTERNAL_STT))) {
+            claims.put("external_stt", true);
+        }
         return ApiResponses.success(200, new Ticket(sign(json.writeValueAsBytes(claims)), stream, round.revision(),
             Instant.ofEpochSecond(exp), "/ws/video"));
     }

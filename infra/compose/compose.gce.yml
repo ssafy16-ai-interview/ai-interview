@@ -114,6 +114,11 @@ services:
       VISION_TICKET_SECRET: ${VISION_TICKET_SECRET:-}
       API_BASE_URL: http://api:8080
       INTERNAL_API_TOKEN: ${INTERNAL_API_TOKEN:-}
+      # 외부 전사 보정(AI-01 12차, vision/app/stt/gemini_fix.py). 기본 꺼짐. 켜도 계정이 외부 전사 처리에
+      # 동의한 답변만 GMS 경유 Gemini 로 보낸다. 키는 GMS 키(OPENAI_API_KEY)와 같다
+      STT_GEMINI_FIX: ${STT_GEMINI_FIX:-false}
+      STT_GEMINI_TIMEOUT_S: ${STT_GEMINI_TIMEOUT_S:-20}
+      GMS_KEY: ${OPENAI_API_KEY:-}
     depends_on:
       api:
         condition: service_healthy

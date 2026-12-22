@@ -35,7 +35,7 @@ const consents = ref<Consent[]>([])
 const consentError = ref('')
 const consentPending = ref(false)
 const consentNames: Record<string, string> = {
-  RECORDING_STORAGE: '녹화 영상 저장', EXTERNAL_STT: '외부 전사 처리',
+  RECORDING_STORAGE: '녹화 영상 저장', EXTERNAL_STT: '외부 전사 처리(답변 음성으로 전사 보정)',
   EXTERNAL_LLM: '외부 언어 분석(답변 평가·공고 AI 읽기)', CHAT_AI: '면접 보고서 기반 AI 응답',
 }
 const socialNames: Record<string, string> = { GOOGLE: 'Google', NAVER: '네이버', KAKAO: '카카오' }

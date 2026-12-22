@@ -3,6 +3,9 @@
 브라우저 WebSocket 은 헤더를 못 붙이고, 주소에 토큰을 넣으면 접근 로그에 남는다.
 그래서 연결 직후 첫 메시지로 입장권을 받는다. 형식은 base64url(JSON 내용) + "." + base64url(HMAC-SHA256).
 비밀값은 api 와 vision 만 안다(VISION_TICKET_SECRET). 형식은 승규 확인 후 확정한다.
+
+선택 값 external_stt(bool): 발급 때 계정의 외부 전사 처리(EXTERNAL_STT) 동의가 지금 정책 버전으로 켜져 있으면 true.
+true 일 때만 답변 음성을 외부 AI 로 보내 전사 글을 고친다(app/stt/gemini_fix.py). 없거나 false 면 보내지 않는다.
 """
 
 from __future__ import annotations
@@ -63,6 +66,8 @@ def verify(ticket: str, secret: bytes, now: float | None = None) -> dict:
             uuid.UUID(str(claims[k]))
         except ValueError as e:
             raise TicketError(f"{k} 가 uuid 가 아니다") from e
+    if "external_stt" in claims and type(claims["external_stt"]) is not bool:
+        raise TicketError("external_stt 는 true/false")
     if "upload_bytes" in claims or "chunk_bytes" in claims:
         size, chunk_size = claims.get("upload_bytes"), claims.get("chunk_bytes")
         if ("media_id" not in claims or type(size) is not int or not 1 <= size <= MAX_FILE_BYTES
