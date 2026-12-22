@@ -15,6 +15,7 @@ import {
   drawQuestion, postingReader, questionShortfall, remainingQuestions, reviewNotice, typeSummary, type PostingQuestion,
 } from '../features/interview/postingAnalysis'
 import { readLlmConsent, recordLlmConsent, type LlmConsent } from '../features/interview/llmConsent'
+import { firstBatchCount } from '../features/interview/questionFill'
 import { useInterviewPractice } from '../features/interview/practice'
 
 const router = useRouter()
@@ -82,10 +83,13 @@ watch(() => practice.preparation, () => {
 
 const hasInput = computed(() => Object.values(practice.preparation).some(value => value.trim()))
 const questionGroups = computed(() => groupQuestions(analysis.value?.questions ?? []))
-const shortfall = computed(() => analysis.value?.requested_count
-  ? questionShortfall(analysis.value.requested_count, analysis.value.planned_count ?? analysis.value.requested_count,
-    analysis.value.questions.length)
-  : '')
+// 나머지 질문을 만드는 중이거나 실패했으면 그 줄이 대신 알리므로 「N개 중 2개만」은 보이지 않는다.
+const shortfall = computed(() => {
+  const value = analysis.value
+  if (!value?.requested_count) return ''
+  const planned = value.planned_count ?? value.requested_count
+  return questionShortfall(value.requested_count, planned, practice.questionFill ? planned : value.questions.length)
+})
 const reviewed = computed(() => reviewNotice(analysis.value?.review_status))
 const practiced = (question: PostingQuestion) => practice.practicedQuestions.includes(question.question)
 
@@ -253,7 +257,10 @@ async function analyzeWithAi(source: { file: File; append: boolean } | null) {
   fileStatus.value = AI_ANALYSIS_WAITING
   const before = { ...practice.preparation }
   const autoRole = lastSuggestion
+  const types = [...practice.questionTypes]
   try {
+    // 서버는 사용자마다 분석을 한 번에 1건만 받으므로 앞선 나머지 질문 요청이 끝나기를 기다린다(끝나면 지금 목록에 붙는다).
+    await practice.questionFillSettled()
     let basePosting = before.posting
     let images: string[] = []
     if (source) {
@@ -262,12 +269,14 @@ async function analyzeWithAi(source: { file: File; append: boolean } | null) {
       images = prepared.images
       basePosting = mergePostingText(source.append ? before.posting : '', prepared.text, source.append)
     }
+    const planned = plannedQuestionCount(practice.questionCount, images.length > 0)
     const { requestPostingAnalysis } = await import('../features/interview/postingAnalysisApi')
+    // 먼저 2개만 만들어 바로 연습할 수 있게 하고, 나머지는 아래에서 이미지 없이 뒤에서 만든다(questionFill.ts).
     const result = await requestPostingAnalysis({
       role: before.role.trim() === autoRole ? '' : before.role.trim(),
       company: before.company.trim(),
-      question_types: [...practice.questionTypes],
-      question_count: practice.questionCount,
+      question_types: types,
+      question_count: firstBatchCount(planned),
       posting_text: basePosting,
       resume_text: before.introduction,
       images,
@@ -288,8 +297,15 @@ async function analyzeWithAi(source: { file: File; append: boolean } | null) {
     analysis.value = {
       ...result,
       requested_count: practice.questionCount,
-      planned_count: plannedQuestionCount(practice.questionCount, images.length > 0),
+      planned_count: planned,
     }
+    practice.fillQuestions({
+      role: role.trim(),
+      company: before.company.trim(),
+      posting_text: posting,
+      resume_text: before.introduction,
+      question_types: types,
+    })
     chosenQuestion.value = nextQuestionIndex(result.questions, [])
     if (images.length) readBy.value = 'ai'
     fileStatus.value = images.length ? 'AI가 공고를 읽고 면접 질문을 만들었어요.' : 'AI가 면접 질문을 만들었어요.'
@@ -479,8 +495,13 @@ function proceed(role: string, question = '', hidden = false) {
           <h3>실전 면접</h3>
           <p>{{ typeSummary(aiQuestions) }} 준비됐어요.</p>
           <p class="muted" role="status">{{ aiQuestions.length }}문항 중 {{ remaining }}문항 남음</p>
+          <p v-if="practice.questionFill === 'filling'" class="muted" role="status">나머지 질문 만드는 중…</p>
+          <p v-if="practice.questionFill === 'failed'" class="form-error preparation-fill-failed" role="alert">
+            나머지 질문을 만들지 못했어요
+            <AppButton variant="text" @click="practice.retryQuestionFill()">다시 만들기</AppButton>
+          </p>
           <p v-if="remaining" class="muted">질문은 녹화 직전에 공개돼요.</p>
-          <p v-else class="muted">모두 연습했어요. 「AI로 면접 질문 만들기」로 새로 만들어 주세요.</p>
+          <p v-else-if="practice.questionFill !== 'filling'" class="muted">모두 연습했어요. 「AI로 면접 질문 만들기」로 새로 만들어 주세요.</p>
           <p v-if="shortfall" class="muted">{{ shortfall }}</p>
           <details v-if="practicedList.length" class="preparation-review">
             <summary>연습한 질문 ({{ practicedList.length }})</summary>
@@ -497,6 +518,11 @@ function proceed(role: string, question = '', hidden = false) {
           <legend><h3>질문 고르기</h3></legend>
           <p v-if="reviewed" class="muted">{{ reviewed }}</p>
           <p v-if="shortfall" class="muted" role="status">{{ shortfall }}</p>
+          <p v-if="practice.questionFill === 'filling'" class="muted" role="status">나머지 질문 만드는 중…</p>
+          <p v-if="practice.questionFill === 'failed'" class="form-error preparation-fill-failed" role="alert">
+            나머지 질문을 만들지 못했어요
+            <AppButton variant="text" @click="practice.retryQuestionFill()">다시 만들기</AppButton>
+          </p>
           <div v-for="group in questionGroups" :key="group.type" class="preparation-question-group" role="group"
             :aria-labelledby="`question-group-${group.type}`">
             <h4 :id="`question-group-${group.type}`">{{ group.label }} <span class="muted">{{ group.items.length }}개</span></h4>

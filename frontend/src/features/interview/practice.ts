@@ -1,9 +1,10 @@
 import { defineStore } from 'pinia'
-import { computed, reactive, ref, shallowReactive, watch } from 'vue'
+import { computed, reactive, ref, shallowReactive, toRaw, watch } from 'vue'
 import { getLanguageExample, nonverbalExample, NONVERBAL_PREVIEW_DELAY_MS } from './exampleFeedback.ts'
 import type { InterviewPreparation } from './preparation.ts'
 import { DEFAULT_QUESTION_COUNT, DEFAULT_QUESTION_TYPES, withPracticed, type PostingAnalysis, type QuestionType } from './postingAnalysis.ts'
 import { previewPhase, type PreviewScenario } from './capture.ts'
+import { appendQuestions, remainingRequest } from './questionFill.ts'
 
 export const ANSWER_LIMIT_SECONDS = 300
 // 카메라 촬영 답변 시간은 이 네 가지 중에서만 고른다. MP4 업로드는 영상 길이로 정하므로 ANSWER_LIMIT_SECONDS까지 허용한다.
@@ -20,6 +21,22 @@ export const sampleQuestions = [
   '예상하지 못한 문제를 해결했던 경험을 이야기해 주세요.',
   '최근에 배운 것을 실제 과제에 적용했던 경험을 이야기해 주세요.',
 ] as const
+
+/** 나머지 질문 요청에 쓰는 값. 첫 응답으로 채운 공고 글·직무를 쓰고 이미지는 보내지 않는다. */
+export interface QuestionFillInput {
+  role: string
+  company: string
+  posting_text: string
+  resume_text: string
+  /** 사용자가 고른 유형(전체 계획의 몫을 다시 계산한다). */
+  question_types: QuestionType[]
+}
+export type QuestionFillRequest = (input: QuestionFillInput & { question_count: number; images: string[] }, signal: AbortSignal) => Promise<PostingAnalysis>
+
+async function requestFill(...args: Parameters<QuestionFillRequest>) {
+  const { requestPostingAnalysis } = await import('./postingAnalysisApi')
+  return requestPostingAnalysis(...args)
+}
 
 export type DeviceError = 'permission' | 'missing' | 'unavailable' | 'unsupported' | 'ended'
 export const deviceLabels = { camera: '카메라', microphone: '마이크' } as const
@@ -137,6 +154,64 @@ export const useInterviewPractice = defineStore('interview-practice', () => {
     preparedAnalysis.value = null
     practicedQuestions.value = []
   }, { flush: 'sync' })
+
+  /**
+   * 나머지 질문 만들기(questionFill.ts). 화면을 옮겨 다녀도(설정·면접실·보고서) 이어지도록 store 에 둔다.
+   * '' 없음·끝남, 'filling' 만드는 중, 'failed' 실패(「다시 만들기」로 이 부분만 다시 보낸다).
+   */
+  const questionFill = ref<'' | 'filling' | 'failed'>('')
+  let fillJob: { analysis: PostingAnalysis; input: QuestionFillInput; request: QuestionFillRequest } | null = null
+  // 서버는 사용자마다 분석을 한 번에 1건만 받고, 화면이 요청을 끊어도 모델 호출이 끝나야 풀린다. 그래서 버린 요청도
+  // 끊지 않고 결과만 버리며, 다음 「AI로 면접 질문 만들기」는 이 요청이 끝난 뒤 보낸다(questionFillSettled).
+  let fillSettled: Promise<void> = Promise.resolve()
+
+  function cancelQuestionFill() {
+    fillJob = null
+    questionFill.value = ''
+  }
+
+  // 질문 목록이 다른 것으로 바뀌면(입력 수정·다시 만들기·로그아웃·다른 계정) 늦게 온 결과를 쓰지 않는다.
+  watch(preparedAnalysis, value => {
+    if (fillJob && toRaw(value) !== fillJob.analysis) cancelQuestionFill()
+  }, { flush: 'sync' })
+
+  function runQuestionFill(job: NonNullable<typeof fillJob>) {
+    const next = remainingRequest(job.input.question_types, job.analysis.planned_count ?? job.analysis.questions.length, job.analysis.questions)
+    if (!next) {
+      cancelQuestionFill()
+      return
+    }
+    questionFill.value = 'filling'
+    fillSettled = (async () => {
+      try {
+        const more = await job.request({ ...job.input, ...next, images: [] }, new AbortController().signal)
+        if (fillJob !== job || toRaw(preparedAnalysis.value) !== job.analysis) return
+        fillJob = null
+        questionFill.value = ''
+        preparedAnalysis.value = appendQuestions(job.analysis, more)
+      } catch {
+        if (fillJob === job) questionFill.value = 'failed'
+      }
+    })()
+  }
+
+  /** 지금 질문 목록(첫 2개)에 모자란 질문을 뒤에서 만든다. 만들 것이 없으면 아무것도 하지 않는다. */
+  function fillQuestions(input: QuestionFillInput, request: QuestionFillRequest = requestFill) {
+    cancelQuestionFill()
+    const analysis = preparedAnalysis.value
+    if (!analysis) return
+    fillJob = { analysis: toRaw(analysis), input: { ...input, question_types: [...input.question_types] }, request }
+    runQuestionFill(fillJob)
+  }
+
+  function retryQuestionFill() {
+    if (fillJob && questionFill.value === 'failed') runQuestionFill(fillJob)
+  }
+
+  /** 앞서 보낸 나머지 질문 요청이 끝날 때까지 기다린다(결과를 버린 요청 포함). 실패해도 던지지 않는다. */
+  function questionFillSettled() {
+    return fillSettled
+  }
   const preparationConfirmed = ref(false)
   const practiceRole = ref('')
   const preparedQuestion = ref('')
@@ -389,6 +464,7 @@ export const useInterviewPractice = defineStore('interview-practice', () => {
 
   return { stream, devices, devicesReady, requesting, deviceErrors, chosenDevices, chooseDevice, recordingStream, question, answerLimit, serverRound, result, rounds, sessionFinished, savedSessionId,
     preparation, preparationConfirmed, practiceRole, preparedQuestion, preparedAnalysis, practicedQuestions, questionTypes, questionCount, postingAiDeclined, questionPreview, preparedHidden, markPracticed, recordingConsent, scenario, kind, recordingUrl, analysisReady,
+    questionFill, fillQuestions, retryQuestionFill, questionFillSettled,
     followupsUsed, totalSeconds, pendingFollowup, nextFollowup, startDevice, stopDevice, stopDevices, begin,
     completeAnswer, prepareFollowup, cancelFollowupPreview, startFollowup, cancelAnswer, finishSession, reset,
     pendingRetry, canRetry, prepareRetry, startRetry, startAnalysis, analysisPhase, retryAnalysis, openAnalysis, resetRecording }
