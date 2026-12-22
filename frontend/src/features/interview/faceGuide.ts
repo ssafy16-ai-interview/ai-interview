@@ -1,3 +1,5 @@
+import type { StatusTone } from './statusTone'
+
 // 녹화 전 미리보기에서 얼굴이 점선 타원 안에 있는지 판정한다. 검출(MediaPipe)은 faceDetector.ts가 맡고,
 // 여기서는 얼굴 상자 → 화면 좌표 → 판정 → 깜빡임 방지까지를 순수 함수로 둔다.
 //
@@ -28,11 +30,15 @@ export interface Box { x: number; y: number; width: number; height: number }
 export type FaceFit = 'inside' | 'off-center' | 'too-far' | 'too-close' | 'missing'
 
 export const faceFitMessages: Record<FaceFit, string> = {
-  inside: '얼굴이 점선 안에 있어요.',
-  'off-center': '얼굴을 점선 안으로 옮겨 주세요.',
-  'too-far': '카메라에 조금 더 가까이 앉아 주세요.',
-  'too-close': '카메라에서 조금 떨어져 앉아 주세요.',
-  missing: '얼굴이 보이지 않아요. 카메라를 정면으로 보고 점선 안에 앉아 주세요.',
+  inside: '좋아요. 지금 자세를 유지해 주세요',
+  'off-center': '얼굴을 점선 가운데로 옮겨 주세요',
+  'too-far': '카메라에 조금 더 가까이 앉아 주세요',
+  'too-close': '카메라에서 조금 떨어져 앉아 주세요',
+  missing: '얼굴이 보이지 않아요. 카메라 정면을 봐 주세요',
+}
+// 점선 색과 상태 표시 색. 안이면 초록, 고칠 수 있으면 주황, 얼굴이 없으면 빨강.
+export const faceFitTones: Record<FaceFit, StatusTone> = {
+  inside: 'good', 'off-center': 'fix', 'too-far': 'fix', 'too-close': 'fix', missing: 'bad',
 }
 
 // 영상 픽셀 좌표의 상자를 미리보기 요소 좌표로 옮긴다. 미리보기는 object-fit: contain에 좌우 반전이다(styles.css).

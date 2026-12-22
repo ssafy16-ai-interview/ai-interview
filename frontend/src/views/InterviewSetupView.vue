@@ -5,11 +5,14 @@ import AppButton from '../components/AppButton.vue'
 import AppDialog from '../components/AppDialog.vue'
 import CameraPreview from '../components/CameraPreview.vue'
 import RecordingConsent from '../components/RecordingConsent.vue'
+import StatusPill from '../components/StatusPill.vue'
 import { EmailAuthError } from '../features/auth/emailApi'
 import { usePreviewAuth } from '../features/auth/preview'
-import { createMicCheck, levelPercent, watchAudioLevel, type MicCheck } from '../features/interview/audioLevel'
+import {
+  SPEECH_LEVEL_PERCENT, createMicCheck, isSpeechLevel, levelPercent, micCheckMessages, micCheckTones, watchAudioLevel, type MicCheck,
+} from '../features/interview/audioLevel'
 import { previewScenarios } from '../features/interview/capture'
-import { faceFitMessages, type FaceFit } from '../features/interview/faceGuide'
+import { faceFitMessages, faceFitTones, type FaceFit } from '../features/interview/faceGuide'
 import { analyzeOriginal } from '../features/interview/liveVision'
 import { activeDeviceId, useDeviceList } from '../features/interview/mediaDevices'
 import { preparedQuestionInfo } from '../features/interview/postingAnalysis'
@@ -108,22 +111,28 @@ const faceFit = ref<FaceFit | null>(null)
 const micLevel = ref(0)
 const micCheck = ref<MicCheck>('listening')
 const micMeter = ref(false)
-const micCheckMessages: Record<MicCheck, string> = {
-  listening: '아무 말이나 해 보세요.',
-  heard: '소리가 들려요.',
-  silent: '소리가 안 들려요. 음소거를 풀거나 다른 마이크를 골라 주세요.',
-}
+const micSpeech = ref(false)
+// 마이크는 켜졌는데 1초가 지나도 소리 크기를 못 읽으면(브라우저가 오디오를 멈춰 둠) 아무것도 안 보이는 대신 알린다.
+const micUnreadable = ref(false)
 watch(() => practice.devices.microphone, (stream, _, onCleanup) => {
   micLevel.value = 0
   micCheck.value = 'listening'
   micMeter.value = false
+  micSpeech.value = false
+  micUnreadable.value = false
   if (!stream) return
   try {
     const check = createMicCheck(performance.now())
+    const startedAt = performance.now()
     const stop = watchAudioLevel(stream, (db, now) => {
-      if (db === null) return
+      if (db === null) {
+        if (!micMeter.value && now - startedAt >= 1000) micUnreadable.value = true
+        return
+      }
       micMeter.value = true
+      micUnreadable.value = false
       micLevel.value = levelPercent(db)
+      micSpeech.value = isSpeechLevel(db)
       micCheck.value = check.feed(db, now)
     })
     onCleanup(stop)
@@ -468,8 +477,8 @@ async function cancelPending() {
           <template #title>연습 전 미리보기</template>
         </CameraPreview>
         <div v-if="practice.stream" class="setup-framing">
+          <p class="face-fit" role="status"><StatusPill v-if="faceFit" :tone="faceFitTones[faceFit]">{{ faceFitMessages[faceFit] }}</StatusPill></p>
           <p class="muted">점선 안에 얼굴, 화면 아래에 양손이 보이게 앉아 주세요.</p>
-          <p class="face-fit" :class="faceFit && (faceFit === 'inside' ? 'is-inside' : 'is-outside')" role="status">{{ faceFit ? faceFitMessages[faceFit] : '' }}</p>
         </div>
         <p v-if="!recorderAvailable" class="form-error" role="alert">이 브라우저에서는 녹화를 지원하지 않아요.</p>
         <div v-for="(label, device) in deviceLabels" :key="device" class="setup-device">
@@ -487,11 +496,16 @@ async function cancelPending() {
               <option v-for="option in deviceChoices[device]" :key="option.id" :value="option.id">{{ option.label }}</option>
             </select>
           </label>
-          <div v-if="device === 'microphone' && practice.devices.microphone && micMeter" class="mic-check">
-            <div class="mic-meter" role="meter" aria-label="마이크 소리 크기" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="micLevel">
+          <div v-if="device === 'microphone' && practice.devices.microphone" class="mic-check">
+            <!-- 기준선(세로 금)을 넘으면 말소리로 센다. 넘는 동안 막대가 초록으로 바뀐다. -->
+            <div v-if="micMeter" class="mic-meter" :class="{ 'is-speech': micSpeech }" :style="{ '--speech-at': `${SPEECH_LEVEL_PERCENT}%` }"
+              role="meter" aria-label="마이크 소리 크기" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="micLevel">
               <span :style="{ inlineSize: `${micLevel}%` }"></span>
             </div>
-            <p class="mic-check-state" :class="`is-${micCheck}`" role="status">{{ micCheckMessages[micCheck] }}</p>
+            <p class="mic-check-state" role="status">
+              <StatusPill v-if="micMeter" :tone="micCheckTones[micCheck]" :icon="micCheck === 'silent' ? 'mic-off' : undefined">{{ micCheckMessages[micCheck] }}</StatusPill>
+              <StatusPill v-else-if="micUnreadable" tone="fix">소리 크기를 읽지 못했어요. 화면을 한 번 눌러 주세요</StatusPill>
+            </p>
           </div>
         </div>
         <RecordingConsent :checked="consentAccepted" :disabled="busy" :stores-video="storesVideo" :mock-video="mockVideo"

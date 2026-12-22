@@ -4,7 +4,7 @@ import { useRouter } from 'vue-router'
 import AppButton from '../components/AppButton.vue'
 import CameraPreview from '../components/CameraPreview.vue'
 import { EmailAuthError } from '../features/auth/emailApi'
-import { createSilenceWatch, watchAudioLevel } from '../features/interview/audioLevel'
+import { createSilenceWatch, levelPercent, meterBars, watchAudioLevel } from '../features/interview/audioLevel'
 import { recordAnswer } from '../features/interview/capture'
 import {
   COUNTDOWN_SECONDS, formatTime, inTimeWarning, remainingSeconds, useInterviewPractice,
@@ -46,26 +46,52 @@ const uploadController = new AbortController()
 let vision: Awaited<ReturnType<typeof prepareVision>> | undefined
 let disposed = false
 
-// 녹화 중 마이크에 말소리가 한동안 없으면 녹화를 멈추지 않고 경고만 한다. 소리가 돌아오면 바로 사라진다.
+// 마이크 소리 크기를 카운트다운부터 작은 막대로 보이고, 녹화 중 말소리가 한동안 없으면 녹화를 멈추지 않고
+// 영상 위에 경고를 띄운다. 소리가 돌아오면 바로 사라진다. 12-22 시연에서는 경고가 영상 아래(노트북 화면에서는
+// 스크롤해야 보이는 곳)에 떠서 무음 녹화를 알아채지 못했다.
 const silent = ref(false)
 const silenceWarning = computed(() => silent.value && phase.value === 'recording')
-let stopSilenceWatch: (() => void) | undefined
-function watchSilence(startedAt: number) {
+const micLevel = ref(0)
+const micBars = computed(() => meterBars(micLevel.value))
+const micWatching = ref(false)
+// 1초 넘게 소리 크기를 못 읽으면(브라우저가 오디오를 멈춰 둠) 무음 경고도 못 하므로 막대에 그 사실을 보인다.
+const micUnreadable = ref(false)
+const showMicLevel = computed(() => micWatching.value && ['countdown', 'starting', 'recording'].includes(phase.value))
+let silence: ReturnType<typeof createSilenceWatch> | undefined
+let stopLevelWatch: (() => void) | undefined
+function watchLevel() {
   const microphone = practice.devices.microphone
-  if (!microphone || stopSilenceWatch) return
+  if (!microphone || stopLevelWatch) return
+  let unread = 0
   try {
-    const silence = createSilenceWatch(startedAt)
-    stopSilenceWatch = watchAudioLevel(microphone, (db, now) => {
-      if (db !== null) silent.value = silence.feed(db, now)
+    stopLevelWatch = watchAudioLevel(microphone, (db, now) => {
+      if (db === null) {
+        if (++unread >= 10) micUnreadable.value = true
+        return
+      }
+      unread = 0
+      micUnreadable.value = false
+      micLevel.value = levelPercent(db)
+      if (silence) silent.value = silence.feed(db, now)
     })
+    micWatching.value = true
   } catch {
-    // WebAudio를 쓸 수 없으면 경고 없이 녹화만 한다.
+    // WebAudio를 쓸 수 없으면 막대와 경고 없이 녹화만 한다.
   }
 }
-function endSilenceWatch() {
-  stopSilenceWatch?.()
-  stopSilenceWatch = undefined
+function watchSilence(startedAt: number) {
+  silence = createSilenceWatch(startedAt)
   silent.value = false
+  watchLevel()
+}
+function endSilenceWatch() {
+  stopLevelWatch?.()
+  stopLevelWatch = undefined
+  silence = undefined
+  silent.value = false
+  micWatching.value = false
+  micUnreadable.value = false
+  micLevel.value = 0
 }
 
 // 시작 전 3초 동안 질문을 다시 보며 생각할 수 있게 한다. 이 동안에는 서버 촬영 시작·녹화·실시간 분석을 하지 않고,
@@ -238,7 +264,10 @@ function failDevice() {
   practice.stopDevices()
 }
 
-onMounted(() => { void startCountdown() })
+onMounted(() => {
+  watchLevel()
+  void startCountdown()
+})
 
 onUnmounted(() => {
   disposed = true
@@ -274,6 +303,22 @@ onUnmounted(() => {
             <template #title>{{ recordingStopped ? '촬영을 마쳤어요' : hidePreview ? '미리보기를 숨겼어요' : '카메라가 꺼졌어요' }}</template>
             {{ recordingStopped ? '카메라가 꺼졌어요.' : hidePreview && practice.stream ? '카메라는 켜져 있어요.' : '설정 화면에서 다시 켜 주세요.' }}
           </CameraPreview>
+          <div class="sound-alert-slot" role="alert">
+            <div v-if="silenceWarning" class="sound-alert">
+              <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                <path d="M12 3a3 3 0 0 0-3 3v5a3 3 0 0 0 5.1 2.1M15 10V6a3 3 0 0 0-5.7-1.3" />
+                <path d="M5.5 11a6.5 6.5 0 0 0 10.4 5.2M18.5 11a6.4 6.4 0 0 1-.6 2.7M12 17.5V21M3 3l18 18" />
+              </svg>
+              <p><strong>현재 소리가 입력되지 않고 있어요</strong><span>마이크를 확인해 주세요</span></p>
+            </div>
+          </div>
+          <span v-if="showMicLevel" class="room-mic" :class="{ 'is-unknown': micUnreadable, 'is-quiet': silenceWarning }">
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21" /></svg>
+            <span v-if="micUnreadable" class="room-mic__note">소리 확인 안 됨 · 화면을 눌러 주세요</span>
+            <span v-else class="room-mic__bars" role="meter" aria-label="마이크 소리 크기" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="micLevel">
+              <span v-for="bar in 5" :key="bar" class="room-mic__bar" :class="{ 'is-on': bar <= micBars }"></span>
+            </span>
+          </span>
           <div v-if="phase === 'countdown'" class="countdown-overlay">
             <span :key="countdown" class="countdown-number" aria-hidden="true">{{ countdown || 1 }}</span>
             <p>곧 녹화를 시작해요</p>
@@ -289,7 +334,6 @@ onUnmounted(() => {
             {{ hidePreview ? '미리보기 보이기' : '미리보기 숨기기' }}
           </AppButton>
         </div>
-        <p class="silence-warning" :class="{ 'is-on': silenceWarning }" role="status">{{ silenceWarning ? '소리가 안 들려요. 마이크를 확인해 주세요.' : '' }}</p>
         <p v-if="captureError" class="form-error" role="alert">{{ captureError }}</p>
         <p v-if="visionWarning" class="muted" role="status">실시간 분석 일부가 빠졌어요. 영상은 그대로 저장할 수 있어요.</p>
         <progress v-if="phase === 'uploading'" :value="uploadProgress" max="100" aria-label="영상 조각 전송 진행률"></progress>
@@ -338,7 +382,54 @@ onUnmounted(() => {
   .countdown-key { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .countdown-number { animation: none; }
+  .countdown-number, .sound-alert { animation: none; }
+  .room-mic__bar { transition: none; }
+}
+/* 무음 경고는 사용자가 보고 있는 영상 위에 띄운다. 글자·아이콘으로도 같은 뜻을 준다. */
+.sound-alert-slot { position: absolute; inset: 12px 12px auto; z-index: 2; display: grid; justify-items: center; pointer-events: none; }
+.sound-alert {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  max-inline-size: 100%;
+  padding: 12px 18px 12px 14px;
+  border-radius: 12px;
+  background: #a7322c;
+  box-shadow: 0 6px 18px rgb(0 0 0 / .28);
+  color: white;
+  animation: sound-alert-in .25s ease-out both;
+}
+.sound-alert svg { flex: none; inline-size: 30px; block-size: 30px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.sound-alert p { display: grid; gap: 1px; line-height: 1.3; }
+.sound-alert strong { font-size: clamp(1rem, 1.9vw, 1.2rem); }
+.sound-alert span { color: #fde3df; font-size: .9rem; font-weight: 600; }
+@keyframes sound-alert-in { from { opacity: 0; transform: translateY(-6px); } }
+/* 영상 왼쪽 아래의 작은 마이크 막대. 소리가 들어오면 칸이 켜진다. */
+.room-mic {
+  position: absolute;
+  inset-inline-start: 12px;
+  inset-block-end: 12px;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 6px 11px 6px 8px;
+  border-radius: 999px;
+  background: rgb(18 32 25 / .78);
+  color: white;
+}
+.room-mic svg { inline-size: 18px; block-size: 18px; margin-inline-end: 3px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+.room-mic__bar { inline-size: 5px; block-size: 14px; border-radius: 2px; background: rgb(255 255 255 / .28); transition: background-color 90ms linear; }
+.room-mic__bar.is-on { background: #6ee796; }
+.room-mic.is-quiet { background: #a7322c; }
+.room-mic__bars { display: inline-flex; gap: 3px; }
+.room-mic__note { font-size: .85rem; font-weight: 700; }
+.room-mic.is-unknown { background: #8a4b00; }
+@media (max-width: 600px) {
+  .sound-alert-slot { inset: 8px 8px auto; }
+  .sound-alert { gap: 9px; padding: 9px 12px 9px 10px; }
+  .sound-alert svg { inline-size: 24px; block-size: 24px; }
+  .room-mic { inset-inline-start: 8px; inset-block-end: 8px; }
 }
 .timer-panel.is-warning .timer-text { color: #a62424; }
 .timer-warning { margin-top: 4px; color: #a62424; font-size: .88rem; font-weight: 700; }

@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
-  HEARD_MS, PRECHECK_SILENT_MS, RECORDING_SILENT_MS, SPEECH_DBFS, createMicCheck, createSilenceWatch, levelPercent, rmsDbfs,
+  FIRST_SOUND_MS, HEARD_MS, PRECHECK_SILENT_MS, RECORDING_SILENT_MS, SPEECH_DBFS, SPEECH_LEVEL_PERCENT, createMicCheck, createSilenceWatch,
+  isSpeechLevel, levelPercent, meterBars, micCheckMessages, micCheckTones, rmsDbfs,
 } from '../src/features/interview/audioLevel.ts'
 
 const SPEECH = -25 // 측정한 합성 음성 중앙값 근처
@@ -60,14 +61,45 @@ test('one loud sample after a stalled timer does not pass the pre-check', () => 
   assert.equal(check.feed(SPEECH, 3200), 'heard')
 })
 
-test('recording warning appears after the silent time and clears as soon as sound returns', () => {
+test('a recording that never had sound warns early, before the pause limit', () => {
+  assert.ok(FIRST_SOUND_MS < RECORDING_SILENT_MS)
   const watch = createSilenceWatch(0)
-  assert.equal(feedEvery(watch, -Infinity, 100, RECORDING_SILENT_MS - 100), false)
-  assert.equal(watch.feed(-Infinity, RECORDING_SILENT_MS), true)
-  assert.equal(watch.feed(NOISE, RECORDING_SILENT_MS + 5000), true)
-  assert.equal(watch.feed(SPEECH, RECORDING_SILENT_MS + 5100), false)
-  assert.equal(watch.feed(-Infinity, RECORDING_SILENT_MS + 5200), false)
-  assert.equal(watch.feed(-Infinity, RECORDING_SILENT_MS * 2 + 5100), true)
+  assert.equal(feedEvery(watch, -Infinity, 100, FIRST_SOUND_MS - 100), false)
+  assert.equal(watch.feed(-Infinity, FIRST_SOUND_MS), true)
+  // 잡음만으로는 꺼지지 않고, 말소리가 들어오면 바로 꺼진다
+  assert.equal(watch.feed(NOISE, FIRST_SOUND_MS + 5000), true)
+  assert.equal(watch.feed(SPEECH, FIRST_SOUND_MS + 5100), false)
+})
+
+test('after speech the warning waits for the longer pause limit and clears as soon as sound returns', () => {
+  const watch = createSilenceWatch(0)
+  watch.feed(SPEECH, 1000)
+  assert.equal(feedEvery(watch, -Infinity, 1100, 1000 + RECORDING_SILENT_MS - 100), false)
+  assert.equal(watch.feed(-Infinity, 1000 + RECORDING_SILENT_MS), true)
+  assert.equal(watch.feed(NOISE, 1000 + RECORDING_SILENT_MS + 5000), true)
+  assert.equal(watch.feed(SPEECH, 1000 + RECORDING_SILENT_MS + 5100), false)
+  assert.equal(watch.feed(-Infinity, 1000 + RECORDING_SILENT_MS + 5200), false)
+  assert.equal(watch.feed(-Infinity, 1000 + RECORDING_SILENT_MS * 2 + 5100), true)
+})
+
+test('mic states have their own sentence and tone so color is not the only signal', () => {
+  assert.equal(new Set(Object.values(micCheckMessages)).size, 3)
+  assert.match(micCheckMessages.heard, /잘 들려요/)
+  assert.match(micCheckMessages.silent, /들리지 않아요/)
+  assert.deepEqual(micCheckTones, { listening: 'wait', heard: 'good', silent: 'bad' })
+})
+
+test('the meter marks the speech threshold and the room bars show any sound', () => {
+  assert.equal(SPEECH_LEVEL_PERCENT, levelPercent(SPEECH_DBFS))
+  assert.ok(isSpeechLevel(SPEECH))
+  assert.ok(!isSpeechLevel(NOISE))
+  assert.ok(!isSpeechLevel(-Infinity))
+  assert.equal(meterBars(0), 0)
+  assert.equal(meterBars(Number.NaN), 0)
+  assert.equal(meterBars(1), 1)
+  assert.equal(meterBars(levelPercent(SPEECH)), 4)
+  assert.equal(meterBars(100), 5)
+  assert.equal(meterBars(250), 5)
 })
 
 test('pauses shorter than the silent time while answering never warn', () => {

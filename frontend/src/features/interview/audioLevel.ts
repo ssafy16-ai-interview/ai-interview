@@ -1,3 +1,5 @@
+import type { StatusTone } from './statusTone'
+
 // 마이크 소리 크기(RMS dBFS)로 녹화 전 점검과 녹화 중 무음 경고를 정한다. 판정은 순수 함수로 두고,
 // 브라우저에서 소리를 읽는 부분(watchAudioLevel)만 WebAudio에 기댄다.
 //
@@ -12,6 +14,10 @@ export const HEARD_MS = 500
 export const PRECHECK_SILENT_MS = 8000
 // 녹화 중 말소리가 이 시간 넘게 이어서 없으면 경고한다. 생각하느라 잠깐 멈추는 정도로는 뜨지 않게 길게 잡았다.
 export const RECORDING_SILENT_MS = 10_000
+// 녹화를 시작한 뒤 말소리가 한 번도 없으면 이보다 일찍 경고한다. 질문은 3초 카운트다운 동안 이미 봤고,
+// 처음부터 소리가 없으면 마이크 문제일 가능성이 커서다(12-22 시연: 19초 답변이 전부 무음이었는데 알아채지 못함).
+// 안내 시점이며 측정값이 아니다.
+export const FIRST_SOUND_MS = 6000
 // 소리 크기 막대의 바닥과 꼭대기(dBFS). 막대가 말소리에서 절반 넘게 차도록 고른 표시용 범위다.
 const MAX_STEP_MS = 250
 const METER_FLOOR_DBFS = -70
@@ -33,6 +39,23 @@ export function levelPercent(db: number) {
 
 export type MicCheck = 'listening' | 'heard' | 'silent'
 
+export const micCheckMessages: Record<MicCheck, string> = {
+  listening: '아무 말이나 해 보세요',
+  heard: '소리가 잘 들려요',
+  silent: '소리가 들리지 않아요. 마이크를 확인해 주세요',
+}
+export const micCheckTones: Record<MicCheck, StatusTone> = { listening: 'wait', heard: 'good', silent: 'bad' }
+
+// 지금 들어오는 소리가 말소리 기준을 넘는지. 소리 크기 막대 색과 기준선에 쓴다.
+export const isSpeechLevel = (db: number) => db >= SPEECH_DBFS
+export const SPEECH_LEVEL_PERCENT = levelPercent(SPEECH_DBFS)
+
+// 녹화 화면의 작은 소리 막대(count칸) 중 켤 칸 수. 소리가 조금이라도 있으면 한 칸은 켜서 「들어오고 있음」을 보인다.
+export function meterBars(percent: number, count = 5) {
+  if (!(percent > 0)) return 0
+  return Math.max(1, Math.min(count, Math.round(percent / 100 * count)))
+}
+
 // 녹화 전 점검. 말소리 크기가 HEARD_MS만큼 쌓이면 통과하고, 한 번 통과하면 마이크를 바꿀 때까지 유지한다.
 // 통과 전 PRECHECK_SILENT_MS가 지나면 'silent'가 되지만 그 뒤에 소리가 잡히면 통과로 바뀐다.
 export function createMicCheck(startedAt: number) {
@@ -53,19 +76,25 @@ export function createMicCheck(startedAt: number) {
   }
 }
 
-// 녹화 중 무음 경고. 마지막으로 말소리가 잡힌 뒤 RECORDING_SILENT_MS가 지나면 true, 소리가 돌아오면 바로 false.
+// 녹화 중 무음 경고. 시작 뒤 말소리가 한 번도 없으면 FIRST_SOUND_MS, 한 번이라도 있었으면 마지막 말소리 뒤
+// RECORDING_SILENT_MS가 지나면 true, 소리가 돌아오면 바로 false.
 export function createSilenceWatch(startedAt: number) {
   let lastSound = startedAt
+  let heard = false
   return {
     feed(db: number, now: number) {
-      if (db >= SPEECH_DBFS) lastSound = now
-      return now - lastSound >= RECORDING_SILENT_MS
+      if (db >= SPEECH_DBFS) {
+        lastSound = now
+        heard = true
+      }
+      return now - lastSound >= (heard ? RECORDING_SILENT_MS : FIRST_SOUND_MS)
     },
   }
 }
 
 // 마이크 스트림의 소리 크기를 interval마다 알린다. AudioContext가 실행되지 않으면(자동 재생 정책 등) 소리를 잴 수 없으므로
-// 무음으로 오해하지 않게 null을 넘긴다. 돌려준 함수를 부르면 멈춘다.
+// 무음으로 오해하지 않게 null을 넘긴다. 이때 화면은 「소리를 읽지 못함」을 보여야 한다(아무것도 안 보이면 경고가
+// 조용히 사라진다). 사용자가 화면을 누르거나 키를 누르면 다시 깨운다. 돌려준 함수를 부르면 멈춘다.
 export function watchAudioLevel(stream: MediaStream, onLevel: (db: number | null, now: number) => void, interval = 100) {
   const context = new AudioContext()
   const analyser = context.createAnalyser()
@@ -73,7 +102,10 @@ export function watchAudioLevel(stream: MediaStream, onLevel: (db: number | null
   const source = context.createMediaStreamSource(stream)
   source.connect(analyser)
   const buffer = new Float32Array(analyser.fftSize)
-  void context.resume().catch(() => {})
+  const resume = () => { if (context.state === 'suspended') void context.resume().catch(() => {}) }
+  resume()
+  window.addEventListener('pointerdown', resume, true)
+  window.addEventListener('keydown', resume, true)
   const timer = window.setInterval(() => {
     const now = performance.now()
     if (context.state !== 'running') {
@@ -85,6 +117,8 @@ export function watchAudioLevel(stream: MediaStream, onLevel: (db: number | null
   }, interval)
   return () => {
     window.clearInterval(timer)
+    window.removeEventListener('pointerdown', resume, true)
+    window.removeEventListener('keydown', resume, true)
     source.disconnect()
     void context.close().catch(() => {})
   }
