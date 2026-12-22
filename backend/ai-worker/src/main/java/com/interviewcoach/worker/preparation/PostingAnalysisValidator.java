@@ -4,23 +4,32 @@ import com.interviewcoach.worker.feedback.PromptGuard;
 import com.interviewcoach.worker.preparation.PostingAnalysisMessages.Question;
 import com.interviewcoach.worker.preparation.PostingAnalysisMessages.Raw;
 import com.interviewcoach.worker.preparation.PostingAnalysisMessages.Result;
+import com.interviewcoach.worker.preparation.QuestionPlan.Type;
 import java.text.Normalizer;
 import java.util.ArrayList;
+import java.util.EnumMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
  * 모델이 준 공고 분석을 코드가 거른다(AGENTS.md 2절: LLM 출력은 서버가 검증한다).
  * <ul>
- *   <li>직무·요건·근거 문장은 공고 글에 실제로 있어야 한다(공백·기호를 뺀 글자로 비교).</li>
- *   <li>질문은 존댓말로 끝나고, 공고·이력서에 없는 숫자나 연락처·주소를 넣지 않는다.</li>
+ *   <li>직무·요건·근거 문장은 공고 글에 실제로 있어야 한다(공백·기호를 뺀 글자로 비교). 직무 질문은 공고가 있으면
+ *       요건·근거 문장이 반드시 있어야 하고, 다른 유형은 근거가 없어도 되지만 적었다면 공고에 있어야 한다.</li>
+ *   <li>질문은 존댓말로 끝나고, 공고·이력서·회사 이름·직무에 없는 숫자나 연락처·주소를 넣지 않는다.</li>
  *   <li>이력서가 없으면 지원자 경험을 아는 것처럼 묻는 질문("~하셨다고 했는데")을 버린다. 이력서가 있어도
  *       그런 질문은 이력서에 실제로 있는 문장을 근거로 들어야 남긴다.</li>
+ *   <li>채용 공정성: 출신지·가족·혼인·출산·나이·외모·종교·정치 성향·재산·성별·병력을 묻는 질문을 버린다
+ *       (채용절차법 제4조의3, 고용정책기본법 제7조).</li>
+ *   <li>공고에 없는 회사 사실(매출·연혁·순위 등)을 회사·압박 질문에 넣거나, 모욕·인신공격 말을 쓴 질문을 버린다.</li>
+ *   <li>유형마다 정한 개수(quota)까지만 남기고, 화면에는 실제 면접 순서(자기소개 → 회사 → 직무 → 인성 → 압박)로 준다.</li>
  * </ul>
  * 이미지에서 옮긴 posting_text 자체가 이미지와 같은지는 코드가 확인할 수 없다. 화면이 옮긴 글을 보여 주고
  * 사용자가 고칠 수 있게 한다.
@@ -28,10 +37,10 @@ import java.util.regex.Pattern;
 final class PostingAnalysisValidator {
     static final int TEXT_LIMIT = 16_000;
     static final int ROLE_LIMIT = 80;
+    static final int COMPANY_LIMIT = 50;
     static final int MAX_ROLES = 5;
     static final int MAX_REQUIREMENTS = 8;
     static final int REQUIREMENT_LIMIT = 300;
-    static final int QUESTIONS = 3;
     static final int QUESTION_LIMIT = 200;
     static final int EVIDENCE_LIMIT = 300;
 
@@ -45,18 +54,47 @@ final class PostingAnalysisValidator {
         "(?i)https?://|www\\.|[\\p{L}\\p{N}._%+-]+@[\\p{L}\\p{N}.-]+\\.[\\p{L}]{2,}|\\d{2,4}-\\d{3,4}-\\d{4}");
     private static final Pattern DIGITS = Pattern.compile("\\d+");
     private static final Pattern BULLET = Pattern.compile("^(?:[-*•·▪◦■□◎○●※]|\\d+[.)])\\s*");
+    /**
+     * 채용에서 묻지 않는 사생활·차별 사유. 채용절차법 제4조의3(용모·키·체중, 출신지역·혼인여부·재산, 가족의
+     * 학력·직업·재산)과 고용정책기본법 제7조(성별, 신앙, 연령, 신체조건, 출신지역, 혼인·임신, 병력 등)를 따른다.
+     * "서비스 장애"처럼 직무 말과 겹치는 낱말(장애)은 넣지 않았다.
+     */
+    private static final Pattern FORBIDDEN_TOPIC = Pattern.compile(
+        "출신\\s*(지역|지|도|학교)|고향|어디\\s*출신|본적|결혼|혼인|미혼|기혼|배우자|남자\\s*친구|여자\\s*친구|애인|연애"
+            + "|출산|임신|자녀|아이를?\\s*(낳|가질|가지)|육아\\s*계획|나이|연세|연령|몇\\s*살|생년|외모|용모|키(가|는)\\s*몇|체중|몸무게"
+            + "|종교|신앙|교회|성당|사찰|정치|지지\\s*(하는\\s*)?정당|투표|선거|부모|아버지|어머니|형제|자매|가족|집안|재산"
+            + "|성별|여자(라서|이니까|로서)|남자(라서|이니까|로서)|병력|지병|건강\\s*상태");
+    /**
+     * 회사에 대한 사실 주장에 쓰이는 말. 회사·압박 질문에 이 말이 있는데 공고·회사 이름에 없으면 모델이 지어낸
+     * 사실로 보고 버린다. 직무·인성 질문은 "출시 경험"처럼 일반 낱말로 쓰는 일이 많아 보지 않는다.
+     */
+    private static final Pattern COMPANY_FACT = Pattern.compile(
+        "매출|영업\\s*이익|순이익|시가\\s*총액|점유율|상장|설립|창립|창업|연혁|본사|지사|계열사|자회사|인수\\s*합병|합병"
+            + "|투자\\s*유치|시리즈\\s*[a-zA-Z]|임직원|직원\\s*수|1위|최초|선두|업계\\s*최고|대표\\s*(제품|서비스)|주력\\s*(제품|사업|서비스)|수상");
+    /** 압박 질문도 인격을 깎는 말은 쓰지 않는다. */
+    private static final Pattern HOSTILE = Pattern.compile(
+        "멍청|바보|한심|무능|쓸모\\s*없|형편\\s*없|수준\\s*(이\\s*)?(낮|이하)|주제에|창피|부끄럽지|뻔뻔|게을러|머리가\\s*나쁘|거짓말");
 
     private PostingAnalysisValidator() {
     }
 
+    /** 예전 요청(직무 질문 3개) 그대로. */
     static Result validate(Raw raw, String requestedRole, String postingInput, String resume, boolean hasImages,
                            String model, String promptVersion) {
+        return validate(raw, requestedRole, "", postingInput, resume, hasImages, QuestionPlan.LEGACY, model,
+            promptVersion);
+    }
+
+    static Result validate(Raw raw, String requestedRole, String company, String postingInput, String resume,
+                           boolean hasImages, QuestionPlan plan, String model, String promptVersion) {
         if (raw == null) return Result.failed("EMPTY_RESPONSE");
         String transcribed = hasImages ? clean(raw.posting_text()) : "";
         if (hasImages && transcribed.isEmpty()) return Result.failed("EMPTY_POSTING");
         if (transcribed.length() > TEXT_LIMIT) transcribed = transcribed.substring(0, TEXT_LIMIT);
         String posting = normalize(Objects.requireNonNullElse(postingInput, "") + "\n" + transcribed);
-        if (posting.isEmpty()) return Result.failed("EMPTY_POSTING");
+        String requested = Objects.requireNonNullElse(requestedRole, "").strip();
+        String companyName = Objects.requireNonNullElse(company, "").strip();
+        if (posting.isEmpty() && requested.isEmpty() && companyName.isEmpty()) return Result.failed("EMPTY_POSTING");
         String resumeText = Objects.requireNonNullElse(resume, "").strip();
         String resumeNormalized = normalize(resumeText);
 
@@ -67,7 +105,6 @@ final class PostingAnalysisValidator {
             if (roles.size() == MAX_ROLES) break;
         }
         String role;
-        String requested = Objects.requireNonNullElse(requestedRole, "").strip();
         if (!requested.isEmpty()) {
             role = requested.length() <= ROLE_LIMIT ? requested : requested.substring(0, ROLE_LIMIT);
         } else {
@@ -89,43 +126,90 @@ final class PostingAnalysisValidator {
             if (seen.add(normalize(value))) requirements.add(value);
         }
 
-        String corpus = posting + resumeNormalized;
-        List<Question> questions = new ArrayList<>();
+        Context context = new Context(posting, normalize(companyName), posting + resumeNormalized
+            + normalize(companyName) + normalize(role), resumeText, resumeNormalized);
+        Map<Type, List<Question>> byType = new EnumMap<>(Type.class);
+        Map<String, Integer> reasons = new TreeMap<>();
         Set<String> asked = new LinkedHashSet<>();
         int droppedQuestions = 0;
         for (Question q : nonNull(raw.questions())) {
-            Question checked = question(q, posting, corpus, resumeText, resumeNormalized);
-            if (checked == null || questions.size() == QUESTIONS || !asked.add(normalize(checked.question()))) {
+            Type type = typeOf(q, plan);
+            Check check = type == null ? new Check(null, "type") : check(q, type, context);
+            String reason = check.reason();
+            if (reason == null && !asked.add(normalize(check.question().question()))) reason = "duplicate";
+            if (reason == null && byType.getOrDefault(type, List.of()).size() >= plan.quota(type)) reason = "over_quota";
+            if (reason != null) {
                 droppedQuestions++;
+                reasons.merge(reason, 1, Integer::sum);
                 continue;
             }
-            questions.add(checked);
+            byType.computeIfAbsent(type, ignored -> new ArrayList<>()).add(check.question());
         }
+        List<Question> questions = new ArrayList<>();
+        byType.values().forEach(questions::addAll);
         return new Result("OK", null, transcribed, List.copyOf(roles), role, requirements, questions,
-            droppedRequirements, droppedQuestions, model, promptVersion);
+            droppedRequirements, droppedQuestions, model, promptVersion, Map.copyOf(reasons));
     }
 
-    /** 통과하면 다듬은 질문, 아니면 null. */
+    /** 고른 유형이 하나뿐이면 유형 꼬리표가 없어도 그 유형으로 본다(v1 프롬프트 출력). 고르지 않은 유형은 null. */
+    private static Type typeOf(Question q, QuestionPlan plan) {
+        Type type = q == null ? null : Type.of(q.type());
+        if (type == null && q != null && (q.type() == null || q.type().isBlank()) && plan.quotas().size() == 1) {
+            type = plan.quotas().keySet().iterator().next();
+        }
+        return type != null && plan.quota(type) > 0 ? type : null;
+    }
+
+    /** 예전 검사(직무 질문). 통과하면 다듬은 질문, 아니면 null. */
     static Question question(Question q, String posting, String corpus, String resume, String resumeNormalized) {
-        if (q == null) return null;
+        return check(q, Type.JOB, new Context(posting, "", corpus, resume, resumeNormalized)).question();
+    }
+
+    record Context(String posting, String company, String corpus, String resume, String resumeNormalized) {
+    }
+
+    /** question 이 null 이면 reason 이 버린 이유다. */
+    record Check(Question question, String reason) {
+        static Check drop(String reason) {
+            return new Check(null, reason);
+        }
+    }
+
+    static Check check(Question q, Type type, Context c) {
+        if (q == null) return Check.drop("format");
         String text = clean(q.question()).replaceAll("\\s+", " ");
         String requirement = bulletless(q.requirement());
         String evidence = bulletless(q.evidence());
         String resumeEvidence = bulletless(q.resume_evidence());
-        if (text.isEmpty() || text.codePointCount(0, text.length()) > QUESTION_LIMIT) return null;
-        if (!POLITE_END.matcher(text.replaceAll("[\"'”’)\\s]+$", "")).find()) return null;
-        if (CONTACT.matcher(text).find() || PromptGuard.suspicious(text) || PromptGuard.suspicious(evidence)) return null;
+        if (text.isEmpty() || text.codePointCount(0, text.length()) > QUESTION_LIMIT) return Check.drop("format");
+        if (!POLITE_END.matcher(text.replaceAll("[\"'”’)\\s]+$", "")).find()) return Check.drop("informal");
+        if (CONTACT.matcher(text).find()) return Check.drop("contact");
+        if (PromptGuard.suspicious(text) || PromptGuard.suspicious(evidence)) return Check.drop("injection");
+        if (FORBIDDEN_TOPIC.matcher(text).find()) return Check.drop("forbidden_topic");
+        if (HOSTILE.matcher(text).find()) return Check.drop("hostile");
         // 공고·이력서에 없는 숫자(경력 연수, 인원, 성과 수치)를 질문이 만들어 내지 않았는지 본다
         Matcher digits = DIGITS.matcher(text);
         while (digits.find()) {
-            if (!corpus.contains(digits.group())) return null;
+            if (!c.corpus().contains(digits.group())) return Check.drop("number");
         }
-        if (requirement.isEmpty() || requirement.length() > REQUIREMENT_LIMIT || !contains(posting, requirement, 4)) return null;
-        if (evidence.isEmpty() || evidence.length() > EVIDENCE_LIMIT || !contains(posting, evidence, 6)) return null;
-        boolean resumeBacked = !resume.isEmpty() && !resumeEvidence.isEmpty()
-            && resumeEvidence.length() <= EVIDENCE_LIMIT && contains(resumeNormalized, resumeEvidence, 6);
-        if (PRESUPPOSES.matcher(text).find() && !resumeBacked) return null;
-        return new Question(text, requirement, evidence, resumeBacked ? resumeEvidence : "");
+        Matcher facts = COMPANY_FACT.matcher(type == Type.COMPANY || type == Type.PRESSURE ? text : "");
+        while (facts.find()) {
+            String word = normalize(facts.group());
+            if (!c.posting().contains(word) && !c.company().contains(word)) return Check.drop("company_fact");
+        }
+        boolean needsEvidence = type == Type.JOB && !c.posting().isEmpty();
+        if (needsEvidence || !requirement.isEmpty()) {
+            if (requirement.isEmpty() || requirement.length() > REQUIREMENT_LIMIT
+                || !contains(c.posting(), requirement, 4)) return Check.drop("requirement");
+        }
+        if (needsEvidence || !evidence.isEmpty()) {
+            if (evidence.isEmpty() || evidence.length() > EVIDENCE_LIMIT
+                || !contains(c.posting(), evidence, 6)) return Check.drop("evidence");
+        }
+        boolean resumeBacked = !c.resume().isEmpty() && !resumeEvidence.isEmpty()
+            && resumeEvidence.length() <= EVIDENCE_LIMIT && contains(c.resumeNormalized(), resumeEvidence, 6);
+        if (PRESUPPOSES.matcher(text).find() && !resumeBacked) return Check.drop("presupposition");
+        return new Check(new Question(text, requirement, evidence, resumeBacked ? resumeEvidence : "", type.code), null);
     }
 
     /** 공백·기호를 빼고 소문자로 만든 글자. 줄바꿈·글머리표·띄어쓰기가 달라도 같은 문장으로 본다. */

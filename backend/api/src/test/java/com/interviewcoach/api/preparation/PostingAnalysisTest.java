@@ -97,6 +97,38 @@ class PostingAnalysisTest {
     }
 
     @Test
+    void forwardsCompanyQuestionTypesAndCountAndAllowsCompanyAlone() throws Exception {
+        var controller = controller(ok(), 20);
+        controller.analyze(user("u1"), request(Map.of("company", " 가상전자 ", "role", "",
+            "question_types", List.of("company", "pressure", "company"), "question_count", 8)));
+        controller.analyze(user("u2"), request(Map.of("posting_text", "공고 본문")));
+
+        Map<?, ?> first = sent.get(0);
+        assertThat(first.get("company")).isEqualTo("가상전자");
+        assertThat(first.get("question_types")).isEqualTo(List.of("company", "pressure"));
+        assertThat(first.get("question_count")).isEqualTo(8);
+        // 예전 화면처럼 유형·개수를 보내지 않으면 worker 가 직무 질문 3개로 다룬다
+        assertThat(sent.get(1).get("question_types")).isNull();
+        assertThat(sent.get(1).get("question_count")).isNull();
+    }
+
+    @Test
+    void rejectsUnknownTypesBadCountsAndLongCompanyNames() {
+        var controller = controller(ok(), 20);
+        assertFailure(() -> controller.analyze(user("u1"), request(Map.of("posting_text", "공고",
+            "question_types", List.of("job", "family")))), 422, "INVALID_INPUT");
+        assertFailure(() -> controller.analyze(user("u1"), request(Map.of("posting_text", "공고",
+            "question_types", List.of()))), 422, "INVALID_INPUT");
+        assertFailure(() -> controller.analyze(user("u1"), request(Map.of("posting_text", "공고",
+            "question_count", 9))), 422, "INVALID_INPUT");
+        assertFailure(() -> controller.analyze(user("u1"), request(Map.of("posting_text", "공고",
+            "question_count", 0))), 422, "INVALID_INPUT");
+        assertFailure(() -> controller.analyze(user("u1"), request(Map.of("company", "가".repeat(51)))),
+            422, "INVALID_INPUT");
+        assertThat(sent).isEmpty();
+    }
+
+    @Test
     void limitsCallsPerUserPerHour() throws Exception {
         var controller = controller(ok(), 2);
         controller.analyze(user("u1"), request(Map.of("posting_text", "공고 본문")));

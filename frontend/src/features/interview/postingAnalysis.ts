@@ -2,11 +2,30 @@
 // 서버(ai-worker)가 요건·근거 문장이 공고에 실제로 있는지 검증한 결과만 받는다. 여기서는 모양만 다시 확인한다.
 import { PREPARATION_TEXT_LIMIT, ROLE_LIMIT } from './preparation.ts'
 
-export const AI_ANALYSIS_NOTICE = '「AI로 읽기」·「AI로 면접 질문 만들기」를 누르면 공고(이미지·글)와 입력한 이력서·자기소개서 글을 외부 AI 제공자에 보내 분석해요. 이 서비스 서버에는 저장하지 않아요.'
+export const AI_ANALYSIS_NOTICE = '「AI로 읽기」·「AI로 면접 질문 만들기」를 누르면 공고(이미지·글), 회사 이름, 지원 직무와 입력한 이력서·자기소개서 글을 외부 AI 제공자에 보내 분석해요. 이 서비스 서버에는 저장하지 않아요.'
 export const AI_ANALYSIS_WAITING = 'AI가 공고를 읽고 면접 질문을 만들고 있어요. 30초쯤 걸릴 수 있어요.'
-export const QUESTION_COUNT = 3
+
+/** 서버(ai-worker QuestionPlan.Type)와 같은 이름. 이 순서가 실제 면접 흐름이자 화면에 보여 주는 순서다. */
+export const QUESTION_TYPES = [
+  { code: 'intro', label: '자기소개', hint: '자기소개, 직무를 고른 계기, 강점' },
+  { code: 'company', label: '회사·지원동기', hint: '왜 이 회사·직무인지, 입사 후 목표' },
+  { code: 'job', label: '직무', hint: '공고 요건에 묶인 지식·경험·상황 질문' },
+  { code: 'personality', label: '인성', hint: '협업, 갈등, 실패와 배운 점' },
+  { code: 'pressure', label: '압박', hint: '반박·약점·곤란한 가정. 존댓말로 묻고 모욕하지 않아요' },
+] as const
+export type QuestionType = typeof QUESTION_TYPES[number]['code']
+export const DEFAULT_QUESTION_TYPES: QuestionType[] = ['intro', 'company', 'job', 'personality']
+/** 큰 공고 캡처는 질문 3개에 21초가 걸려(docs/research) 모델 제한 25초 안에 들도록 8개까지 둔다. */
+export const QUESTION_COUNT_MIN = 1
+export const QUESTION_COUNT_MAX = 8
+export const DEFAULT_QUESTION_COUNT = 5
+
+function questionType(value: unknown): QuestionType {
+  return QUESTION_TYPES.find(type => type.code === value)?.code ?? 'job'
+}
 
 export interface PostingQuestion {
+  type: QuestionType
   question: string
   requirement: string
   evidence: string
@@ -29,7 +48,7 @@ function texts(value: unknown, limit: number, count: number) {
   return Array.isArray(value) ? value.map(item => text(item, limit)).filter(Boolean).slice(0, count) : []
 }
 
-/** 서버 응답을 화면이 쓰는 모양으로 바꾼다. 빈 질문은 버리고 최대 3개만 둔다. */
+/** 서버 응답을 화면이 쓰는 모양으로 바꾼다. 빈 질문은 버리고 최대 8개만 둔다. */
 export function readPostingAnalysis(data: unknown): PostingAnalysis {
   const value = (data ?? {}) as Record<string, unknown>
   const questions = Array.isArray(value.questions) ? value.questions : []
@@ -41,13 +60,29 @@ export function readPostingAnalysis(data: unknown): PostingAnalysis {
     questions: questions.map(item => {
       const q = (item ?? {}) as Record<string, unknown>
       return {
+        type: questionType(q.type),
         question: text(q.question, 300),
         requirement: text(q.requirement, 350),
         evidence: text(q.evidence, 350),
         resume_evidence: text(q.resume_evidence, 350),
       }
-    }).filter(q => q.question).slice(0, QUESTION_COUNT),
+    }).filter(q => q.question).slice(0, QUESTION_COUNT_MAX),
   }
+}
+
+/** 유형별로 묶는다. index 는 analysis.questions 안의 자리(고르기 값)다. 빈 유형은 뺀다. */
+export function groupQuestions(questions: PostingQuestion[]) {
+  return QUESTION_TYPES.map(type => ({
+    type: type.code,
+    label: type.label,
+    items: questions.map((question, index) => ({ question, index })).filter(item => item.question.type === type.code),
+  })).filter(group => group.items.length)
+}
+
+/** 아직 연습하지 않은 첫 질문(면접 순서). 모두 연습했으면 첫 질문. */
+export function nextQuestionIndex(questions: PostingQuestion[], practiced: readonly string[]) {
+  const ordered = groupQuestions(questions).flatMap(group => group.items)
+  return (ordered.find(item => !practiced.includes(item.question.question)) ?? ordered[0])?.index ?? 0
 }
 
 /** 이미지에서 옮긴 공고 글을 지금 본문에 합친다. 붙여넣기(append)는 이어 붙이고, 파일 선택은 바꿔 넣는다. */

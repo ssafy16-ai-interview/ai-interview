@@ -195,6 +195,19 @@ button { cursor: pointer; }
 .preparation-question > span { display: grid; gap: 4px; min-width: 0; }
 .preparation-question .muted { font-size: .875rem; }
 .preparation-question-text { font-weight: 600; }
+.preparation-question-group { display: grid; gap: 8px; }
+.preparation-question-group h4 { margin: 6px 0 0; font-size: 1rem; }
+.preparation-question-group h4 .muted { font-weight: 400; font-size: .875rem; }
+.preparation-question-done { justify-self: start; padding: 1px 8px; border-radius: 999px; background: var(--soft); color: var(--muted); font-size: .8125rem; }
+.preparation-options { display: grid; gap: 10px; margin: 0; padding: 14px 16px; border: 1px solid var(--border); border-radius: var(--radius); min-width: 0; }
+.preparation-options legend { padding: 0 4px; font-weight: 600; }
+.preparation-options p { margin: 0; }
+.preparation-types { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 8px; }
+.preparation-type { display: flex; gap: 8px; align-items: flex-start; cursor: pointer; }
+.preparation-type input { width: 18px; height: 18px; margin-top: 2px; accent-color: var(--brand); flex: 0 0 auto; }
+.preparation-type > span { display: grid; gap: 2px; min-width: 0; }
+.preparation-type .muted { font-size: .8125rem; }
+.preparation-count { max-width: 160px; }
 .history-rounds { display: grid; gap: 12px; padding: 0; margin: 20px 0 0; list-style: none; }
 .history-session-heading, .history-rounds li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px 24px; }
 .history-session-heading { align-items: start; }

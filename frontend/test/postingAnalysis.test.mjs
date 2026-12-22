@@ -1,18 +1,18 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { analysisFallbackReason, chooseRole, mergePostingText, readPostingAnalysis } from '../src/features/interview/postingAnalysis.ts'
+import { analysisFallbackReason, chooseRole, groupQuestions, mergePostingText, nextQuestionIndex, readPostingAnalysis } from '../src/features/interview/postingAnalysis.ts'
 
-test('reads the server analysis defensively and keeps at most three questions', () => {
+test('reads the server analysis defensively and keeps at most eight questions', () => {
   const question = { question: ' Spring API 구조를 설명해 주세요. ', requirement: 'Spring 경험', evidence: 'Spring 경험', resume_evidence: null }
   const result = readPostingAnalysis({
     posting_text: ' 공고 ', roles: ['백엔드', 3, ''], role: '백엔드', requirements: ['Spring 경험', null],
-    questions: [question, { question: '' }, question, question, question],
+    questions: [question, { question: '' }, ...Array(9).fill(question)],
   })
   assert.equal(result.posting_text, '공고')
   assert.deepEqual(result.roles, ['백엔드'])
   assert.deepEqual(result.requirements, ['Spring 경험'])
-  assert.equal(result.questions.length, 3)
-  assert.deepEqual(result.questions[0], { question: 'Spring API 구조를 설명해 주세요.', requirement: 'Spring 경험', evidence: 'Spring 경험', resume_evidence: '' })
+  assert.equal(result.questions.length, 8)
+  assert.deepEqual(result.questions[0], { type: 'job', question: 'Spring API 구조를 설명해 주세요.', requirement: 'Spring 경험', evidence: 'Spring 경험', resume_evidence: '' })
   assert.deepEqual(readPostingAnalysis(null), { posting_text: '', roles: [], role: '', requirements: [], questions: [] })
 })
 
@@ -35,4 +35,17 @@ test('explains why it fell back to the browser', () => {
   assert.equal(analysisFallbackReason('TimeoutError', undefined), 'AI 분석이 늦어져서')
   assert.equal(analysisFallbackReason('ANALYSIS_UNAVAILABLE', 503), 'AI 분석을 쓸 수 없어서')
   assert.equal(analysisFallbackReason(undefined, 401), '로그인이 끝나서')
+})
+
+test('groups questions by type in interview order and picks the next unpracticed one', () => {
+  const q = (type, question) => ({ type, question, requirement: '', evidence: '', resume_evidence: '' })
+  const questions = [q('job', '직무 1'), q('intro', '자기소개'), q('pressure', '압박'), q('job', '직무 2')]
+  const groups = groupQuestions(questions)
+  assert.deepEqual(groups.map(group => group.label), ['자기소개', '직무', '압박'])
+  assert.deepEqual(groups[1].items.map(item => item.index), [0, 3])
+  assert.equal(readPostingAnalysis({ questions: [{ question: '질문이에요?', type: 'family' }] }).questions[0].type, 'job')
+  assert.equal(nextQuestionIndex(questions, []), 1)
+  assert.equal(nextQuestionIndex(questions, ['자기소개', '직무 1']), 3)
+  assert.equal(nextQuestionIndex(questions, questions.map(item => item.question)), 1)
+  assert.equal(nextQuestionIndex([], []), 0)
 })

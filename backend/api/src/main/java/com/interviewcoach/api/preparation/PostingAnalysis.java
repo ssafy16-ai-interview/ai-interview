@@ -25,7 +25,9 @@ import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * 면접 사전정보: 공고 이미지·글(+선택한 이력서 글)을 ai-worker 의 LLM 으로 읽고 직무·요건·면접 질문 3개를 받는다.
+ * 면접 사전정보: 공고 이미지·글(+선택한 이력서 글, 회사 이름)을 ai-worker 의 LLM 으로 읽고 직무·요건과
+ * 사용자가 고른 유형(자기소개·회사·직무·인성·압박)·개수(1~8)의 면접 질문을 받는다. 유형·개수를 보내지 않으면
+ * 예전처럼 직무 질문 3개다.
  * <p>
  * 사용자가 화면에서 외부 AI 전송 안내를 보고 동작을 눌렀을 때만 불린다. 이미지·글은 RabbitMQ 메시지로만 넘기고
  * DB·파일·로그에 남기지 않는다. 요건·근거 문장이 공고에 있는지는 ai-worker 가 검증한 결과를 그대로 전한다.
@@ -36,6 +38,12 @@ import tools.jackson.databind.json.JsonMapper;
 class PostingAnalysis {
     static final int TEXT_LIMIT = 16_000;
     static final int ROLE_LIMIT = 80;
+    static final int COMPANY_LIMIT = 50;
+    /** ai-worker QuestionPlan.Type 과 같은 이름. */
+    static final List<String> QUESTION_TYPES = List.of("intro", "company", "job", "personality", "pressure");
+    static final int MIN_QUESTIONS = 1;
+    /** 큰 공고 캡처(3조각)는 질문 3개에 21초가 걸렸다(docs/research). 모델 호출 제한 25초 안에 들도록 8개까지. */
+    static final int MAX_QUESTIONS = 8;
     static final int MAX_IMAGES = 4;
     /** base64 글자 수. 디코드하면 약 6 MiB. 화면은 PNG 가 크면 JPEG 로 바꿔 보낸다. */
     static final int MAX_IMAGE_BASE64 = 8_000_000;
@@ -65,12 +73,15 @@ class PostingAnalysis {
         this.clock = clock;
     }
 
-    record Input(String role, String posting_text, String resume_text, List<String> images) {}
+    record Input(String role, String company, String posting_text, String resume_text, List<String> images,
+                 List<String> question_types, Integer question_count) {}
 
     record WorkerRequest(String role, String posting_text, String resume_text, List<String> images,
-                         long deadline_epoch_ms) {}
+                         long deadline_epoch_ms, String company, List<String> question_types,
+                         Integer question_count) {}
 
-    record Question(String question, String requirement, String evidence, String resume_evidence) {}
+    /** type: intro·company·job·personality·pressure. 직무(job) 질문만 requirement·evidence 가 반드시 있다. */
+    record Question(String question, String requirement, String evidence, String resume_evidence, String type) {}
 
     record WorkerResult(String status, String error_code, String posting_text, List<String> roles, String role,
                         List<String> requirements, List<Question> questions, String model, String prompt_version) {}
@@ -108,7 +119,8 @@ class PostingAnalysis {
         byte[] reply;
         try {
             reply = gateway.send(json.writeValueAsBytes(new WorkerRequest(checked.role(), checked.posting_text(),
-                checked.resume_text(), checked.images(), started + timeoutMs)));
+                checked.resume_text(), checked.images(), started + timeoutMs, checked.company(),
+                checked.question_types(), checked.question_count())));
         } catch (RuntimeException e) {
             log.warn("공고 분석 요청을 보내지 못했다 cause={}", e.getClass().getSimpleName());
             throw unavailable();
@@ -158,12 +170,27 @@ class PostingAnalysis {
 
     static WorkerRequest validate(Input input) {
         String role = nullToEmpty(input.role()).strip();
+        String company = nullToEmpty(input.company()).strip();
         String posting = nullToEmpty(input.posting_text());
         String resume = nullToEmpty(input.resume_text());
         List<String> images = input.images() == null ? List.of() : input.images();
         if (role.length() > ROLE_LIMIT || posting.length() > TEXT_LIMIT || resume.length() > TEXT_LIMIT
             || posting.indexOf('\0') >= 0 || resume.indexOf('\0') >= 0) {
             throw new Failure(422, "INVALID_INPUT", "지원 직무는 80자, 공고·이력서는 16,000자 이하로 보내 주세요.");
+        }
+        if (company.length() > COMPANY_LIMIT || company.indexOf('\0') >= 0 || role.indexOf('\0') >= 0) {
+            throw new Failure(422, "INVALID_INPUT", "회사 이름은 50자 이하로 보내 주세요.");
+        }
+        List<String> types = null;
+        if (input.question_types() != null) {
+            types = input.question_types().stream().distinct().toList();
+            if (types.isEmpty() || !QUESTION_TYPES.containsAll(types)) {
+                throw new Failure(422, "INVALID_INPUT", "질문 유형을 하나 이상 골라 주세요.");
+            }
+        }
+        Integer count = input.question_count();
+        if (count != null && (count < MIN_QUESTIONS || count > MAX_QUESTIONS)) {
+            throw new Failure(422, "INVALID_INPUT", "질문 수는 1~8개로 골라 주세요.");
         }
         if (images.size() > MAX_IMAGES) throw new Failure(422, "INVALID_INPUT", "공고 이미지는 4장까지 보낼 수 있어요.");
         for (String image : images) {
@@ -178,10 +205,10 @@ class PostingAnalysis {
                 throw new Failure(422, "INVALID_IMAGE", "이미지를 읽을 수 없어요. PNG·JPEG 공고 이미지를 다시 선택해 주세요.");
             }
         }
-        if (images.isEmpty() && posting.isBlank()) {
-            throw new Failure(422, "INVALID_INPUT", "공고 이미지나 공고 글을 넣어 주세요.");
+        if (images.isEmpty() && posting.isBlank() && role.isEmpty() && company.isEmpty()) {
+            throw new Failure(422, "INVALID_INPUT", "공고, 회사 이름, 지원 직무 중 하나는 넣어 주세요.");
         }
-        return new WorkerRequest(role, posting, resume, images, 0);
+        return new WorkerRequest(role, posting, resume, images, 0, company, types, count);
     }
 
     private static boolean png(byte[] head) {
