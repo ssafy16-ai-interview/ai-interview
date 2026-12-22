@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 import json
+import logging
 from typing import Callable
 
 from app.pipelines.nonverbal import observe
@@ -16,6 +17,8 @@ MAX_SIDE = 640
 ROTATIONS = (0, 90, 180, 270)
 BATCH_WINDOW_MS = 10_000  # internal.yaml: 배치 시간 범위 10초
 BATCH_MAX_EVENTS = 100
+# main.py 의 mp4 로그와 같이 uvicorn 로거 아래에 둬야 INFO 가 컨테이너 로그에 남는다
+log = logging.getLogger("uvicorn.error").getChild("observe")
 
 # (jpeg 바이트, 회전 각도, capture_ms) → frame_row 한 줄. 디코드 실패는 FrameError("BAD_JPEG")
 Analyze = Callable[[bytes, int, int], dict]
@@ -83,11 +86,26 @@ class StreamSession:
     def finish(self) -> list[dict]:
         """녹화가 끝나면 한 번 부른다. 판정은 모은 행 전체로 한다(본인 기준값이 처음 3초에서 나오므로)."""
         result = observe(self.rows, frame_s=self.frame_s)
+        log_gaze(self.round_id, len(self.rows), result)
         quality = result["quality"]
         if self.dropped:
             for q in quality:
                 q["quality_flags"].append("FRAME_DROPPED")
         return to_batches(result["events"], quality, self.stream_id, self.input_revision)
+
+
+def log_gaze(round_id: str, frames: int, result: dict) -> None:
+    """시선 판정 근거를 숫자로만 한 줄 남긴다. 프레임 값은 저장하지 않아 놓친 시선을 다시 볼 수 없었다(11차)."""
+    s = result.get("summary") or {}
+    dists = s.get("distributions") or {}
+
+    def max_abs(d):
+        return None if not d else round(max(abs(d["min"]), abs(d["max"])), 1)
+
+    log.info("gaze round=%s frames=%d max_abs_h=%s max_abs_v=%s longest_off_s=%s far_excluded_frames=%s events=%d",
+             round_id, frames, max_abs(dists.get("gaze_h_deg")), max_abs(dists.get("gaze_v_deg")),
+             s.get("gaze_off_longest_s"), s.get("gaze_far_excluded_frames"),
+             sum(e["type"] == "GAZE_AWAY" for e in result["events"]))
 
 
 def to_batches(events: list[dict], quality: list[dict], stream_id: str, input_revision: int) -> list[dict]:
