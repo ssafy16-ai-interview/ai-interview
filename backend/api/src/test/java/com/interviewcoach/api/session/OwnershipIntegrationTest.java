@@ -147,6 +147,41 @@ class OwnershipIntegrationTest {
         assertThat(wrongType.statusCode()).isEqualTo(400);
     }
 
+    @Test
+    void visionTicketCarriesExternalSttOnlyWithTheCurrentConsent() throws Exception {
+        // 외부 전사 보정(AI-01 12차): 입장권 발급 때 계정 동의를 읽어 external_stt 를 싣는다. 실제 SQL 을 여기서 확인한다
+        String token = account(owner);
+        ownerData();
+        sql.update("UPDATE rounds SET status='RECORDING' WHERE id=?", round);
+        assertThat(ticketClaims(token)).doesNotContain("external_stt");
+
+        String version = com.interviewcoach.api.auth.ConsentVersions.EXTERNAL_STT;
+        var accepted = send(token, new Call("POST", "/consents",
+            "{\"purpose\":\"EXTERNAL_STT\",\"policy_version\":\"" + version + "\",\"accepted\":true}"));
+        assertThat(accepted.statusCode()).isEqualTo(201);
+        assertThat(ticketClaims(token)).contains("\"external_stt\":true");
+
+        assertThat(send(token, new Call("POST", "/consents",
+            "{\"purpose\":\"EXTERNAL_STT\",\"policy_version\":\"" + version + "\",\"accepted\":false}")).statusCode())
+            .isEqualTo(201);
+        assertThat(ticketClaims(token)).doesNotContain("external_stt");
+
+        // 설명 없이 받은 예전 버전(v2.0) 동의는 쓰지 않는다
+        sql.update("""
+            INSERT INTO consent_records(id,user_id,purpose,policy_version,accepted,recorded_at)
+            VALUES(?,?,'EXTERNAL_STT','v2.0',TRUE,UTC_TIMESTAMP(6)+INTERVAL 1 SECOND)
+            """, id(), owner);
+        assertThat(ticketClaims(token)).doesNotContain("external_stt");
+    }
+
+    private String ticketClaims(String token) throws Exception {
+        var response = send(token, new Call("POST", "/rounds/" + round + "/vision-ticket", null));
+        assertThat(response.statusCode()).isEqualTo(200);
+        var ticket = java.util.regex.Pattern.compile("\"ticket\":\"([^\".]+)\\.").matcher(response.body());
+        assertThat(ticket.find()).isTrue();
+        return new String(Base64.getUrlDecoder().decode(ticket.group(1)), java.nio.charset.StandardCharsets.UTF_8);
+    }
+
     private void ownerData() {
         sql.update("INSERT INTO sessions (id, user_id, settings_snapshot, policy_version) VALUES (?, ?, JSON_OBJECT(), 'test')",
             session, owner);

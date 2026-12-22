@@ -5,6 +5,10 @@
   처리 시간이 도착 시각과 무관하다고 보면 실제로 6분을 기다리지 않아도 같은 결과다.
 - 정답 전사와 CER 을 비교해 통째 전사(6차, small CER 17%)와 차이를 본다.
 
+--gemini-fix-model 을 주면 조각 전사가 끝난 뒤 서비스와 같은 Gemini 자유 전사 → 구간 맞추기(app/stt/gemini_fix.py)도
+한 번 돌려 CER·걸린 시간을 같이 적는다(12차, 키는 GMS_KEY). 지금 녹화 경로와 같은 조건은
+--silence-search-s 4 --overlap-s 0 이다.
+
 사용 예:
     python ai01_stt_chunked.py --wavs <fleurs>/dev --transcript <fleurs>/dev.tsv --limit 30 \
         --model small --chunk-s 20 --overlap-s 2 --out <저장소 밖>/stt_chunked.json
@@ -14,6 +18,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 import time
 from pathlib import Path
@@ -21,7 +26,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))  # vision/
 
 from ai01_stream import queue_backlog  # noqa: E402
-from ai01_stt import cer, concat_wavs, load_transcript, read_wav  # noqa: E402
+from ai01_stt import cer, concat_wavs, load_transcript, load_whisper, read_wav  # noqa: E402
 from app.stt.chunker import ChunkedTranscriber  # noqa: E402
 
 
@@ -37,10 +42,10 @@ def main() -> int:
     ap.add_argument("--overlap-s", type=float, default=2.0)
     ap.add_argument("--silence-search-s", type=float, default=0.0, help=">0 이면 조용한 곳에서 겹침 없이 자른다")
     ap.add_argument("--prompt-prev", action="store_true", help="앞 조각 마지막 문장을 initial_prompt 로 넘긴다")
+    ap.add_argument("--gemini-fix-model", help="예: gemini-2.5-flash. 주면 조각 전사 뒤 Gemini 전사를 구간에 맞춘 결과도 잰다")
+    ap.add_argument("--gemini-fix-timeout", type=float, default=120.0)
     ap.add_argument("--out", type=Path, required=True)
     args = ap.parse_args()
-
-    from faster_whisper import WhisperModel
 
     refs = load_transcript(args.transcript)
     wavs = sorted(p for p in args.wavs.glob("*.wav") if p.name in refs)[args.offset: args.offset + args.limit]
@@ -51,7 +56,7 @@ def main() -> int:
     ref = " ".join(refs[p.name] for p in wavs)
     audio, rate = read_wav(audio_path)
 
-    model = WhisperModel(args.model, device="cpu", compute_type="int8", cpu_threads=args.threads)
+    model = load_whisper(args.model, args.threads)
     costs: list[float] = []
     prev = {"text": None}
 
@@ -88,6 +93,17 @@ def main() -> int:
         "cer": round(cer(ref, hyp), 4), "segments": len(segments),
         **queue_backlog(arrivals, costs),
     }
+    if args.gemini_fix_model:
+        from app.stt.gemini_fix import GeminiFix
+
+        key = os.environ.get("GMS_KEY", "").strip()
+        if not key:
+            sys.exit("환경 변수 GMS_KEY 가 없다")
+        t0 = time.perf_counter()
+        fixed = GeminiFix(key, args.gemini_fix_model, args.gemini_fix_timeout).apply(audio, segments, args.model)
+        report["fix"] = {"model": args.gemini_fix_model, "outcome": fixed.outcome, "fix_s": round(time.perf_counter() - t0, 1),
+                         "accepted": fixed.accepted, "rejected": fixed.rejected,
+                         "cer": round(cer(ref, " ".join(s.text for s in fixed.segments)), 4)}
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(json.dumps(report, ensure_ascii=False, indent=1), encoding="utf-8")
     print(json.dumps(report, ensure_ascii=False))

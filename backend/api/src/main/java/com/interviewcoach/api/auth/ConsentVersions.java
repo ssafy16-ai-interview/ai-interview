@@ -9,6 +9,11 @@ public final class ConsentVersions {
      * 범위가 넓어져 v2.0 동의는 다시 묻는다.
      */
     public static final String EXTERNAL_LLM = "v2.1";
+    /**
+     * 외부 전사 처리. 답변 음성을 외부 AI(SSAFY GMS 경유 Google Gemini)로 보내 전사 글을 고친다(AI-01 12차).
+     * 예전 동의(v2.0)는 무엇을 보내는지 설명 없이 받은 것이라 다시 묻는다. vision 입장권(external_stt)이 이 버전을 검사한다.
+     */
+    public static final String EXTERNAL_STT = "stt-gemini-gms-v1";
 
     private ConsentVersions() {
     }
@@ -17,6 +22,7 @@ public final class ConsentVersions {
         return switch (purpose) {
             case "RECORDING_STORAGE" -> RECORDING_STORAGE;
             case "EXTERNAL_LLM" -> EXTERNAL_LLM;
+            case "EXTERNAL_STT" -> EXTERNAL_STT;
             default -> POLICY;
         };
     }
