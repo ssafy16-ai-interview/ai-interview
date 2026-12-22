@@ -124,7 +124,7 @@ function finish() {
             <p class="report-question">{{ result.question }}</p>
             <template v-if="preparedQuestion">
               <p class="muted">준비한 질문 · {{ preparedTypeLabel }}</p>
-              <p v-if="preparedQuestion.requirement" class="muted">확인하는 요건: {{ preparedQuestion.requirement }}</p>
+              <p v-if="preparedQuestion.requirement" class="muted">요건: {{ preparedQuestion.requirement }}</p>
               <p v-if="preparedQuestion.evidence" class="muted">공고 근거: “{{ preparedQuestion.evidence }}”</p>
             </template>
           </section>

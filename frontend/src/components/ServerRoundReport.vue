@@ -345,7 +345,7 @@ watch(() => [route.params.sessionId, route.params.roundNumber, refresh.value], a
       <h1>{{ props.nonverbal ? '비언어 피드백' : '언어 피드백' }}</h1><p>{{ question }}</p>
       <template v-if="preparedQuestion">
         <p class="muted">준비한 질문 · {{ preparedTypeLabel }}</p>
-        <p v-if="preparedQuestion.requirement" class="muted">확인하는 요건: {{ preparedQuestion.requirement }}</p>
+        <p v-if="preparedQuestion.requirement" class="muted">요건: {{ preparedQuestion.requirement }}</p>
         <p v-if="preparedQuestion.evidence" class="muted">공고 근거: “{{ preparedQuestion.evidence }}”</p>
       </template>
     </div>
