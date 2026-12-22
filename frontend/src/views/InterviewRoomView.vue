@@ -4,6 +4,7 @@ import { useRouter } from 'vue-router'
 import AppButton from '../components/AppButton.vue'
 import CameraPreview from '../components/CameraPreview.vue'
 import { EmailAuthError } from '../features/auth/emailApi'
+import { createSilenceWatch, watchAudioLevel } from '../features/interview/audioLevel'
 import { recordAnswer } from '../features/interview/capture'
 import {
   COUNTDOWN_SECONDS, formatTime, inTimeWarning, remainingSeconds, useInterviewPractice,
@@ -44,6 +45,28 @@ let captureEnded = false
 const uploadController = new AbortController()
 let vision: Awaited<ReturnType<typeof prepareVision>> | undefined
 let disposed = false
+
+// 녹화 중 마이크에 말소리가 한동안 없으면 녹화를 멈추지 않고 경고만 한다. 소리가 돌아오면 바로 사라진다.
+const silent = ref(false)
+const silenceWarning = computed(() => silent.value && phase.value === 'recording')
+let stopSilenceWatch: (() => void) | undefined
+function watchSilence(startedAt: number) {
+  const microphone = practice.devices.microphone
+  if (!microphone || stopSilenceWatch) return
+  try {
+    const silence = createSilenceWatch(startedAt)
+    stopSilenceWatch = watchAudioLevel(microphone, (db, now) => {
+      if (db !== null) silent.value = silence.feed(db, now)
+    })
+  } catch {
+    // WebAudio를 쓸 수 없으면 경고 없이 녹화만 한다.
+  }
+}
+function endSilenceWatch() {
+  stopSilenceWatch?.()
+  stopSilenceWatch = undefined
+  silent.value = false
+}
 
 // 시작 전 3초 동안 질문을 다시 보며 생각할 수 있게 한다. 이 동안에는 서버 촬영 시작·녹화·실시간 분석을 하지 않고,
 // 카운트다운이 끝난 뒤 beginCapture가 녹화를 시작한 시점부터 답변 시간을 잰다.
@@ -102,6 +125,7 @@ async function complete() {
   phase.value = 'ending'
   captureError.value = ''
   stopClock()
+  endSilenceWatch()
   const stoppedVision = vision?.stopSampling()
   if (stopRecording) {
     pendingRecording = await stopRecording()
@@ -198,6 +222,7 @@ async function beginCapture() {
     return
   }
   phase.value = 'recording'
+  watchSilence(performance.now())
   interval = window.setInterval(() => {
     secondsLeft.value = remainingSeconds(deadline, performance.now())
     if (secondsLeft.value === 0) void complete()
@@ -206,6 +231,7 @@ async function beginCapture() {
 
 function failDevice() {
   phase.value = 'device-error'
+  endSilenceWatch()
   captureError.value = '녹화를 시작하지 못했어요. 장치와 브라우저의 녹화 지원을 확인해 주세요.'
   practice.stopDevices()
 }
@@ -218,6 +244,7 @@ onUnmounted(() => {
   uploadController.abort()
   vision?.abort()
   stopClock()
+  endSilenceWatch()
   void stopRecording?.()
 })
 </script>
@@ -260,6 +287,7 @@ onUnmounted(() => {
             {{ hidePreview ? '미리보기 보이기' : '미리보기 숨기기' }}
           </AppButton>
         </div>
+        <p class="silence-warning" :class="{ 'is-on': silenceWarning }" role="status">{{ silenceWarning ? '소리가 들리지 않습니다. 마이크를 확인해 주세요.' : '' }}</p>
         <p v-if="captureError" class="form-error" role="alert">{{ captureError }}</p>
         <p v-if="visionWarning" class="muted" role="status">실시간 분석에서 일부 데이터가 누락됐어요. 답변 영상은 저장할 수 있어요.</p>
         <progress v-if="phase === 'uploading'" :value="uploadProgress" max="100" aria-label="영상 조각 전송 진행률"></progress>
