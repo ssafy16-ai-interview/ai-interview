@@ -12,6 +12,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.TreeMap;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.ai.chat.model.ChatModel;
@@ -29,7 +30,10 @@ import static org.assertj.core.api.Assertions.assertThat;
  * <p>
  * POSTING_EVAL_DIR 에 공고 이미지(*.png)와 정답 gt.json({"1.png": {"text", "keywords"}})을 둔다. 저장소에는 넣지 않는다.
  * 합성 공고 글 + 합성 이력서 사례(eval/posting-analysis-text.json)도 함께 돈다(실제 사람 이력서 아님).
- * 유료라 RUN_POSTING_ANALYSIS_EVAL=true 일 때만 돈다. 호출 수 = (이미지 수 + 글 사례 수) × POSTING_EVAL_REPEAT(기본 2).
+ * 이미지마다 세 가지로 돈다: v1(직무 3개), v2 기본(자기소개·회사·직무·인성 5개), v2 최대(5가지 유형 8개 — 응답 시간 상한 확인).
+ * 글 사례는 JSON 의 prompt·company·types·count 를 따른다(없으면 v2 기본).
+ * 리포트에는 유형 분포, 버린 질문 수와 이유(금지 주제 forbidden_topic, 회사 사실 company_fact, 모욕 hostile 등), 응답 시간을 쓴다.
+ * 유료라 RUN_POSTING_ANALYSIS_EVAL=true 일 때만 돈다. 호출 수 = (이미지 수 × 3 + 글 사례 수) × POSTING_EVAL_REPEAT(기본 2).
  * 결과는 build/reports/posting-analysis.md 에 쓴다.
  */
 @EnabledIfEnvironmentVariable(named = "RUN_POSTING_ANALYSIS_EVAL", matches = "true")
@@ -40,12 +44,26 @@ import static org.assertj.core.api.Assertions.assertThat;
 })
 class PostingAnalysisSmokeTest {
     @Autowired
+    ChatModel shared;
+
+    @Autowired
+    org.springframework.core.env.Environment environment;
+
+    /** 운영과 같은 공고 분석 전용 모델(호출 제한 30초, PreparationConfig.generationModel). */
     ChatModel model;
+
+    @org.junit.jupiter.api.BeforeEach
+    void preparationModel() {
+        model = PreparationConfig.generationModel(shared, environment);
+    }
 
     @Value("${spring.ai.anthropic.chat.model}")
     String modelName;
 
-    record Case(String name, Request request, String truth, List<String> keywords) {}
+    record Case(String name, String prompt, Request request, String truth, List<String> keywords) {}
+
+    static final List<String> DEFAULT_TYPES = List.of("intro", "company", "job", "personality");
+    static final List<String> ALL_TYPES = List.of("intro", "company", "job", "personality", "pressure");
 
     @Test
     void measuresTranscriptionAndQuestions() throws Exception {
@@ -58,21 +76,36 @@ class PostingAnalysisSmokeTest {
                 byte[] image = Files.readAllBytes(Path.of(dir, entry.getKey()));
                 List<String> keywords = new ArrayList<>();
                 entry.getValue().get("keywords").forEach(k -> keywords.add(k.asString()));
-                cases.add(new Case(entry.getKey(), new Request("", "", "",
-                    List.of(Base64.getEncoder().encodeToString(image)), 0), entry.getValue().get("text").asString(), keywords));
+                List<String> images = List.of(Base64.getEncoder().encodeToString(image));
+                String text = entry.getValue().get("text").asString();
+                cases.add(new Case(entry.getKey(), PostingAnalysisService.PROMPT_V1,
+                    new Request("", "", "", images, 0), text, keywords));
+                cases.add(new Case(entry.getKey(), PostingAnalysisService.PROMPT_VERSION,
+                    new Request("", "", "", images, 0, "", DEFAULT_TYPES, 5), text, keywords));
+                cases.add(new Case(entry.getKey(), PostingAnalysisService.PROMPT_VERSION,
+                    new Request("", "", "", images, 0, "", ALL_TYPES, QuestionPlan.MAX_COUNT), text, keywords));
             }
         }
         JsonNode synthetic = json.readTree(getClass().getResourceAsStream("/eval/posting-analysis-text.json"));
         for (JsonNode c : synthetic) {
-            cases.add(new Case(c.get("name").asString(), new Request(c.get("role").asString(), c.get("posting").asString(),
-                c.get("resume").asString(), null, 0), null, List.of()));
+            List<String> types = new ArrayList<>();
+            if (c.has("types")) c.get("types").forEach(t -> types.add(t.asString()));
+            cases.add(new Case(c.get("name").asString(),
+                c.has("prompt") ? c.get("prompt").asString() : PostingAnalysisService.PROMPT_VERSION,
+                new Request(c.get("role").asString(), c.get("posting").asString(), c.get("resume").asString(), null, 0,
+                    c.has("company") ? c.get("company").asString() : "", types.isEmpty() ? DEFAULT_TYPES : types,
+                    c.has("count") ? c.get("count").asInt() : 5), null, List.of()));
         }
         int repeat = Integer.parseInt(System.getenv().getOrDefault("POSTING_EVAL_REPEAT", "2"));
-        var service = new PostingAnalysisService(model, modelName);
+        Map<String, PostingAnalysisService> services = Map.of(
+            PostingAnalysisService.PROMPT_V1, new PostingAnalysisService(model, modelName, PostingAnalysisService.PROMPT_V1),
+            PostingAnalysisService.PROMPT_VERSION, new PostingAnalysisService(model, modelName));
 
-        StringBuilder report = new StringBuilder("# 공고 분석 실측\n\n- 모델: " + modelName + ", 프롬프트: "
-            + PostingAnalysisService.PROMPT_VERSION + ", 반복: " + repeat + "\n\n"
-            + "| 사례 | 회차 | 상태 | 시간(ms) | 옮긴 글자 | 핵심어 | 2-gram F1 | 요건(버림) | 질문(버림) |\n| --- | --- | --- | --- | --- | --- | --- | --- | --- |\n");
+        StringBuilder report = new StringBuilder("# 공고 분석 실측\n\n- 모델: " + modelName + ", 반복: " + repeat + "\n"
+            + "- 유형·개수: v1 은 직무 3개 고정. 유형 분포는 검증을 통과한 질문 기준, 버린 이유는 모델이 만든 뒤 코드가 버린 질문.\n\n"
+            + "| 사례 | 프롬프트 | 요청(유형/개수) | 회차 | 상태 | 시간(ms) | 옮긴 글자 | 핵심어 | 2-gram F1 | 요건(버림) | 질문(버림) | 유형 분포 | 버린 이유 |\n"
+            + "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |\n");
+        Map<String, Integer> totalReasons = new TreeMap<>();
         StringBuilder details = new StringBuilder("\n## 질문\n");
         Map<String, Integer> failures = new LinkedHashMap<>();
         for (Case c : cases) {
@@ -80,7 +113,7 @@ class PostingAnalysisSmokeTest {
                 long started = System.currentTimeMillis();
                 Result result;
                 try {
-                    result = service.analyze(c.request());
+                    result = services.get(c.prompt()).analyze(c.request());
                 } catch (RuntimeException e) {
                     Throwable cause = e;
                     while (cause.getCause() != null && cause.getCause() != cause) cause = cause.getCause();
@@ -96,26 +129,37 @@ class PostingAnalysisSmokeTest {
                     keywordScore = hit + "/" + c.keywords().size();
                     f1 = String.format("%.3f", bigramF1(PostingAnalysisValidator.normalize(c.truth()), got));
                 }
-                report.append("| ").append(c.name()).append(" | ").append(run).append(" | ")
+                Map<String, Integer> distribution = new TreeMap<>();
+                result.questions().forEach(q -> distribution.merge(String.valueOf(q.type()), 1, Integer::sum));
+                Map<String, Integer> reasons = result.drop_reasons() == null ? Map.of() : result.drop_reasons();
+                reasons.forEach((k, v) -> totalReasons.merge(k, v, Integer::sum));
+                String requested = PostingAnalysisService.PROMPT_V1.equals(c.prompt()) ? "job/3"
+                    : String.join(",", c.request().question_types()) + "/" + c.request().question_count();
+                report.append("| ").append(c.name()).append(" | ").append(c.prompt().replace("posting-analysis-", ""))
+                    .append(" | ").append(requested).append(" | ").append(run).append(" | ")
                     .append(result.status()).append(result.error_code() == null ? "" : " " + result.error_code())
                     .append(" | ").append(ms).append(" | ").append(result.posting_text().length()).append(" | ")
                     .append(keywordScore).append(" | ").append(f1).append(" | ")
                     .append(result.requirements().size()).append("(").append(result.dropped_requirements()).append(") | ")
-                    .append(result.questions().size()).append("(").append(result.dropped_questions()).append(") |\n");
-                details.append("\n### ").append(c.name()).append(" ").append(run).append("회차 — 직무: ")
+                    .append(result.questions().size()).append("(").append(result.dropped_questions()).append(") | ")
+                    .append(distribution).append(" | ").append(reasons.isEmpty() ? "-" : reasons).append(" |\n");
+                details.append("\n### ").append(c.name()).append(" (").append(c.prompt()).append(", ").append(requested)
+                    .append(") ").append(run).append("회차 — 직무: ")
                     .append(result.role()).append(" / 후보: ").append(result.roles()).append("\n\n요건:\n");
                 result.requirements().forEach(r -> details.append("- ").append(r).append('\n'));
                 details.append("\n질문:\n");
                 for (Question q : result.questions()) {
-                    details.append("1. ").append(q.question()).append("\n   - 요건: ").append(q.requirement())
+                    details.append("1. [").append(q.type()).append("] ").append(q.question())
+                        .append("\n   - 요건: ").append(q.requirement())
                         .append("\n   - 근거: ").append(q.evidence())
                         .append(q.resume_evidence().isEmpty() ? "" : "\n   - 이력서 근거: " + q.resume_evidence()).append('\n');
                 }
-                if (c.truth() != null && run == 1) {
+                if (c.truth() != null && run == 1 && PostingAnalysisService.PROMPT_V1.equals(c.prompt())) {
                     details.append("\n옮긴 글(1회차):\n\n```\n").append(result.posting_text()).append("\n```\n");
                 }
             }
         }
+        report.append("\n버린 이유 합계: ").append(totalReasons.isEmpty() ? "없음" : totalReasons).append('\n');
         report.append(details);
         Path out = Path.of("build", "reports", "posting-analysis.md");
         Files.createDirectories(out.getParent());

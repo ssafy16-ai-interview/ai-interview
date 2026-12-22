@@ -1,4 +1,5 @@
 export const ROLE_LIMIT = 80
+export const COMPANY_LIMIT = 50
 export const PREPARATION_TEXT_LIMIT = 16000
 
 export interface InterviewPreparation {

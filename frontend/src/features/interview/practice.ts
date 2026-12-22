@@ -1,7 +1,8 @@
 import { defineStore } from 'pinia'
-import { computed, reactive, ref, shallowReactive } from 'vue'
+import { computed, reactive, ref, shallowReactive, watch } from 'vue'
 import { getLanguageExample, nonverbalExample, NONVERBAL_PREVIEW_DELAY_MS } from './exampleFeedback.ts'
 import type { InterviewPreparation } from './preparation.ts'
+import { DEFAULT_QUESTION_COUNT, DEFAULT_QUESTION_TYPES, type PostingAnalysis, type QuestionType } from './postingAnalysis.ts'
 import { previewPhase, type PreviewScenario } from './capture.ts'
 
 export const ANSWER_LIMIT_SECONDS = 300
@@ -111,7 +112,18 @@ export const useInterviewPractice = defineStore('interview-practice', () => {
   const question = ref('')
   const answerLimit = ref(ANSWER_LIMIT_SECONDS)
   const serverRound = ref<{ sessionId: string; roundId: string; sequenceNumber?: number; kind?: string } | null>(null)
-  const preparation = ref<InterviewPreparation & { requirements: string }>({ requirements: '', role: '', posting: '', introduction: '' })
+  const preparation = ref<InterviewPreparation & { requirements: string; company: string }>({ requirements: '', role: '', company: '', posting: '', introduction: '' })
+  // AI가 만든 면접 질문과 그중 연습한 질문. 사전정보 초안처럼 한 번의 연습보다 오래 남아, 연습을 마치고 돌아오면
+  // 다음 질문을 고를 수 있다. 메모리에만 두고(새로고침하면 사라짐), 초안이 바뀌면 화면이 지운다.
+  const preparedAnalysis = ref<PostingAnalysis | null>(null)
+  const practicedQuestions = ref<string[]>([])
+  const questionTypes = ref<QuestionType[]>([...DEFAULT_QUESTION_TYPES])
+  const questionCount = ref(DEFAULT_QUESTION_COUNT)
+  // 로그인·로그아웃·「입력 내용 지우기」처럼 초안을 통째로 바꾸면 그 초안으로 만든 질문도 버린다.
+  watch(preparation, () => {
+    preparedAnalysis.value = null
+    practicedQuestions.value = []
+  }, { flush: 'sync' })
   const preparationConfirmed = ref(false)
   const practiceRole = ref('')
   const preparedQuestion = ref('')
@@ -362,7 +374,7 @@ export const useInterviewPractice = defineStore('interview-practice', () => {
   }
 
   return { stream, devices, devicesReady, requesting, deviceErrors, chosenDevices, chooseDevice, recordingStream, question, answerLimit, serverRound, result, rounds, sessionFinished, savedSessionId,
-    preparation, preparationConfirmed, practiceRole, preparedQuestion, recordingConsent, scenario, kind, recordingUrl, analysisReady,
+    preparation, preparationConfirmed, practiceRole, preparedQuestion, preparedAnalysis, practicedQuestions, questionTypes, questionCount, recordingConsent, scenario, kind, recordingUrl, analysisReady,
     followupsUsed, totalSeconds, pendingFollowup, nextFollowup, startDevice, stopDevice, stopDevices, begin,
     completeAnswer, prepareFollowup, cancelFollowupPreview, startFollowup, cancelAnswer, finishSession, reset,
     pendingRetry, canRetry, prepareRetry, startRetry, startAnalysis, analysisPhase, retryAnalysis, openAnalysis, resetRecording }

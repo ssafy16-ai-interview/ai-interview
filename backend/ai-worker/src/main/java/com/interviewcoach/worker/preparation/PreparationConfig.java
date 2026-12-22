@@ -1,10 +1,14 @@
 package com.interviewcoach.worker.preparation;
 
 import java.time.Clock;
+import java.time.Duration;
+import java.util.Map;
 import org.springframework.amqp.core.BindingBuilder;
 import org.springframework.amqp.core.Declarables;
 import org.springframework.amqp.core.DirectExchange;
 import org.springframework.amqp.core.QueueBuilder;
+import org.springframework.ai.anthropic.AnthropicChatModel;
+import org.springframework.ai.anthropic.AnthropicSetup;
 import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
@@ -23,6 +27,12 @@ import tools.jackson.databind.json.JsonMapper;
 class PreparationConfig {
     static final String JOBS_EXCHANGE = "interview.jobs";
     static final int QUEUE_TTL_MS = 30_000;
+    /**
+     * 공고 분석 모델 호출 제한. 큰 공고 캡처(1425x1888)는 옮겨 적기만으로 22초 안팎이 걸려 공용 제한(25초,
+     * spring.ai.anthropic.timeout — 답변 평가·보고서 질문이 같이 씀)에 걸렸다. 공용 값은 그대로 두고 이 호출만 늘린다.
+     * api 는 35초 기다리므로 30초 + 응답 여유 1초(PostingAnalysisListener.REQUIRED_MS)가 그 안에 든다.
+     */
+    static final Duration GENERATION_TIMEOUT = Duration.ofSeconds(30);
 
     @Bean
     Declarables preparationQueue() {
@@ -38,7 +48,29 @@ class PreparationConfig {
             case "openai" -> "spring.ai.openai.chat.options.model";
             default -> throw new IllegalStateException("Unsupported provider for posting analysis");
         };
-        return new PostingAnalysisService(chatModel, environment.getRequiredProperty(modelProperty));
+        return new PostingAnalysisService(generationModel(chatModel, environment), environment.getRequiredProperty(modelProperty));
+    }
+
+    /**
+     * Anthropic 이면 같은 키·주소·모델 설정으로 호출 제한만 {@link #GENERATION_TIMEOUT} 인 모델을 따로 만든다.
+     * 재시도는 하지 않는다(기다리는 사람이 있다). 다른 공급자는 받은 모델을 그대로 쓴다.
+     */
+    static ChatModel generationModel(ChatModel chatModel, Environment environment) {
+        return generationModel(chatModel, environment, GENERATION_TIMEOUT);
+    }
+
+    static ChatModel generationModel(ChatModel chatModel, Environment environment, Duration timeout) {
+        if (!(chatModel instanceof AnthropicChatModel anthropic)) return chatModel;
+        String baseUrl = environment.getProperty("spring.ai.anthropic.base-url");
+        String apiKey = environment.getProperty("spring.ai.anthropic.api-key");
+        return AnthropicChatModel.builder()
+            .anthropicClient(AnthropicSetup.setupSyncClient(blankToNull(baseUrl), blankToNull(apiKey), timeout, 0, null, Map.of()))
+            .options(anthropic.getOptions())
+            .build();
+    }
+
+    private static String blankToNull(String value) {
+        return value == null || value.isBlank() ? null : value;
     }
 
     @Bean

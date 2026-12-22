@@ -5,20 +5,24 @@ import AppButton from '../components/AppButton.vue'
 import AppField from '../components/AppField.vue'
 import { usePreviewAuth } from '../features/auth/preview'
 import { EmailAuthError } from '../features/auth/emailApi'
-import { PREPARATION_TEXT_LIMIT, ROLE_LIMIT, suggestPosting, suggestPreparationQuestion, summarizePreparation } from '../features/interview/preparation'
+import { COMPANY_LIMIT, PREPARATION_TEXT_LIMIT, ROLE_LIMIT, suggestPosting, suggestPreparationQuestion, summarizePreparation } from '../features/interview/preparation'
 import { emptyPreparationDraft } from '../features/interview/preparationDraft'
 import type { PreparationFileTarget } from '../features/interview/preparationImport'
 import { pastedImage } from '../features/interview/pastedImage'
 import {
-  AI_ANALYSIS_NOTICE, AI_ANALYSIS_WAITING, analysisFallbackReason, chooseRole, mergePostingText,
-  type PostingAnalysis,
+  AI_ANALYSIS_NOTICE, AI_ANALYSIS_WAITING, IMAGE_QUESTION_COUNT_MAX, QUESTION_COUNT_MAX, QUESTION_COUNT_MIN, QUESTION_TYPES,
+  analysisFallbackReason, chooseRole, groupQuestions, mergePostingText, nextQuestionIndex, plannedQuestionCount,
+  questionShortfall, type PostingQuestion,
 } from '../features/interview/postingAnalysis'
 import { useInterviewPractice } from '../features/interview/practice'
 
 const router = useRouter()
 const auth = usePreviewAuth()
 const practice = useInterviewPractice()
-const summary = ref<ReturnType<typeof summarizePreparation> | null>(null)
+// 연습을 마치고 돌아오면 앞서 AI가 만든 질문을 다시 보여 주고, 아직 연습하지 않은 질문을 먼저 고른다.
+const summary = ref<ReturnType<typeof summarizePreparation> | null>(practice.preparedAnalysis
+  ? { ...summarizePreparation(practice.preparation), role: practice.preparation.role.trim().slice(0, ROLE_LIMIT) }
+  : null)
 const summaryHeading = ref<HTMLElement | null>(null)
 const formError = ref('')
 const fileError = ref('')
@@ -27,8 +31,13 @@ const readingFile = ref(false)
 const analyzing = ref(false)
 /** 고르기를 기다리는 공고 이미지·PDF. AI 로 보낼지 브라우저에서 읽을지 사용자가 누를 때까지 아무 데도 보내지 않는다. */
 const pendingPosting = ref<{ file: File; append: boolean } | null>(null)
-const analysis = ref<PostingAnalysis | null>(null)
-const chosenQuestion = ref(0)
+const analysis = computed({
+  get: () => practice.preparedAnalysis,
+  set: value => { practice.preparedAnalysis = value },
+})
+const chosenQuestion = ref(practice.preparedAnalysis
+  ? nextQuestionIndex(practice.preparedAnalysis.questions, practice.practicedQuestions) : 0)
+const questionCounts = Array.from({ length: QUESTION_COUNT_MAX - QUESTION_COUNT_MIN + 1 }, (_, i) => QUESTION_COUNT_MIN + i)
 const importController = new AbortController()
 let lastSuggestion = suggestPosting(practice.preparation.posting).role
 onBeforeUnmount(() => importController.abort())
@@ -36,6 +45,9 @@ onBeforeUnmount(() => importController.abort())
 const busy = computed(() => readingFile.value || analyzing.value)
 /** 실험용(미리보기) 계정은 서버로 보내지 않는다. */
 const canUseAi = computed(() => Boolean(auth.user && !auth.isPreview))
+/** 공고가 없어도 회사 이름이나 지원 직무가 있으면 질문을 만들 수 있다. */
+const canAskAi = computed(() => practice.questionTypes.length > 0
+  && [practice.preparation.posting, practice.preparation.role, practice.preparation.company].some(value => value.trim()))
 
 watch(() => practice.preparation.posting, posting => {
   const suggestion = suggestPosting(posting)
@@ -49,11 +61,18 @@ watch(() => practice.preparation.posting, posting => {
 watch(() => practice.preparation, () => {
   summary.value = null
   analysis.value = null
+  practice.practicedQuestions = []
   formError.value = ''
   practice.preparationConfirmed = false
 }, { deep: true, flush: 'sync' })
 
 const hasInput = computed(() => Object.values(practice.preparation).some(value => value.trim()))
+const questionGroups = computed(() => groupQuestions(analysis.value?.questions ?? []))
+const shortfall = computed(() => analysis.value?.requested_count
+  ? questionShortfall(analysis.value.requested_count, analysis.value.planned_count ?? analysis.value.requested_count,
+    analysis.value.questions.length)
+  : '')
+const practiced = (question: PostingQuestion) => practice.practicedQuestions.includes(question.question)
 
 function clearInput() {
   practice.preparation = emptyPreparationDraft()
@@ -154,6 +173,10 @@ async function readFile(file: File, target: PreparationFileTarget, append: boole
  */
 async function analyzeWithAi(source: { file: File; append: boolean } | null) {
   if (busy.value || !canUseAi.value) return
+  if (!practice.questionTypes.length) {
+    formError.value = '질문 유형을 하나 이상 골라 주세요.'
+    return
+  }
   pendingPosting.value = null
   analyzing.value = true
   fileError.value = ''
@@ -173,6 +196,9 @@ async function analyzeWithAi(source: { file: File; append: boolean } | null) {
     const { requestPostingAnalysis } = await import('../features/interview/postingAnalysisApi')
     const result = await requestPostingAnalysis({
       role: before.role.trim() === autoRole ? '' : before.role.trim(),
+      company: before.company.trim(),
+      question_types: [...practice.questionTypes],
+      question_count: practice.questionCount,
       posting_text: basePosting,
       resume_text: before.introduction,
       images,
@@ -190,8 +216,12 @@ async function analyzeWithAi(source: { file: File; append: boolean } | null) {
     if (result.requirements.length) practice.preparation.requirements = result.requirements.join('\n')
     // 위의 값 변경이 요약을 지우므로 마지막에 채운다
     summary.value = { ...summarizePreparation(practice.preparation), role: role.trim().slice(0, ROLE_LIMIT) }
-    analysis.value = result
-    chosenQuestion.value = 0
+    analysis.value = {
+      ...result,
+      requested_count: practice.questionCount,
+      planned_count: plannedQuestionCount(practice.questionCount, images.length > 0),
+    }
+    chosenQuestion.value = nextQuestionIndex(result.questions, [])
     fileStatus.value = images.length
       ? 'AI가 공고를 읽고 면접 질문을 만들었어요. 옮긴 공고 글이 원본과 같은지 확인해 주세요.'
       : 'AI가 면접 질문을 만들었어요.'
@@ -229,6 +259,9 @@ async function review() {
 }
 
 function proceed(role: string, question = '') {
+  if (question && aiQuestions.value.some(item => item.question === question) && !practice.practicedQuestions.includes(question)) {
+    practice.practicedQuestions = [...practice.practicedQuestions, question]
+  }
   practice.practiceRole = role
   practice.preparedQuestion = question
   practice.preparationConfirmed = true
@@ -248,6 +281,8 @@ function proceed(role: string, question = '') {
         <form class="form" @submit.prevent="review">
           <AppField v-model="practice.preparation.role" label="지원 직무" :maxlength="ROLE_LIMIT"
             placeholder="예: 백엔드 개발자" />
+          <AppField v-model="practice.preparation.company" label="지원 회사 (선택)" :maxlength="COMPANY_LIMIT"
+            placeholder="예: 면뽀" />
           <div class="preparation-sources">
             <div class="preparation-introduction">
               <label class="field">
@@ -263,7 +298,7 @@ function proceed(role: string, question = '') {
               </label>
               <div v-if="pendingPosting" class="preparation-reader" role="group" aria-labelledby="posting-reader-title">
                 <p id="posting-reader-title"><strong>공고 {{ pendingPosting.file.name.endsWith('.pdf') ? 'PDF' : '이미지' }}를 어떻게 읽을까요?</strong></p>
-                <p class="muted">AI로 읽으면 표 형태 공고도 칸을 섞지 않고 옮기고, 면접 질문 3개를 함께 만들어요. 이 파일과 입력한 이력서·자기소개서 글이 외부 AI 제공자로 전송돼요. 브라우저에서 읽으면 어디에도 보내지 않아요.</p>
+                <p class="muted">AI로 읽으면 표 형태 공고도 칸을 섞지 않고 옮기고, 아래에서 고른 유형의 면접 질문을 함께 만들어요. 이 파일과 입력한 이력서·자기소개서 글이 외부 AI 제공자로 전송돼요. 브라우저에서 읽으면 어디에도 보내지 않아요.</p>
                 <div class="actions">
                   <AppButton @click="analyzeWithAi(pendingPosting)">AI로 읽기</AppButton>
                   <AppButton variant="secondary" @click="readPendingInBrowser">브라우저에서 읽기</AppButton>
@@ -288,6 +323,23 @@ function proceed(role: string, question = '') {
               </label>
             </div>
           </div>
+          <fieldset v-if="canUseAi" class="preparation-options">
+            <legend>AI 면접 질문</legend>
+            <div class="preparation-types">
+              <label v-for="type in QUESTION_TYPES" :key="type.code" class="preparation-type">
+                <input v-model="practice.questionTypes" type="checkbox" :value="type.code" :disabled="busy">
+                <span><strong>{{ type.label }}</strong><span class="muted">{{ type.hint }}</span></span>
+              </label>
+            </div>
+            <label class="field preparation-count">
+              <span>질문 수</span>
+              <select v-model.number="practice.questionCount" :disabled="busy">
+                <option v-for="count in questionCounts" :key="count" :value="count">{{ count }}개</option>
+              </select>
+            </label>
+            <p class="muted">이미지 공고는 {{ IMAGE_QUESTION_COUNT_MAX }}개까지 만들어요.</p>
+            <p v-if="!practice.questionTypes.length" class="form-error" role="alert">질문 유형을 하나 이상 골라 주세요.</p>
+          </fieldset>
           <p class="muted">「브라우저에서 읽기」와 「핵심 내용 확인」은 이 브라우저 안에서만 처리해요. 입력한 내용은 이 브라우저 탭에만 임시로 저장되고, 로그아웃하면 지워져요. 면접을 시작하면 확인한 직무와 질문이 기록돼요.</p>
           <p v-if="canUseAi" class="muted">{{ AI_ANALYSIS_NOTICE }}</p>
           <p v-if="fileStatus" class="muted" role="status" :aria-busy="analyzing">{{ fileStatus }}</p>
@@ -295,7 +347,7 @@ function proceed(role: string, question = '') {
           <p v-if="formError" class="form-error" role="alert">{{ formError }}</p>
           <div class="actions">
             <AppButton type="submit" :disabled="busy">핵심 내용 확인</AppButton>
-            <AppButton v-if="canUseAi" variant="secondary" :disabled="busy || !practice.preparation.posting.trim()"
+            <AppButton v-if="canUseAi" variant="secondary" :disabled="busy || !canAskAi"
               @click="analyzeWithAi(null)">{{ analyzing ? 'AI 분석 중' : 'AI로 면접 질문 만들기' }}</AppButton>
             <AppButton variant="text" @click="proceed('')">사전정보 없이 연습</AppButton>
             <AppButton v-if="hasInput" variant="text" :disabled="busy" @click="clearInput">입력 내용 지우기</AppButton>
@@ -304,7 +356,7 @@ function proceed(role: string, question = '') {
       </section>
       <section v-if="summary" class="panel preparation-summary">
         <h2 ref="summaryHeading" tabindex="-1">핵심 내용 확인</h2>
-        <p class="muted">{{ analysis ? 'AI가 공고에서 고른 요건과 면접 질문이에요. 요건과 근거 문장은 공고 글에 실제로 있는 것만 남겼어요.' : '입력한 자료에서 면접 준비에 참고할 문장을 골랐어요.' }}</p>
+        <p class="muted">{{ analysis ? '공고에 있는 요건·근거만 쓰고, 사생활 질문은 뺐어요.' : '입력한 자료에서 면접 준비에 참고할 문장을 골랐어요.' }}</p>
         <p class="preparation-role">{{ summary.role || '지원 직무 미입력' }}</p>
         <p v-if="otherRoles.length" class="muted">공고에 다른 직무도 있어요: {{ otherRoles.join(', ') }}. 지원 직무를 고친 뒤 다시 만들면 그 직무에 맞춘 질문을 만들어요.</p>
         <div>
@@ -323,16 +375,22 @@ function proceed(role: string, question = '') {
           <p v-else class="muted">입력한 이력서·자기소개서가 없어요.</p>
         </div>
         <fieldset v-if="aiQuestions.length" class="preparation-questions">
-          <legend><h3>면접 질문 고르기</h3></legend>
-          <label v-for="(item, index) in aiQuestions" :key="index" class="preparation-question">
-            <input v-model="chosenQuestion" type="radio" name="prepared-question" :value="index">
-            <span>
-              <span class="preparation-question-text">{{ item.question }}</span>
-              <span class="muted">확인하는 요건: {{ item.requirement }}</span>
-              <span class="muted">공고 근거: “{{ item.evidence }}”</span>
-              <span v-if="item.resume_evidence" class="muted">이력서 근거: “{{ item.resume_evidence }}”</span>
-            </span>
-          </label>
+          <legend><h3>질문 고르기</h3></legend>
+          <p v-if="shortfall" class="muted" role="status">{{ shortfall }}</p>
+          <div v-for="group in questionGroups" :key="group.type" class="preparation-question-group" role="group"
+            :aria-labelledby="`question-group-${group.type}`">
+            <h4 :id="`question-group-${group.type}`">{{ group.label }} <span class="muted">{{ group.items.length }}개</span></h4>
+            <label v-for="item in group.items" :key="item.index" class="preparation-question">
+              <input v-model="chosenQuestion" type="radio" name="prepared-question" :value="item.index">
+              <span>
+                <span class="preparation-question-text">{{ item.question.question }}</span>
+                <span v-if="practiced(item.question)" class="preparation-question-done">연습함</span>
+                <span v-if="item.question.requirement" class="muted">요건: {{ item.question.requirement }}</span>
+                <span v-if="item.question.evidence" class="muted">공고 근거: “{{ item.question.evidence }}”</span>
+                <span v-if="item.question.resume_evidence" class="muted">이력서 근거: “{{ item.question.resume_evidence }}”</span>
+              </span>
+            </label>
+          </div>
         </fieldset>
         <div v-else>
           <h3>추천 면접 질문</h3>

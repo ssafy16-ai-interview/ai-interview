@@ -7,6 +7,9 @@ const ANALYSIS_TIMEOUT_MS = 45_000
 
 export interface PostingAnalysisInput {
   role: string
+  company: string
+  question_types: string[]
+  question_count: number
   posting_text: string
   resume_text: string
   images: string[]

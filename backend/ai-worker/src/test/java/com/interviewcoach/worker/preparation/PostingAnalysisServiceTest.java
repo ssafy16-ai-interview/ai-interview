@@ -237,8 +237,9 @@ class PostingAnalysisServiceTest {
         var ok = new PostingAnalysisListener(request -> validate(new Raw("", List.of(), "", List.of(), List.of()),
             "", POSTING, "", false), json, clock);
         assertThat(ok.handle("{".getBytes()).error_code()).isEqualTo("INVALID_REQUEST");
-        assertThat(ok.handle(json.writeValueAsBytes(new Request("", POSTING, "", null, 36_000)))).isNull();
-        assertThat(ok.handle(json.writeValueAsBytes(new Request("", POSTING, "", null, 40_000))).status()).isEqualTo("OK");
+        // 시작 10초 + 필요 31초(공고 분석 호출 제한 30초 + 1초) = 41초
+        assertThat(ok.handle(json.writeValueAsBytes(new Request("", POSTING, "", null, 40_999)))).isNull();
+        assertThat(ok.handle(json.writeValueAsBytes(new Request("", POSTING, "", null, 41_000))).status()).isEqualTo("OK");
 
         var broken = new PostingAnalysisListener(request -> { throw new IllegalStateException("boom"); }, json, clock);
         assertThat(broken.handle(json.writeValueAsBytes(new Request("", POSTING, "", null, 0))).error_code())

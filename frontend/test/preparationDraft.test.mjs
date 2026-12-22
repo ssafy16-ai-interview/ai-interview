@@ -15,7 +15,7 @@ function memoryStorage() {
   }
 }
 
-const draft = { role: '백엔드 개발자', posting: '주요 업무\n- API 설계', introduction: '결제 API를 개선했습니다.', requirements: 'API 설계' }
+const draft = { role: '백엔드 개발자', company: '면뽀', posting: '주요 업무\n- API 설계', introduction: '결제 API를 개선했습니다.', requirements: 'API 설계' }
 
 test('a typed preparation draft survives a reload for the same user', () => {
   const storage = memoryStorage()
@@ -52,7 +52,7 @@ test('only the four text fields are kept and they are trimmed to the input limit
     owner: 'user-a', role: 'r'.repeat(ROLE_LIMIT + 5), posting: 'p'.repeat(PREPARATION_TEXT_LIMIT + 5), introduction: 7, file: 'blob:x',
   }))
   const restored = readPreparationDraft('user-a', storage)
-  assert.deepEqual(Object.keys(restored).sort(), ['introduction', 'posting', 'requirements', 'role'])
+  assert.deepEqual(Object.keys(restored).sort(), ['company', 'introduction', 'posting', 'requirements', 'role'])
   assert.equal(restored.role.length, ROLE_LIMIT)
   assert.equal(restored.posting.length, PREPARATION_TEXT_LIMIT)
   assert.equal(restored.introduction, '')
