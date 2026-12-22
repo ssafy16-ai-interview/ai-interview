@@ -15,6 +15,13 @@ interface VisionMapper {
     @Select("SELECT input_revision, status FROM rounds WHERE id=#{id} AND user_id=#{user}")
     RoundState ownedRound(@Param("id") String id, @Param("user") String user);
 
+    /** 최신 외부 전사 처리(EXTERNAL_STT) 기록이 지금 정책 버전의 동의인지. 기록이 없으면 null. */
+    @Select("""
+        SELECT accepted AND policy_version=#{version} FROM consent_records WHERE user_id=#{user} AND purpose='EXTERNAL_STT'
+        ORDER BY recorded_at DESC,id DESC LIMIT 1
+        """)
+    Boolean externalSttAccepted(@Param("user") String user, @Param("version") String version);
+
     @Select("SELECT input_revision, status FROM rounds WHERE id=#{id} FOR UPDATE")
     RoundState lockRound(String id);
 

@@ -8,7 +8,7 @@
 - 설계: 노션 01~12와 최신 Figma의 적용 기준은 `docs/spec/implementation-baseline.md`에 있다. 09-1 V1~V5 SQL을 API의 Flyway 경로에 이관했다.
 - 코드: ENV-01에서 Vue 진입점, API·Worker 모듈, 로컬 인프라와 빌드 CI를 구성했다. AI-01 측정 도구는 `vision/experiments/`에 있다.
 - FE-01: 최신 Figma의 S01 로그인, S02 회원가입, S03 홈, S08 마이페이지와 공통 헤더·입력·버튼·모달을 연결했다. `frontend/src/router.ts`와 `frontend/src/features/auth/preview.ts`가 화면 접근과 미리보기 상태를 관리한다.
-- FE-01 공지사항(C-54)은 상단 메뉴와 공개 경로 `/notices`에서 연다. 공지 추가·수정은 `frontend/src/notices.ts`를 변경해 배포한다. 로컬에서 로그인 전후 접근, 키보드 펼치기, 빈 목록, 375px 표시를 확인했다. 운영 배포 전이다.
+- FE-01 공지사항(C-56)은 상단 메뉴와 공개 경로 `/notices`에서 연다. 공지 추가·수정은 `frontend/src/notices.ts`를 변경해 배포한다. 로컬에서 로그인 전후 접근, 키보드 펼치기, 빈 목록, 375px 표시를 확인했다. 운영 배포 전이다.
 - FE-01 검증: Vue 타입 검사·라우터 테스트 2건·빌드 통과. Edge에서 테스트 계정 가입·로그인·내 정보 변경·로그아웃, 게스트 경로 보호, 입력 오류, 모달 Esc·포커스 복귀, 390px 가로 넘침과 소셜 로고 로딩을 확인했다.
 - FE-01 S04·S05: 예시/직접 질문, 브라우저 웹캠 미리보기, 최대 5분 타이머, 수동 마치기를 연결했다. Edge 합성 웹캠으로 화면 간 스트림 인계, 권한 거부·장치 없음, 미리보기 숨기기, 이탈·시간 만료 시 트랙 해제를 확인했다. 실제 하드웨어는 미확인이다. 프론트 타입 검사·테스트 7건·빌드 통과.
 - FE-01 S06·S07: 답변 종료 후 예시 전문이 있는 언어 피드백을 먼저 열고, 비언어 화면에서 예시 준비·완료 상태를 본다. 코칭은 언어 피드백에 통합했다. 꼬리질문은 세션당 최대 2회 제공하며 사용 횟수 표시는 숨긴다. 면접 마무리를 눌러 기본 질문과 완료한 꼬리질문의 전문·피드백을 브라우저에 한 세션으로 저장한다. `frontend/src/features/interview/history.ts`와 `/history`에서 저장·재조회를 처리한다.
@@ -125,6 +125,8 @@ bash scripts/check.sh
 - FE-02 비언어 막대(C-52): `metrics`는 ai-worker가 READY 뒤 3초 주기로 붙이므로 화면은 비어 있으면 5초 뒤 한 번만 다시 받는다. 관측 시간이 짧으면(0.5 비율 이상이어도) 분당 값이 크게 나온다. 운영 DB에서 `metrics` 조회문은 돌려 보지 않았다(CI MySQL 통합 테스트가 빈 결과로만 실행)
 - 이탈 처리(12-22): 탭 닫기·새로고침의 브라우저 확인 창 문구는 바꿀 수 없고, 그 경로에서는 「지금까지 저장」을 못 한다(라운드는 RECORDING으로 남아 다시 녹화 가능). 저장 중(`FINALIZING`)에 떠난 라운드는 다시 녹화·이어 올리기 없이 취소만 된다. 다시 녹화하면 이전 시도의 관측 행은 DB에 남고(버전으로 보고서에서 빠짐) 세션 삭제 때 지워진다. `CaptureRestartIntegrationTest`는 로컬 MySQL이 없어 CI에서만 돈다.
 
+- AI-01 Gemini 전사 보정(12-22, C-54, 브랜치 `feat/AI-01-gemini-stt`): `STT_GEMINI_FIX` 기본 false. 켜도 계정이 외부 전사 처리(`stt-gemini-gms-v1`)에 동의한 답변만 보낸다(입장권 `external_stt`). 처음 방식(whisper 구간 글을 보여 주고 고치게 함)은 운영 VM 에서 CER 이 그대로여서(Gemini 가 받은 글을 따라 함) 음성만 보내 자유 전사를 받고 코드로 구간에 맞추는 방식으로 바꿨다. 이 방식의 CER 은 **미측정**이고 유사도 0.5·길이 0.5~2배·어절 자르기는 [임시]. 구간 경계 근처 어절이 옆 구간으로 갈 수 있다. Google·GMS 쪽 음성 보관 정책은 미확인. 동의 칸은 면접 준비 화면(촬영·처리 동의 위)과 마이페이지에만 있고, 동의는 입장권 발급 시점 값이라 녹화 중 바꾸면 다음 답변부터 반영된다.
+
 ## 다음 할 일
 
 1. `docs/PREDEV.md`의 「합의 필요」 항목을 화·목 회의에서 정한다: 평가 기준 초안, 공개 여부, 첫 데모 범위
@@ -146,6 +148,7 @@ bash scripts/check.sh
 7. RAG-01: ai-worker `rag/` 패키지와 자체 작성 씨앗 지식 6개(`docs/research/rag-01-knowledge.md`). 색인 작업 흐름 `KnowledgeIndexJob`, NO_EVIDENCE 임계값 0.29(text-embedding-3-small, 무관 질문 최대 0.250 / 관련 최소 0.348, Qdrant·SimpleVectorStore 점수 같음, 5차). 면접 주변 질문(연봉·이력서·자소서)은 임계값을 넘으므로 `KnowledgeAnswerService` 가 LLM 으로 "자료가 질문에 답하는가"를 한 번 더 본다(6차, 프롬프트 v2, 질문 14개 중 13개 의도대로). Qdrant 실제 연결 스모크 통과(12-06, 덮어쓰기·메타데이터 확인). 평가 질문 36개(`docs/research/rag-eval.md`): Recall@5 21/24, 답변 GROUNDED 21/24·NO_EVIDENCE 10/12, 인용 정확도 41/41. 놓친 근거 있음 질문은 모두 검색 문제(질문·자료 표현 차이). 남은 것: 자료 표현 보강·topK 5 검토(rag-eval 1차), `KnowledgeIndexJob` 결과를 DB에 저장하는 연결(knowledge_index_jobs lease), 게시 판 목록을 api 에서 받아 `KnowledgeRetriever.search(query, published)` 에 넘기는 연결(필터 자체는 12-06 구현·Qdrant 확인, rag-01 7절), 외부 자료 권리 확인
 8. COMPARE-01: ai-worker `compare/FeedbackComparator`. `SpeechReportMetrics`·`NonverbalReportMetrics` 가 말하기 지표와 비언어 ObservationBatch(분모 = 유효 관측 시간)를 report_metrics 줄(`ReportMetric`, DB 제약 검사)로 바꾸고, `FeedbackComparator.compareReport` 가 보고서 단위로 지표마다 비교 결과 1줄을 만든다(정의 없는 지표는 예외). 남은 것: 말하기 지표 이름(SPEECH_RATE·FILLER_RATE·LONG_SILENCE, 임시)을 계약 MetricKey·metric_definitions 에 넣을지 승규와 결정, 지표별 임계값 검증(지금은 PENDING_CRITERIA)
 9. PERF-01: 20명 동시 부하 1차 추정 `docs/research/perf-01-load.md`(계산). 12-21 운영 VM(e2-standard-4)에서 STT 만 실측(같은 이미지의 일회용 컨테이너, `vision/experiments/scripts/perf01_stt_load.py`): 저장 MP4 전사는 120초 답변 1건 약 9~10초, 줄을 세우면 20건 196초(운영은 1건만 받고 나머지 `ANALYZER_BUSY`). 실시간 20초 조각 전사는 처리량 약 0.2조각/초라 스트림 4개부터 밀려 녹화 뒤 약 48~50초, 20개는 약 9~10분[추정]. 이 VM 한 대로는 STT 만으로도 20명 120초 불가 → 모델·스레드 조정, 확장, 동시 수 제한 중 결정 필요. 영상 분석·LLM 을 함께 건 부하는 미측정. 행동 평가 전문가 설문 `docs/research/ai-02-rating-form.md` + `vision/experiments/scripts/ai02_rating_form.gs`(영상 링크 채워 실행)
+9-1. AI-01 Gemini 보정 켜기 순서: ① (12-22 완료: 운영 조각 구간 CER 19.69%→8.17%, 13.35%→6.40%, 보정 5.5~5.6초) 운영 VM에서 `ai01_stt.py --models small --gemini-fix-model gemini-2.5-flash`·`ai01_stt_chunked.py ... --gemini-fix-model` 로 2묶음 CER·`fix_s` 측정(ai-01-timing.md 12차 재현, 2안) ② 운영 조각(19.7%/13.4%)보다 나으면 `.env` 에 `STT_GEMINI_FIX=true` 후 vision 재배포 ③ 동의한 계정으로 답변 1개 녹화 → `transcript_revisions.model_version` 끝이 `+gemini-2.5-flash-align` 인지, vision 로그 `stt fix … outcome=applied` 확인.
 10. 개발 환경: ai-worker는 JDK 21이 필요하다. 진영 PC는 `~/.jdks/jdk-21.0.13.1+2`(사용자 폴더 압축 해제)와 `-Porg.gradle.java.installations.paths=...`로 테스트했다. STT 측정은 `vision/.venv`에 faster-whisper 1.2.1을 설치했다
 
 ## 물어볼 것
