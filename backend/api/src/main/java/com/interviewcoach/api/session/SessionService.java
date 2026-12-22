@@ -20,7 +20,11 @@ import tools.jackson.databind.json.JsonMapper;
 
 @Service
 class SessionService {
-    private static final Set<String> INPUT_FIELDS = Set.of("question", "job_role", "answer_limit_sec");
+    private static final Set<String> INPUT_FIELDS = Set.of("question", "job_role", "answer_limit_sec", "prepared_question");
+    private static final Set<String> PREPARED_FIELDS = Set.of("type", "requirement", "evidence");
+    /** AI 면접 질문 유형(ai-worker QuestionType, frontend QUESTION_TYPES). */
+    private static final Set<String> PREPARED_TYPES = Set.of("intro", "company", "job", "personality", "pressure");
+    private static final int PREPARED_TEXT_LIMIT = 350;
     private static final Set<String> QUESTION_FIELDS = Set.of("source", "question_id", "text", "category");
     private static final Set<String> CATEGORIES = Set.of("GENERAL", "EXPERIENCE", "MOTIVATION", "TECHNICAL");
     private static final Pattern KEY = Pattern.compile("[A-Za-z0-9._:-]{1,128}");
@@ -32,13 +36,16 @@ class SessionService {
     SessionService(SessionMapper mapper) { this.mapper = mapper; }
 
     record QuestionInput(String source, String id, String text, String category) {}
-    record CreateInput(QuestionInput question, String jobRole, int answerLimit) {}
+    /** AI가 공고로 만든 질문의 유형과 근거. 사전정보 화면이 보낸 것으로, 보고서·면접 기록에서 복습용으로만 보여 준다. */
+    record PreparedQuestion(String type, String requirement, String evidence) {}
+    record CreateInput(QuestionInput question, String jobRole, int answerLimit, PreparedQuestion prepared) {}
     record RoundSummary(String id, int sequence_no, String kind, String question_text, String status,
                         String parent_round_id, String retry_of_round_id) {}
     record SessionDetail(String id, String status, String job_role, int answer_limit_sec,
                          int followup_limit, long followup_used, int retry_limit, long retry_used,
                          String policy_version, String comparison_baseline_session_id, List<RoundSummary> rounds,
-                         String title, String memo, AnswerDurationComparison answer_duration_comparison) {}
+                         String title, String memo, AnswerDurationComparison answer_duration_comparison,
+                         PreparedQuestion prepared_question) {}
     record AnswerDurationComparison(String previous_session_id, Instant previous_ended_at, int previous_duration_ms,
                                     int current_duration_ms) {}
     record Notes(String title, String memo) {}
@@ -67,6 +74,14 @@ class SessionService {
         String rubric = "{}";
         Map<String, Object> settings = new LinkedHashMap<>();
         settings.put("question_source", question.source());
+        if (input.prepared() != null) {
+            // 빈 값은 넣지 않는다(MySQL ->> 는 JSON null 을 문자열 "null"로 돌려준다)
+            Map<String, String> prepared = new LinkedHashMap<>();
+            prepared.put("type", input.prepared().type());
+            if (input.prepared().requirement() != null) prepared.put("requirement", input.prepared().requirement());
+            if (input.prepared().evidence() != null) prepared.put("evidence", input.prepared().evidence());
+            settings.put("prepared_question", prepared);
+        }
         if (question.id() != null) {
             SessionMapper.BankQuestion bank = mapper.findQuestion(question.id());
             if (bank == null) throw fail(422, "INVALID_INPUT", "현재 선택할 수 없는 예시 질문이에요.");
@@ -108,7 +123,9 @@ class SessionService {
         var comparison = previous == null ? null : new AnswerDurationComparison(previous.previousSessionId(),
             previous.previousEndedAt().toInstant(ZoneOffset.UTC), previous.previousMs(), previous.currentMs());
         return new SessionDetail(id, session.status(), session.role(), session.seconds(), session.followupLimit(), followups,
-            session.retryLimit(), retries, session.policy(), session.baselineSession(), rounds, session.title(), session.memo(), comparison);
+            session.retryLimit(), retries, session.policy(), session.baselineSession(), rounds, session.title(), session.memo(), comparison,
+            session.preparedType() == null ? null
+                : new PreparedQuestion(session.preparedType(), session.preparedRequirement(), session.preparedEvidence()));
     }
 
     @Transactional
@@ -200,7 +217,7 @@ class SessionService {
         if (mapper.lockUser(user) == null) throw fail(401, "AUTH_REQUIRED", "다시 로그인해 주세요.");
     }
 
-    private static CreateInput parse(JsonNode body) {
+    static CreateInput parse(JsonNode body) {
         onlyFields(body, INPUT_FIELDS);
         JsonNode question = body.path("question");
         onlyFields(question, QUESTION_FIELDS);
@@ -232,7 +249,25 @@ class SessionService {
             }
             default -> throw fail(422, "INVALID_INPUT", "질문 입력 방식을 확인해 주세요.");
         };
-        return new CreateInput(request, role, seconds.intValue());
+        return new CreateInput(request, role, seconds.intValue(), prepared(body.path("prepared_question"), source));
+    }
+
+    /** 선택 항목. 직접 입력(CUSTOM) 질문에만 붙고, 유형은 허용 값, 요건·근거는 350자 이하여야 한다. */
+    private static PreparedQuestion prepared(JsonNode node, String source) {
+        if (node.isMissingNode() || node.isNull()) return null;
+        if (!"CUSTOM".equals(source)) throw fail(422, "INVALID_FIELD", "선택한 질문 방식에서 허용되지 않는 항목이에요.");
+        onlyFields(node, PREPARED_FIELDS);
+        String type = requiredText(node, "type");
+        String requirement = optionalText(node, "requirement");
+        String evidence = optionalText(node, "evidence");
+        if (!PREPARED_TYPES.contains(type) || tooLong(requirement) || tooLong(evidence)) {
+            throw fail(422, "INVALID_INPUT", "준비한 질문의 유형이나 근거를 확인해 주세요.");
+        }
+        return new PreparedQuestion(type, requirement, evidence);
+    }
+
+    private static boolean tooLong(String value) {
+        return value != null && value.codePointCount(0, value.length()) > PREPARED_TEXT_LIMIT;
     }
 
     private static void onlyFields(JsonNode node, Set<String> allowed) {

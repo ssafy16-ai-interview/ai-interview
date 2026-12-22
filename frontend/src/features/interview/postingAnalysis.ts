@@ -140,3 +140,49 @@ export function postingReader(canUseAi: boolean, consent: { accepted: boolean } 
   if (consent?.accepted) return 'ai'
   return declined ? 'browser' : 'ask'
 }
+
+/** 실전 모드 안내: "직무 2개, 인성 1개" (면접 순서). 질문 글은 보이지 않는다. */
+export function typeSummary(questions: PostingQuestion[]) {
+  return groupQuestions(questions).map(group => `${group.label} ${group.items.length}개`).join(', ')
+}
+
+/**
+ * 답변을 마친 질문을 「연습함」에 더한다. AI가 만든 질문이 아니거나(예시·직접 입력·꼬리질문) 이미 있으면 그대로 돌려준다.
+ */
+export function withPracticed(questions: PostingQuestion[], practiced: readonly string[], question: string) {
+  return questions.some(item => item.question === question) && !practiced.includes(question) ? [...practiced, question] : [...practiced]
+}
+
+/** 서버에 함께 저장할 질문 유형과 근거(보고서·면접 기록에서 복습용). AI가 만든 질문이 아니면 undefined. */
+export function preparedQuestionInfo(questions: PostingQuestion[], question: string) {
+  const found = questions.find(item => item.question === question)
+  if (!found) return undefined
+  return {
+    type: found.type,
+    ...(found.requirement ? { requirement: found.requirement } : {}),
+    ...(found.evidence ? { evidence: found.evidence } : {}),
+  }
+}
+
+/** 아직 연습하지 않은 질문 수. */
+export function remainingQuestions(questions: PostingQuestion[], practiced: readonly string[]) {
+  return questions.filter(question => !practiced.includes(question.question)).length
+}
+
+/**
+ * 실전 모드: 아직 연습하지 않은 질문 중 하나를 무작위로 꺼낸다. 유형이 한쪽으로 몰리지 않게, 지금까지 가장 적게
+ * 연습한 유형(남은 질문이 있는 것) 가운데서 먼저 고르고 그 유형 안에서 무작위로 고른다. 다 썼으면 -1.
+ */
+export function drawQuestion(questions: PostingQuestion[], practiced: readonly string[], random: () => number = Math.random) {
+  const left = questions.map((question, index) => ({ question, index })).filter(item => !practiced.includes(item.question.question))
+  if (!left.length) return -1
+  const done = new Map<string, number>()
+  for (const question of questions) {
+    if (practiced.includes(question.question)) done.set(question.type, (done.get(question.type) ?? 0) + 1)
+  }
+  const fewest = Math.min(...left.map(item => done.get(item.question.type) ?? 0))
+  const types = [...new Set(left.filter(item => (done.get(item.question.type) ?? 0) === fewest).map(item => item.question.type))]
+  const type = types[Math.min(types.length - 1, Math.floor(random() * types.length))]
+  const pool = left.filter(item => item.question.type === type)
+  return pool[Math.min(pool.length - 1, Math.floor(random() * pool.length))]!.index
+}

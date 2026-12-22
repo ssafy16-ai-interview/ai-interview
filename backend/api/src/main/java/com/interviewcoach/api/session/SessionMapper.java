@@ -14,7 +14,8 @@ interface SessionMapper {
     record BankQuestion(String id, String text, String category, String rubric, int version) {}
     record Cached(String hash, String body) {}
     record SessionRow(String id, String status, String role, int seconds, int followupLimit, int retryLimit,
-                      String policy, String baselineSession, String title, String memo) {}
+                      String policy, String baselineSession, String title, String memo,
+                      String preparedType, String preparedRequirement, String preparedEvidence) {}
     record RoundRow(String id, int sequence, String kind, String question, String status, String parentId, String retryId) {}
     record OwnedRound(String sessionId, String kind, String status, String sessionStatus, boolean localCapture,
                       String mimeType, int revision, LocalDateTime startedAt, LocalDateTime endedAt) {}
@@ -89,7 +90,9 @@ interface SessionMapper {
     @Select("""
         SELECT id, status, job_role, answer_limit_sec, followup_limit, retry_limit, policy_version,
             JSON_UNQUOTE(JSON_EXTRACT(settings_snapshot, '$.comparison_baseline_session_id')),
-            settings_snapshot->>'$.record_title', settings_snapshot->>'$.record_memo'
+            settings_snapshot->>'$.record_title', settings_snapshot->>'$.record_memo',
+            settings_snapshot->>'$.prepared_question.type', settings_snapshot->>'$.prepared_question.requirement',
+            settings_snapshot->>'$.prepared_question.evidence'
         FROM sessions WHERE id = #{id} AND user_id = #{user} AND status NOT IN ('DELETING','DELETED')
             AND deleted_at IS NULL AND expires_at > UTC_TIMESTAMP(6)
             AND EXISTS (SELECT 1 FROM users WHERE users.id = #{user} AND users.status = 'ACTIVE')

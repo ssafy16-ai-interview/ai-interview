@@ -146,6 +146,8 @@ async function complete() {
     phase.value = 'end-error'
     return
   }
+  // 답변이 끝나 서버 라운드가 녹화 중에서 넘어간 시점. 영상 전송이 실패해도 답변은 한 것이라 센다.
+  practice.markPracticed(practice.question)
   if (disposed) return
   const sessionId = practice.serverRound?.sessionId
   if (roundId && sessionId) {

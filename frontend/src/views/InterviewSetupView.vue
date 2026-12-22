@@ -12,6 +12,7 @@ import { previewScenarios } from '../features/interview/capture'
 import { faceFitMessages, type FaceFit } from '../features/interview/faceGuide'
 import { analyzeOriginal } from '../features/interview/liveVision'
 import { activeDeviceId, useDeviceList } from '../features/interview/mediaDevices'
+import { preparedQuestionInfo } from '../features/interview/postingAnalysis'
 import { checkRecordedVideo, MAX_MP4_MIB } from '../features/interview/recordedVideo'
 import { sessionApi, type CreatedSession, type ServerSession, type SessionInput } from '../features/interview/sessionApi'
 import { uploadAnswerVideo } from '../features/interview/videoUpload'
@@ -148,6 +149,13 @@ function chooseInputMode(mode: 'camera' | 'file') {
   if (mode === 'file') practice.stopDevices()
 }
 
+/** 실전 모드를 그만두고 예시 질문·직접 입력으로 바꾼다. 숨긴 질문은 보이지 않게 비운다. */
+function chooseOwnQuestion() {
+  practice.preparedHidden = false
+  questionSource.value = 'sample'
+  customQuestion.value = ''
+}
+
 async function answerWithFile() {
   chooseInputMode('file')
   await nextTick()
@@ -192,6 +200,13 @@ async function startSavedRound(session: ServerSession, root: NonNullable<typeof 
   await openRoom(true)
 }
 
+/** AI가 공고로 만든 질문이면 유형과 근거를 함께 저장해 보고서·면접 기록에서 보이게 한다. */
+function preparedInfo(): Pick<SessionInput, 'prepared_question'> {
+  if (questionSource.value !== 'custom') return {}
+  const prepared = preparedQuestionInfo(practice.preparedAnalysis?.questions ?? [], question.value)
+  return prepared ? { prepared_question: prepared } : {}
+}
+
 async function startPractice() {
   if (busy.value || !consentAccepted.value || !recorderAvailable || !practice.devicesReady) return
   if (props.retry || props.followup) {
@@ -206,6 +221,7 @@ async function startPractice() {
 
   const input: SessionInput = {
     question: { source: 'CUSTOM', text: question.value, category: questionSource.value === 'sample' ? 'EXPERIENCE' : 'GENERAL' },
+    ...preparedInfo(),
     job_role: practice.practiceRole || undefined,
     answer_limit_sec: answerLimit.value,
   }
@@ -265,6 +281,7 @@ async function startFilePractice() {
   filePhase.value = '면접 저장 중'
   const input: SessionInput = {
     question: { source: 'CUSTOM', text: question.value, category: questionSource.value === 'sample' ? 'EXPERIENCE' : 'GENERAL' },
+    ...preparedInfo(),
     job_role: practice.practiceRole || undefined,
     answer_limit_sec: Math.max(30, Math.ceil(selectedDuration.value / 1000)),
   }
@@ -289,6 +306,7 @@ async function startFilePractice() {
     if (!fileEnded) {
       await sessionApi.endCapture(round.id)
       fileEnded = true
+      practice.markPracticed(round.question_text)
     }
     if (!mediaId) {
       filePhase.value = 'MP4 업로드 중'
@@ -383,6 +401,12 @@ async function cancelPending() {
         <p v-if="!followup && !retry && practice.practiceRole" class="muted">지원 직무 · {{ practice.practiceRole }}</p>
         <div v-if="followup || retry || savedQuestion" class="followup-question">
           <p><strong>{{ savedQuestion ?? question }}</strong></p>
+        </div>
+        <div v-else-if="practice.preparedHidden" class="followup-question">
+          <p><strong>실전 면접 질문 1개를 준비했어요.</strong></p>
+          <p v-if="inputMode === 'file'">{{ question }}</p>
+          <p v-else class="muted">질문은 녹화 직전에 공개돼요.</p>
+          <AppButton variant="text" :disabled="busy" @click="chooseOwnQuestion">질문을 직접 정하기</AppButton>
         </div>
         <template v-else>
           <div class="actions" role="group" aria-label="질문 입력 방식">

@@ -197,6 +197,30 @@ class ApiApplicationTest {
     }
 
     @Test
+    void keepsThePreparedQuestionTypeAndPostingEvidenceForTheRecord() throws Exception {
+        try (HttpClient client = HttpClient.newBuilder().cookieHandler(new CookieManager()).build()) {
+            var identity = loginAccount(client, email);
+            String body = JSON.writeValueAsString(java.util.Map.of(
+                "question", java.util.Map.of("source", "CUSTOM", "text", "배포 경험을 말해 주세요.", "category", "GENERAL"),
+                "answer_limit_sec", 60,
+                "prepared_question", java.util.Map.of("type", "job", "requirement", "배포 경험", "evidence", "서비스를 배포해 본 분")));
+            var response = client.send(workRequest("/sessions", identity.token(), "prepared", body), HttpResponse.BodyHandlers.ofString());
+            assertThat(response.statusCode()).isEqualTo(201);
+            String session = data(response).at("/session/id").asText();
+            var detail = data(get(client, "/sessions/" + session, identity.token()));
+            assertThat(detail.at("/prepared_question/type").asText()).isEqualTo("job");
+            assertThat(detail.at("/prepared_question/requirement").asText()).isEqualTo("배포 경험");
+            assertThat(detail.at("/prepared_question/evidence").asText()).isEqualTo("서비스를 배포해 본 분");
+            String round = data(response).at("/root_round/id").asText();
+            assertThat(client.send(workRequest("/rounds/" + round + "/cancel", identity.token(), null, null), HttpResponse.BodyHandlers.ofString()).statusCode()).isEqualTo(200);
+            var plain = client.send(workRequest("/sessions", identity.token(), "plain", customQuestion("질문", 30)), HttpResponse.BodyHandlers.ofString());
+            assertThat(plain.statusCode()).isEqualTo(201);
+            var none = data(plain).at("/session/prepared_question");
+            assertThat(none.isNull() || none.isMissingNode()).isTrue();
+        }
+    }
+
+    @Test
     void savesOwnedCaptureStateAndTimesOnceAcrossRetries() throws Exception {
         try (HttpClient client = HttpClient.newBuilder().cookieHandler(new CookieManager()).build()) {
             var owner = loginAccount(client, email);
