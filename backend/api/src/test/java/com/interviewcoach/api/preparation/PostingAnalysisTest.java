@@ -68,6 +68,7 @@ class PostingAnalysisTest {
         assertThat(data.role()).isEqualTo("백엔드 개발자");
         assertThat(data.questions()).singleElement().extracting(PostingAnalysis.Question::evidence).isEqualTo("Java 개발 경험");
         assertThat(data.model_version()).isEqualTo("claude-haiku-4-5-20251001");
+        assertThat(data.review_status()).isEqualTo("OFF");
         assertThat(sent).singleElement().satisfies(body -> {
             assertThat(body.get("role")).isEqualTo("백엔드 개발자");
             assertThat(((Number) body.get("deadline_epoch_ms")).longValue()).isEqualTo(1_035_000);

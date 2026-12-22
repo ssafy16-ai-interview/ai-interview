@@ -116,3 +116,33 @@
 
 - 이미지 요청이면 화면이 이미 가진 브라우저 Tesseract 결과(폴백 경로와 같은 코드)를 함께 보내고, 서버가 요건·근거 문장을 모델이 옮긴 글뿐 아니라 Tesseract 글과도 글자 2-gram 유사도로 대조해 낮으면(예: 0.6 미만 [임시]) 그 근거에 「원본과 다를 수 있음」 표시를 붙인다. 모델 호출은 그대로 1회이고 Tesseract는 이미 있는 경로다. 다만 Tesseract가 표를 섞어 읽는 캡처에서는 잘못 경고할 수 있어 측정이 먼저다.
 - 더 작은 방법: 화면에서 요건·근거 문장을 본문 칸의 해당 위치로 이어 보여 줘(눌러서 강조) 사용자가 원본 이미지와 바로 견주게 한다.
+
+## 질문 검토 단계 (2026-12-22, 효과 미측정)
+
+목표: 생성 역할(면접관)과 검토 역할(면접 코치)을 나눠 실제 면접에 나올 법한 질문의 비율을 높인다. 사용자 승인(2026-12-22). 브랜치 `feat/FE-01-question-review`(#81 위에 쌓음).
+
+### 흐름
+
+1. 생성(`posting-analysis-v2`, 그대로): 글 요청은 요청 수 N + 3개(상한 11개, `QuestionPlan.REVIEW_SPARE`·`MAX_CANDIDATES`), 이미지 요청은 #81과 같이 N(최대 5) + 1개. 유형 배분은 지금 규칙.
+2. 코드 검사(`PostingAnalysisValidator.screen`): 금지 주제·숫자·회사 사실·주입·전제·모욕·중복을 지금처럼 모두 검사한다. 통과한 후보만 검토로 간다.
+3. 검토(`question-review-v1.md`, `QuestionReview`): 글만 보내는 두 번째 호출. 이미지·공고 원문·이력서 원문은 보내지 않고 직무, 회사 이름, 고른 요건, 이력서 유무, 번호 붙은 후보만 보낸다. 후보마다 7기준(realistic·relevant·specific·distinct·open·no_presupposition·respectful) 1~5점과 짧은 이유.
+4. 검토 응답 검증: JSON이 아니거나 `reviews` 배열이 없으면 INVALID. 없는 번호·같은 번호 두 번·1~5 밖이거나 빠진 점수 항목은 버리고(로그에 개수), 검토가 빠진 후보는 중간 점수로 둔다(빼지 않음). 이유는 80자까지.
+5. 선택(`PostingAnalysisValidator.select`, 코드): distinct·open·no_presupposition·respectful 중 하나라도 2점 이하면 뺀다(`review_<기준>`). 나머지는 realistic×2 + relevant + specific 순으로 유형별 개수를 채우고, 모자라면 남는 후보로 요청 수까지 채운다. 재생성 루프는 없다.
+6. 응답에 `review_status`(REVIEWED·OFF·SKIPPED·TIMEOUT·FAILED·INVALID), `review_prompt_version`, `generate_ms`·`review_ms`, 후보별 판단 `review_notes`를 담는다. api는 `review_status`만 화면에 넘긴다. 검토를 못 하면 코드 검사만 거친 결과를 내보내고 상태와 로그(`공고 분석 검토 status=…`)에 남긴다. 로그에는 질문 글을 쓰지 않는다.
+
+### 시간(계획, 미측정)
+
+- 한도: api가 worker 답을 35초 기다리고(`preparation.analysis.reply-timeout-ms`), 요청에 그 기한(`deadline_epoch_ms`)이 실린다. worker는 남은 시간이 27초 미만이면 처음부터 받지 않는다.
+- 검토 시간 = min(12초, 기한 − 지금 − 1.5초). 3초보다 적게 남으면 부르지 않는다(SKIPPED). 넘으면 기다리지 않고 TIMEOUT으로 코드 검사 결과를 낸다. 그래서 검토가 api 대기를 넘기지 않는다. 늦은 검토 호출은 취소를 요청하지만 HTTP 요청이 바로 끊기는지는 확인하지 않았다(토큰은 쓸 수 있다).
+- 이미지: 생성 5개 21.9~22.3초(1차 실측) + 여분 1개 추정 약 23초 → 검토에 약 10초가 남는다(추정). 글: 8개 9.0초(1차 실측), 11개 후보는 약 11.5초로 추정, 검토 12초 상한이면 합계 약 25초 이하(추정).
+- 고르지 않은 대안: 이미지 상한을 4개로 더 낮추기(1차 측정에서 5개는 시간 안에 들었다), api 대기·모델 제한 늘리기(api·화면·언어 평가와 같이 바뀌는 같이 쓰는 설정), 이미지 요청은 검토하지 않기(이미지 요청이 주 사용 경로라 효과를 못 봄).
+- 화면: 기다리는 동안 「AI 면접관이 질문 후보를 만들고, AI 면접 코치가 실제 면접에 나올 법한 질문을 골라요」를 보이고, 결과에 검토를 거쳤는지(REVIEWED) 또는 못 했는지(SKIPPED·TIMEOUT·FAILED·INVALID)를 쓴다. 요청-응답 한 번이라 생성·검토 중 어느 단계인지 실시간으로는 보이지 않는다.
+- `WORKER_PREPARATION_REVIEW`(기본 true)로 끌 수 있다. 운영 compose는 이 값을 넘기지 않으므로 운영에서는 켜진다.
+
+### 측정 방법(실행은 메인 세션)
+
+- `PostingAnalysisSmokeTest.comparesWithAndWithoutReview`(`POSTING_EVAL_REVIEW=true`): v2 사례(이미지는 기본 4유형 5개, 합성 글 7사례 — 금지 주제 유도, 이력서 없는 압박 포함)를 회차마다 검토 없음·있음 순서를 바꿔 돌린다. 기한은 사례마다 시작 + 35초. 호출 수 = (이미지 2 + 글 7) × 반복 2 × 3(검토 없음 1 + 검토 있음 2) = 54회.
+- 리포트 `build/reports/question-review.md`: 생성·검토·합계 시간, 검토 상태, 질문(버림), 최종 유형 분포, 중복 쌍(같은 주제이거나 글자 2-gram F1 ≥ 0.6), 같은 주제 반복(지원동기·의견충돌·실패 등, `QuestionOverlap.TOPICS`), 버린 이유, 검토 모드의 후보별 점수·뺀 기준·이유.
+- 사람 평가: `build/reports/question-review-eval.csv`(id, 질문, 유형, 실제로_나올_법함(O/X), 메모 — 모드를 숨기고 seed로 섞음, 검토가 고르지 않은 후보도 포함)와 `question-review-key.csv`(정답 키). 진영님이 O/X를 채운 뒤 `python backend/ai-worker/eval/question_review_score.py question-review-eval.csv question-review-key.csv`로 모드별 최종 질문 O 비율, 검토 판단(빼지 않았고 realistic ≥ 3이면 O)과 사람 판단의 일치율, 검토가 고르지 않은 후보의 O 비율을 계산한다.
+- 로컬 확인(실모델 아님): 가짜 Anthropic 응답 서버로 비교 테스트를 1회 돌려 리포트·CSV·키가 만들어지는 것만 확인했다. 시간과 효과는 미측정.
+

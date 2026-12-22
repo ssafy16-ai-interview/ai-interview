@@ -3,7 +3,7 @@
 import { PREPARATION_TEXT_LIMIT, ROLE_LIMIT } from './preparation.ts'
 
 export const AI_ANALYSIS_NOTICE = '「AI로 읽기」·「AI로 면접 질문 만들기」를 누르면 공고(이미지·글), 회사 이름, 지원 직무와 입력한 이력서·자기소개서 글을 외부 AI 제공자에 보내 분석해요. 이 서비스 서버에는 저장하지 않아요.'
-export const AI_ANALYSIS_WAITING = 'AI가 공고를 읽고 면접 질문을 만들고 있어요. 30초쯤 걸릴 수 있어요.'
+export const AI_ANALYSIS_WAITING = 'AI 면접관이 질문 후보를 만들고, AI 면접 코치가 실제 면접에 나올 법한 질문을 골라요. 30초쯤 걸릴 수 있어요.'
 
 /** 서버(ai-worker QuestionPlan.Type)와 같은 이름. 이 순서가 실제 면접 흐름이자 화면에 보여 주는 순서다. */
 export const QUESTION_TYPES = [
@@ -35,6 +35,18 @@ export function questionShortfall(requested: number, planned: number, made: numb
   return notes.join(' ')
 }
 
+/**
+ * 서버 review_status 를 화면 안내로 바꾼다. REVIEWED 면 검토를 거쳤고, 검토를 못 했으면(시간 부족·실패) 그 사실을 알린다.
+ * OFF(검토하지 않는 요청)나 모르는 값은 안내하지 않는다.
+ */
+export function reviewNotice(status: string | undefined) {
+  if (status === 'REVIEWED') return 'AI 면접 코치가 후보 중에서 실제 면접에 나올 법한 질문을 골랐어요.'
+  if (status && ['SKIPPED', 'TIMEOUT', 'FAILED', 'INVALID'].includes(status)) {
+    return 'AI 면접 코치 검토를 마치지 못해 자동 검사만 거친 질문이에요.'
+  }
+  return ''
+}
+
 function questionType(value: unknown): QuestionType {
   return QUESTION_TYPES.find(type => type.code === value)?.code ?? 'job'
 }
@@ -53,6 +65,8 @@ export interface PostingAnalysis {
   role: string
   requirements: string[]
   questions: PostingQuestion[]
+  /** 서버가 준 검토 단계 결과(REVIEWED·OFF·SKIPPED·TIMEOUT·FAILED·INVALID). 옛 응답에는 없다. */
+  review_status?: string
   /** 화면이 붙이는 값: 고른 질문 수와 실제로 만들 질문 수. */
   requested_count?: number
   planned_count?: number
@@ -85,6 +99,7 @@ export function readPostingAnalysis(data: unknown): PostingAnalysis {
         resume_evidence: text(q.resume_evidence, 350),
       }
     }).filter(q => q.question).slice(0, QUESTION_COUNT_MAX),
+    ...(text(value.review_status, 20) ? { review_status: text(value.review_status, 20) } : {}),
   }
 }
 

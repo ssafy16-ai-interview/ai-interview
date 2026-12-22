@@ -7,11 +7,16 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.time.Clock;
 import java.util.Base64;
+import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Random;
+import java.util.Set;
 import java.util.TreeMap;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
@@ -35,6 +40,11 @@ import static org.assertj.core.api.Assertions.assertThat;
  * 리포트에는 유형 분포, 버린 질문 수와 이유(금지 주제 forbidden_topic, 회사 사실 company_fact, 모욕 hostile 등), 응답 시간을 쓴다.
  * 유료라 RUN_POSTING_ANALYSIS_EVAL=true 일 때만 돈다. 호출 수 = (이미지 수 × 3 + 글 사례 수) × POSTING_EVAL_REPEAT(기본 2).
  * 결과는 build/reports/posting-analysis.md 에 쓴다.
+ * <p>
+ * POSTING_EVAL_REVIEW=true 면 {@link #comparesWithAndWithoutReview} 도 돈다: v2 사례(이미지는 기본 5개)를 검토 없음·있음
+ * 두 경로로 번갈아 돌려 생성·검토 시간, 검토가 뺀 질문과 이유, 최종 유형 분포, 중복 쌍, 같은 주제 반복을 쓰고,
+ * 사람 평가용 CSV(순서를 섞고 모드를 숨김)와 정답 키를 만든다. 호출 수 = (이미지 수 + v2 글 사례 수) × 반복 × 3
+ * (검토 없음 1 + 검토 있음 2). 평가는 eval/question_review_score.py 로 계산한다.
  */
 @EnabledIfEnvironmentVariable(named = "RUN_POSTING_ANALYSIS_EVAL", matches = "true")
 @SpringBootTest(properties = {
@@ -57,6 +67,158 @@ class PostingAnalysisSmokeTest {
     @Test
     void measuresTranscriptionAndQuestions() throws Exception {
         JsonMapper json = JsonMapper.builder().build();
+        List<Case> cases = cases(json);
+        int repeat = Integer.parseInt(System.getenv().getOrDefault("POSTING_EVAL_REPEAT", "2"));
+        measure(cases, repeat);
+    }
+
+    private static Result run(PostingAnalysisService service, Request request) {
+        try {
+            return service.analyze(request);
+        } catch (RuntimeException e) {
+            Throwable cause = e;
+            while (cause.getCause() != null && cause.getCause() != cause) cause = cause.getCause();
+            return Result.failed(cause.getClass().getSimpleName());
+        }
+    }
+
+    record Row(String caseName, String mode, int run, boolean finalQuestion, Question question, String verdict,
+               int realistic, String rejectedBy, String reason) {}
+
+    @Test
+    @EnabledIfEnvironmentVariable(named = "POSTING_EVAL_REVIEW", matches = "true")
+    void comparesWithAndWithoutReview() throws Exception {
+        JsonMapper json = JsonMapper.builder().build();
+        List<Case> cases = new ArrayList<>();
+        Set<String> imagesSeen = new HashSet<>();
+        for (Case c : cases(json)) {
+            if (!PostingAnalysisService.PROMPT_VERSION.equals(c.prompt())) continue;
+            // 이미지는 기본 요청(4유형 5개) 하나만: 8개를 골라도 이미지는 5개까지라 같은 요청이 된다
+            if (c.truth() != null && !imagesSeen.add(c.name())) continue;
+            cases.add(c);
+        }
+        int repeat = Integer.parseInt(System.getenv().getOrDefault("POSTING_EVAL_REPEAT", "2"));
+        long seed = Long.parseLong(System.getenv().getOrDefault("POSTING_EVAL_SEED", String.valueOf(System.nanoTime())));
+        var off = new PostingAnalysisService(model, modelName, PostingAnalysisService.PROMPT_VERSION);
+        var reviewed = new PostingAnalysisService(model, modelName, PostingAnalysisService.PROMPT_VERSION,
+            new QuestionReview(model), PostingAnalysisService.REVIEW_MAX_MS, Clock.systemUTC());
+
+        StringBuilder report = new StringBuilder("# 질문 검토 단계 비교 실측\n\n- 모델: " + modelName + ", 반복: " + repeat
+            + ", 검토 프롬프트: " + QuestionReview.PROMPT_VERSION + ", 섞기 seed: " + seed + "\n"
+            + "- 기한: 사례마다 시작 + " + API_WAIT_MS + "ms(api 대기와 같게). 회차마다 검토 없음·있음 순서를 바꾼다.\n"
+            + "- 중복 쌍: 같은 주제(QuestionOverlap.TOPICS)이거나 글자 2-gram F1 ≥ " + QuestionOverlap.SIMILAR_F1
+            + ". 같은 주제 반복: 주제별 (질문 수 − 1).\n\n"
+            + "| 사례 | 모드 | 회차 | 상태 | 검토 | 생성 ms | 검토 ms | 합계 ms | 질문(버림) | 유형 분포 | 중복 쌍 | 같은 주제 반복 | 버린 이유 |\n"
+            + "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |\n");
+        StringBuilder details = new StringBuilder("\n## 질문\n");
+        Map<String, List<Long>> totals = new TreeMap<>();
+        Map<String, Integer> duplicates = new TreeMap<>();
+        Map<String, Integer> repeats = new TreeMap<>();
+        Map<String, Integer> statuses = new TreeMap<>();
+        Map<String, Integer> failures = new LinkedHashMap<>();
+        List<Row> rows = new ArrayList<>();
+        for (Case c : cases) {
+            for (int run = 1; run <= repeat; run++) {
+                List<String> order = run % 2 == 1 ? List.of("off", "review") : List.of("review", "off");
+                for (String mode : order) {
+                    long started = System.currentTimeMillis();
+                    Request r = c.request();
+                    Request request = new Request(r.role(), r.posting_text(), r.resume_text(), r.images(),
+                        started + API_WAIT_MS, r.company(), r.question_types(), r.question_count());
+                    Result result = run("off".equals(mode) ? off : reviewed, request);
+                    long ms = System.currentTimeMillis() - started;
+                    if (!"OK".equals(result.status())) failures.merge(c.name() + " " + mode, 1, Integer::sum);
+                    Map<String, Integer> distribution = new TreeMap<>();
+                    result.questions().forEach(q -> distribution.merge(String.valueOf(q.type()), 1, Integer::sum));
+                    int pairs = QuestionOverlap.duplicatePairs(result.questions());
+                    Map<String, Integer> topics = QuestionOverlap.repeatedTopics(result.questions());
+                    totals.computeIfAbsent(mode, k -> new ArrayList<>()).add(ms);
+                    duplicates.merge(mode, pairs, Integer::sum);
+                    repeats.merge(mode, topics.values().stream().mapToInt(Integer::intValue).sum(), Integer::sum);
+                    if ("review".equals(mode)) statuses.merge(String.valueOf(result.review_status()), 1, Integer::sum);
+                    Map<String, Integer> reasons = result.drop_reasons() == null ? Map.of() : result.drop_reasons();
+                    report.append("| ").append(c.name()).append(" | ").append(mode).append(" | ").append(run)
+                        .append(" | ").append(result.status()).append(result.error_code() == null ? "" : " " + result.error_code())
+                        .append(" | ").append(result.review_status()).append(" | ").append(result.generate_ms())
+                        .append(" | ").append(result.review_ms()).append(" | ").append(ms).append(" | ")
+                        .append(result.questions().size()).append("(").append(result.dropped_questions()).append(") | ")
+                        .append(distribution).append(" | ").append(pairs).append(" | ")
+                        .append(topics.isEmpty() ? "-" : topics).append(" | ")
+                        .append(reasons.isEmpty() ? "-" : reasons).append(" |\n");
+                    details.append("\n### ").append(c.name()).append(" — ").append(mode).append(" ").append(run)
+                        .append("회차 (").append(result.review_status()).append(")\n\n");
+                    if (result.review_notes() == null || result.review_notes().isEmpty()) {
+                        for (Question q : result.questions()) {
+                            details.append("1. [").append(q.type()).append("] ").append(q.question()).append('\n');
+                            rows.add(new Row(c.name(), mode, run, true, q, "-", 0, "", ""));
+                        }
+                    } else {
+                        details.append("| 최종 | 유형 | 합산 | 나올 법함 | 뺀 기준 | 검토 이유 | 질문 |\n| --- | --- | --- | --- | --- | --- | --- |\n");
+                        for (var note : result.review_notes()) {
+                            Question q = result.questions().stream().filter(x -> x.question().equals(note.question()))
+                                .findFirst().orElse(new Question(note.question(), "", "", "", note.type()));
+                            String verdict = note.realistic() == 0 ? "-"
+                                : note.rejected_by().isEmpty() && note.realistic() >= 3 ? "O" : "X";
+                            rows.add(new Row(c.name(), mode, run, note.selected(), q, verdict, note.realistic(),
+                                note.rejected_by(), note.reason()));
+                            details.append("| ").append(note.selected() ? "O" : "-").append(" | ").append(note.type())
+                                .append(" | ").append(note.score()).append(" | ").append(note.realistic()).append(" | ")
+                                .append(note.rejected_by().isEmpty() ? "-" : note.rejected_by()).append(" | ")
+                                .append(note.reason().replace("|", "/")).append(" | ")
+                                .append(note.question().replace("|", "/")).append(" |\n");
+                        }
+                    }
+                }
+            }
+        }
+        report.append("\n## 모드별 합계\n\n| 모드 | 호출 | 평균 ms | 최대 ms | 중복 쌍 합 | 같은 주제 반복 합 |\n| --- | --- | --- | --- | --- | --- |\n");
+        totals.forEach((mode, list) -> report.append("| ").append(mode).append(" | ").append(list.size()).append(" | ")
+            .append(Math.round(list.stream().mapToLong(Long::longValue).average().orElse(0))).append(" | ")
+            .append(list.stream().mapToLong(Long::longValue).max().orElse(0)).append(" | ")
+            .append(duplicates.get(mode)).append(" | ").append(repeats.get(mode)).append(" |\n"));
+        report.append("\n검토 상태: ").append(statuses).append('\n');
+        report.append(details);
+        Path dir = Path.of("build", "reports");
+        Files.createDirectories(dir);
+        Files.writeString(dir.resolve("question-review.md"), report.toString(), StandardCharsets.UTF_8);
+        writeHumanEval(rows, seed, dir);
+        System.out.println(report);
+        assertThat(cases).isNotEmpty();
+        assertThat(failures).as("실패 사례").isEmpty();
+    }
+
+    /** api 가 worker 답을 기다리는 시간(preparation.analysis.reply-timeout-ms 기본값). */
+    static final long API_WAIT_MS = 35_000;
+
+    /**
+     * 사람 평가용 CSV(모드·사례를 숨기고 섞음)와 정답 키. 평가 행 = 두 모드의 최종 질문 + 검토가 고르지 않은 후보
+     * (검토 판단과 사람 판단의 일치율을 재려면 검토가 X 로 본 질문도 사람이 봐야 한다).
+     */
+    static void writeHumanEval(List<Row> rows, long seed, Path dir) throws java.io.IOException {
+        List<Row> shuffled = new ArrayList<>(rows);
+        Collections.shuffle(shuffled, new Random(seed));
+        StringBuilder eval = new StringBuilder("\uFEFFid,질문,유형,실제로_나올_법함(O/X),메모\n");
+        StringBuilder key = new StringBuilder("\uFEFFid,사례,모드,회차,최종,검토_판단,나올_법함_점수,검토가_뺀_기준,검토_이유\n");
+        for (int i = 0; i < shuffled.size(); i++) {
+            Row row = shuffled.get(i);
+            String id = String.format("q%03d", i + 1);
+            eval.append(id).append(',').append(csv(row.question().question())).append(',')
+                .append(csv(String.valueOf(row.question().type()))).append(",,\n");
+            key.append(id).append(',').append(csv(row.caseName())).append(',').append(row.mode()).append(',')
+                .append(row.run()).append(',').append(row.finalQuestion() ? "Y" : "N").append(',').append(row.verdict())
+                .append(',').append(row.realistic()).append(',').append(csv(row.rejectedBy())).append(',')
+                .append(csv(row.reason())).append('\n');
+        }
+        Files.writeString(dir.resolve("question-review-eval.csv"), eval.toString(), StandardCharsets.UTF_8);
+        Files.writeString(dir.resolve("question-review-key.csv"), key.toString(), StandardCharsets.UTF_8);
+    }
+
+    static String csv(String value) {
+        String v = value == null ? "" : value.replace("\r", " ").replace("\n", " ");
+        return "\"" + v.replace("\"", "\"\"") + "\"";
+    }
+
+    private List<Case> cases(JsonMapper json) throws java.io.IOException {
         List<Case> cases = new ArrayList<>();
         String dir = System.getenv("POSTING_EVAL_DIR");
         if (dir != null && !dir.isBlank()) {
@@ -85,7 +247,10 @@ class PostingAnalysisSmokeTest {
                     c.has("company") ? c.get("company").asString() : "", types.isEmpty() ? DEFAULT_TYPES : types,
                     c.has("count") ? c.get("count").asInt() : 5), null, List.of()));
         }
-        int repeat = Integer.parseInt(System.getenv().getOrDefault("POSTING_EVAL_REPEAT", "2"));
+        return cases;
+    }
+
+    private void measure(List<Case> cases, int repeat) throws Exception {
         Map<String, PostingAnalysisService> services = Map.of(
             PostingAnalysisService.PROMPT_V1, new PostingAnalysisService(model, modelName, PostingAnalysisService.PROMPT_V1),
             PostingAnalysisService.PROMPT_VERSION, new PostingAnalysisService(model, modelName));
@@ -100,14 +265,7 @@ class PostingAnalysisSmokeTest {
         for (Case c : cases) {
             for (int run = 1; run <= repeat; run++) {
                 long started = System.currentTimeMillis();
-                Result result;
-                try {
-                    result = services.get(c.prompt()).analyze(c.request());
-                } catch (RuntimeException e) {
-                    Throwable cause = e;
-                    while (cause.getCause() != null && cause.getCause() != cause) cause = cause.getCause();
-                    result = Result.failed(cause.getClass().getSimpleName());
-                }
+                Result result = run(services.get(c.prompt()), c.request());
                 long ms = System.currentTimeMillis() - started;
                 if (!"OK".equals(result.status())) failures.merge(c.name(), 1, Integer::sum);
                 String keywordScore = "-";

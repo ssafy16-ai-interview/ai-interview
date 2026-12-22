@@ -6,6 +6,7 @@ import org.springframework.amqp.core.Declarables;
 import org.springframework.amqp.core.DirectExchange;
 import org.springframework.amqp.core.QueueBuilder;
 import org.springframework.ai.chat.model.ChatModel;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -32,13 +33,17 @@ class PreparationConfig {
     }
 
     @Bean
-    PostingAnalysisService postingAnalysisService(ChatModel chatModel, Environment environment) {
+    PostingAnalysisService postingAnalysisService(ChatModel chatModel, Environment environment,
+                                                  @Value("${worker.preparation.review-enabled:true}") boolean review) {
         String modelProperty = switch (environment.getRequiredProperty("spring.ai.model.chat")) {
             case "anthropic" -> "spring.ai.anthropic.chat.model";
             case "openai" -> "spring.ai.openai.chat.options.model";
             default -> throw new IllegalStateException("Unsupported provider for posting analysis");
         };
-        return new PostingAnalysisService(chatModel, environment.getRequiredProperty(modelProperty));
+        // 검토 단계(면접 코치 역할 2차 호출)는 기본으로 켠다. 시간이 모자라거나 실패하면 코드 검사만 거친 결과를 낸다.
+        return new PostingAnalysisService(chatModel, environment.getRequiredProperty(modelProperty),
+            PostingAnalysisService.PROMPT_VERSION, review ? new QuestionReview(chatModel) : null,
+            PostingAnalysisService.REVIEW_MAX_MS, Clock.systemUTC());
     }
 
     @Bean

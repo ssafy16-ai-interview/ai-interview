@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { analysisFallbackReason, chooseRole, groupQuestions, mergePostingText, nextQuestionIndex, plannedQuestionCount, questionShortfall, readPostingAnalysis } from '../src/features/interview/postingAnalysis.ts'
+import { analysisFallbackReason, chooseRole, groupQuestions, mergePostingText, nextQuestionIndex, plannedQuestionCount, questionShortfall, readPostingAnalysis, reviewNotice } from '../src/features/interview/postingAnalysis.ts'
 
 test('reads the server analysis defensively and keeps at most eight questions', () => {
   const question = { question: ' Spring API 구조를 설명해 주세요. ', requirement: 'Spring 경험', evidence: 'Spring 경험', resume_evidence: null }
@@ -58,4 +58,14 @@ test('caps image requests at five and explains a shortfall', () => {
   assert.match(questionShortfall(5, 5, 2), /5개 중 검증을 통과한 2개만/)
   assert.match(questionShortfall(8, 5, 5), /^공고 이미지를 AI로 읽을 때는 시간 제한 때문에 질문을 5개까지/)
   assert.match(questionShortfall(8, 5, 4), /5개까지 만들어요\. 5개 중 검증을 통과한 4개만/)
+})
+
+test('review status is read and explained only when the review ran or failed', () => {
+  assert.equal(readPostingAnalysis({ questions: [], review_status: 'REVIEWED' }).review_status, 'REVIEWED')
+  assert.equal(readPostingAnalysis({ questions: [] }).review_status, undefined)
+  assert.match(reviewNotice('REVIEWED'), /골랐어요/)
+  assert.match(reviewNotice('TIMEOUT'), /자동 검사만/)
+  assert.match(reviewNotice('INVALID'), /자동 검사만/)
+  assert.equal(reviewNotice('OFF'), '')
+  assert.equal(reviewNotice(undefined), '')
 })

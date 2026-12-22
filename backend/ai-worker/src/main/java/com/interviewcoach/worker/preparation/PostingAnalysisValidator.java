@@ -89,14 +89,23 @@ final class PostingAnalysisValidator {
 
     static Result validate(Raw raw, String requestedRole, String company, String postingInput, String resume,
                            boolean hasImages, QuestionPlan plan, String model, String promptVersion) {
-        if (raw == null) return Result.failed("EMPTY_RESPONSE");
+        return select(screen(raw, requestedRole, company, postingInput, resume, hasImages, plan, model, promptVersion),
+            plan, null);
+    }
+
+    /** 코드 검사만 한다(개수는 맞추지 않는다). 검토 단계가 이 후보를 받는다. */
+    static Screened screen(Raw raw, String requestedRole, String company, String postingInput, String resume,
+                           boolean hasImages, QuestionPlan plan, String model, String promptVersion) {
+        if (raw == null) return new Screened(Result.failed("EMPTY_RESPONSE"), List.of());
         String transcribed = hasImages ? clean(raw.posting_text()) : "";
-        if (hasImages && transcribed.isEmpty()) return Result.failed("EMPTY_POSTING");
+        if (hasImages && transcribed.isEmpty()) return new Screened(Result.failed("EMPTY_POSTING"), List.of());
         if (transcribed.length() > TEXT_LIMIT) transcribed = transcribed.substring(0, TEXT_LIMIT);
         String posting = normalize(Objects.requireNonNullElse(postingInput, "") + "\n" + transcribed);
         String requested = Objects.requireNonNullElse(requestedRole, "").strip();
         String companyName = Objects.requireNonNullElse(company, "").strip();
-        if (posting.isEmpty() && requested.isEmpty() && companyName.isEmpty()) return Result.failed("EMPTY_POSTING");
+        if (posting.isEmpty() && requested.isEmpty() && companyName.isEmpty()) {
+            return new Screened(Result.failed("EMPTY_POSTING"), List.of());
+        }
         String resumeText = Objects.requireNonNullElse(resume, "").strip();
         String resumeNormalized = normalize(resumeText);
 
@@ -130,12 +139,10 @@ final class PostingAnalysisValidator {
 
         Context context = new Context(posting, normalize(companyName), posting + resumeNormalized
             + normalize(companyName) + normalize(role), resumeText, resumeNormalized);
-        Map<Type, List<Question>> byType = new EnumMap<>(Type.class);
-        List<Question> spare = new ArrayList<>();
+        List<Question> candidates = new ArrayList<>();
         Map<String, Integer> reasons = new TreeMap<>();
         Set<String> asked = new LinkedHashSet<>();
         int droppedQuestions = 0;
-        int kept = 0;
         for (Question q : nonNull(raw.questions())) {
             Type type = typeOf(q, plan);
             Check check = type == null ? new Check(null, "type") : check(q, type, context);
@@ -146,27 +153,68 @@ final class PostingAnalysisValidator {
                 reasons.merge(reason, 1, Integer::sum);
                 continue;
             }
-            if (byType.getOrDefault(type, List.of()).size() >= plan.quota(type)) {
-                spare.add(check.question());
+            candidates.add(check.question());
+        }
+        return new Screened(new Result("OK", null, transcribed, List.copyOf(roles), role, requirements, List.of(),
+            droppedRequirements, droppedQuestions, model, promptVersion, Map.copyOf(reasons)), candidates);
+    }
+
+    /**
+     * 코드 검사를 통과한 후보와 나머지 결과. 아직 개수를 맞추지 않았다({@link #select}).
+     * failure 가 있으면 그 결과(FAILED)를 그대로 돌려준다.
+     */
+    record Screened(Result base, List<Question> candidates) {
+        boolean failed() {
+            return !"OK".equals(base.status());
+        }
+    }
+
+    /**
+     * 유형별 개수를 맞춰 고른다. ranking 이 있으면(LLM 검토) 검토가 버린 후보를 빼고 점수가 높은 것부터,
+     * 없으면 모델이 준 순서대로. 유형이 모자라면 남는 후보(다른 유형 포함)로 요청 수까지 채운다.
+     */
+    static Result select(Screened screened, QuestionPlan plan, QuestionReview.Ranking ranking) {
+        if (screened.failed()) return screened.base();
+        Result base = screened.base();
+        Map<String, Integer> reasons = new TreeMap<>(base.drop_reasons());
+        int dropped = base.dropped_questions();
+        List<Integer> order = new ArrayList<>();
+        for (int i = 0; i < screened.candidates().size(); i++) {
+            if (ranking != null && ranking.rejected(i)) {
+                dropped++;
+                reasons.merge("review_" + ranking.rejectReason(i), 1, Integer::sum);
                 continue;
             }
-            byType.computeIfAbsent(type, ignored -> new ArrayList<>()).add(check.question());
+            order.add(i);
+        }
+        if (ranking != null) order.sort((a, b) -> Integer.compare(ranking.score(b), ranking.score(a)));
+
+        Map<Type, List<Integer>> byType = new EnumMap<>(Type.class);
+        List<Integer> spare = new ArrayList<>();
+        int kept = 0;
+        for (int i : order) {
+            Type type = Type.of(screened.candidates().get(i).type());
+            if (byType.getOrDefault(type, List.of()).size() >= plan.quota(type)) {
+                spare.add(i);
+                continue;
+            }
+            byType.computeIfAbsent(type, ignored -> new ArrayList<>()).add(i);
             kept++;
         }
         // 어떤 유형이 검증에서 모자라면, 모델에 더 달라고 한 몫(다른 유형 포함)으로 요청한 개수까지 채운다
-        for (Question extra : spare) {
+        for (int i : spare) {
             if (kept < plan.count()) {
-                byType.computeIfAbsent(Type.of(extra.type()), ignored -> new ArrayList<>()).add(extra);
+                byType.computeIfAbsent(Type.of(screened.candidates().get(i).type()), ignored -> new ArrayList<>()).add(i);
                 kept++;
             } else {
-                droppedQuestions++;
+                dropped++;
                 reasons.merge("over_quota", 1, Integer::sum);
             }
         }
         List<Question> questions = new ArrayList<>();
-        byType.values().forEach(questions::addAll);
-        return new Result("OK", null, transcribed, List.copyOf(roles), role, requirements, questions,
-            droppedRequirements, droppedQuestions, model, promptVersion, Map.copyOf(reasons));
+        byType.values().forEach(list -> list.forEach(i -> questions.add(screened.candidates().get(i))));
+        return new Result("OK", null, base.posting_text(), base.roles(), base.role(), base.requirements(), questions,
+            base.dropped_requirements(), dropped, base.model(), base.prompt_version(), Map.copyOf(reasons));
     }
 
     /** 고른 유형이 하나뿐이면 유형 꼬리표가 없어도 그 유형으로 본다(v1 프롬프트 출력). 고르지 않은 유형은 null. */

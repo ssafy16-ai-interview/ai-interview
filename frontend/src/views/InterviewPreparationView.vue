@@ -12,7 +12,7 @@ import { pastedImage } from '../features/interview/pastedImage'
 import {
   AI_ANALYSIS_NOTICE, AI_ANALYSIS_WAITING, IMAGE_QUESTION_COUNT_MAX, QUESTION_COUNT_MAX, QUESTION_COUNT_MIN, QUESTION_TYPES,
   analysisFallbackReason, chooseRole, groupQuestions, mergePostingText, nextQuestionIndex, plannedQuestionCount,
-  questionShortfall, type PostingQuestion,
+  questionShortfall, reviewNotice, type PostingQuestion,
 } from '../features/interview/postingAnalysis'
 import { useInterviewPractice } from '../features/interview/practice'
 
@@ -72,6 +72,7 @@ const shortfall = computed(() => analysis.value?.requested_count
   ? questionShortfall(analysis.value.requested_count, analysis.value.planned_count ?? analysis.value.requested_count,
     analysis.value.questions.length)
   : '')
+const reviewed = computed(() => reviewNotice(analysis.value?.review_status))
 const practiced = (question: PostingQuestion) => practice.practicedQuestions.includes(question.question)
 
 function clearInput() {
@@ -377,6 +378,7 @@ function proceed(role: string, question = '') {
         <fieldset v-if="aiQuestions.length" class="preparation-questions">
           <legend><h3>연습할 질문 고르기</h3></legend>
           <p class="muted">한 번에 질문 하나로 연습해요. 연습을 마치고 이 화면으로 돌아오면 아직 연습하지 않은 질문을 먼저 골라 둬요.</p>
+          <p v-if="reviewed" class="muted">{{ reviewed }}</p>
           <p v-if="shortfall" class="muted" role="status">{{ shortfall }}</p>
           <div v-for="group in questionGroups" :key="group.type" class="preparation-question-group" role="group"
             :aria-labelledby="`question-group-${group.type}`">
