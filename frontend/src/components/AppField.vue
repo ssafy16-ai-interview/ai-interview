@@ -17,6 +17,6 @@ const value = defineModel<string>({ required: true })
   <label class="field">
     <span>{{ label }}<span v-if="mark === 'required'" class="field-required">필수</span><span v-else-if="mark === 'optional'" class="field-optional"> (선택)</span></span>
     <input v-model="value" :type="type ?? 'text'" :autocomplete="autocomplete"
-      :placeholder="placeholder" :readonly="readonly" :maxlength="maxlength" required>
+      :placeholder="placeholder" :readonly="readonly" :maxlength="maxlength" :required="mark !== 'optional'">
   </label>
 </template>
