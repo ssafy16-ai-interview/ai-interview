@@ -124,7 +124,7 @@ function pastePosting(event: ClipboardEvent) {
   if (!image) return
   event.preventDefault()
   if (busy.value) {
-    fileStatus.value = '앞서 불러온 자료를 읽는 중이에요. 끝난 뒤 다시 붙여넣어 주세요.'
+    fileStatus.value = '앞 자료를 읽는 중이에요. 끝나면 다시 붙여넣어 주세요.'
     return
   }
   choosePostingReader(image, true)
@@ -205,14 +205,14 @@ async function readFile(file: File, target: PreparationFileTarget, append: boole
   const previous = practice.preparation[target]
   readingFile.value = true
   fileError.value = ''
-  fileStatus.value = prefix + (append ? '붙여넣은 이미지에서 글자를 읽고 있어요.' : '문서에서 텍스트를 읽고 있어요.')
+  fileStatus.value = prefix + (append ? '이미지 글자를 읽고 있어요.' : '문서를 읽고 있어요.')
   try {
     const { importPreparationFile } = await import('../features/interview/preparationImport')
     const text = await importPreparationFile(file, target, importController.signal)
     if (practice.preparation[target] !== previous) {
       fileStatus.value = append
-        ? '읽는 중에 직접 수정한 내용을 유지했어요. 이미지를 다시 붙여넣으면 불러올 수 있어요.'
-        : '읽는 중에 직접 수정한 내용을 유지했어요. 파일을 다시 선택하면 불러올 수 있어요.'
+        ? '읽는 중에 고친 내용을 그대로 뒀어요. 다시 붙여넣으면 불러와요.'
+        : '읽는 중에 고친 내용을 그대로 뒀어요. 파일을 다시 고르면 불러와요.'
       return
     }
     const next = append && previous.trim() ? `${previous.trimEnd()}\n\n${text}` : text
@@ -223,14 +223,14 @@ async function readFile(file: File, target: PreparationFileTarget, append: boole
     }
     practice.preparation[target] = next
     if (target === 'posting') readBy.value = 'browser'
-    fileStatus.value = prefix + '텍스트를 불러왔어요. 면접에 반영할 내용을 확인해 주세요.'
+    fileStatus.value = prefix + '글을 불러왔어요. 내용을 확인해 주세요.'
   } catch (error) {
     if (importController.signal.aborted) return
     fileStatus.value = ''
     const message = error instanceof Error ? error.message : ''
     fileError.value = /[가-힣]/u.test(message)
       ? message
-      : '파일을 읽지 못했어요. 잠금이 없는 문서나 선명한 사진으로 다시 시도하거나 본문을 붙여넣어 주세요.'
+      : '파일을 읽지 못했어요. 잠금 없는 문서나 선명한 사진을 쓰거나 글을 붙여넣어 주세요.'
   } finally {
     readingFile.value = false
   }
@@ -273,7 +273,7 @@ async function analyzeWithAi(source: { file: File; append: boolean } | null) {
       images,
     }, importController.signal)
     if (JSON.stringify(practice.preparation) !== JSON.stringify(before)) {
-      fileStatus.value = '분석하는 중에 직접 수정한 내용을 유지했어요. 다시 누르면 지금 내용으로 분석해요.'
+      fileStatus.value = '분석 중에 고친 내용을 그대로 뒀어요. 다시 누르면 지금 내용으로 만들어요.'
       return
     }
     const posting = images.length ? mergePostingText(basePosting, result.posting_text, Boolean(basePosting.trim())) : basePosting
@@ -354,11 +354,11 @@ function proceed(role: string, question = '', hidden = false) {
   <div class="page preparation-page">
     <div class="page-heading">
       <h1>면접 사전정보</h1>
-      <p>지원 직무와 자료를 입력하고, 답변에서 짚어볼 내용을 확인해 보세요.</p>
+      <p>직무와 자료를 넣으면 맞춤 질문을 만들어요.</p>
     </div>
     <div class="preparation-grid">
       <section class="panel">
-        <h2>지원 정보 입력</h2>
+        <h2>지원 정보</h2>
         <form class="form" @submit.prevent="review">
           <AppField v-model="practice.preparation.role" label="지원 직무" :maxlength="ROLE_LIMIT"
             placeholder="예: 백엔드 개발자" />
@@ -367,16 +367,16 @@ function proceed(role: string, question = '', hidden = false) {
           <div class="preparation-sources">
             <div class="preparation-introduction">
               <label class="field">
-                <span>채용공고 본문 (선택)</span>
+                <span>채용공고 (선택)</span>
                 <textarea v-model="practice.preparation.posting" rows="6" :maxlength="PREPARATION_TEXT_LIMIT"
-                  placeholder="공고를 붙여넣으면 지원 직무와 주요 요건을 채워요. 공고 캡처 이미지도 여기에 붙여넣을 수 있어요(Ctrl+V)."
+                  placeholder="공고 글이나 캡처 이미지를 붙여넣어 주세요(Ctrl+V)."
                   :readonly="analyzing" @paste="pastePosting"></textarea>
               </label>
               <p v-if="readBy && practice.preparation.posting.trim()" class="muted preparation-read-by">
                 {{ readBy === 'ai' ? 'AI가 옮긴 글이에요.' : '브라우저가 옮긴 글이에요.' }} 원본과 다르면 고쳐 주세요.
               </p>
               <label class="field preparation-file">
-                <span>채용공고 사진·PDF 불러오기</span>
+                <span>공고 사진·PDF 불러오기</span>
                 <input type="file" accept=".jpg,.jpeg,.png,.webp,.pdf" :disabled="busy"
                   @change="importFile($event, 'posting')">
               </label>
@@ -387,11 +387,11 @@ function proceed(role: string, question = '', hidden = false) {
                   @click="pendingAi = { source: null, analyze: false }">AI로 읽기 켜기</AppButton>
               </p>
               <div v-if="pendingAi" class="preparation-reader" role="group" aria-labelledby="posting-reader-title">
-                <p id="posting-reader-title"><strong>외부 AI로 읽을까요?</strong></p>
-                <p class="muted">공고(이미지·글)·회사·직무·이력서 글을 외부 AI 제공자에 보내요. 서버에는 저장하지 않아요.</p>
+                <p id="posting-reader-title"><strong>외부 AI에 보낼까요?</strong></p>
+                <p class="muted">공고(이미지·글)·회사 이름·지원 직무·이력서·자기소개서 글을 외부 AI 제공자에 보내요. 서버에는 저장하지 않아요.</p>
                 <details class="preparation-details">
                   <summary>자세히</summary>
-                  <p class="muted">표 형태 공고도 칸을 섞지 않고 옮기고, 고른 유형의 면접 질문을 함께 만들어요. 동의는 계정에 기록하고 다음부터 묻지 않아요. 마이페이지 처리 동의(외부 언어 분석)에서 언제든 철회할 수 있어요.</p>
+                  <p class="muted">표 공고도 칸을 섞지 않고 옮기고 질문도 함께 만들어요. 동의는 계정에 남아 다음부터 묻지 않고, 마이페이지 처리 동의(외부 언어 분석)에서 언제든 철회할 수 있어요.</p>
                 </details>
                 <div class="actions">
                   <AppButton :disabled="consentPending" @click="acceptAi">{{ pendingAi.analyze ? '동의하고 AI로 읽기' : '동의하기' }}</AppButton>
@@ -400,16 +400,16 @@ function proceed(role: string, question = '', hidden = false) {
                 </div>
               </div>
               <label v-if="practice.preparation.posting.trim()" class="field">
-                <span>주요 요건 (수정 가능)</span>
+                <span>주요 요건</span>
                 <textarea v-model="practice.preparation.requirements" rows="4" :maxlength="PREPARATION_TEXT_LIMIT"
-                  :readonly="analyzing" placeholder="추출 결과가 비어 있으면 중요한 요건을 입력하세요."></textarea>
+                  :readonly="analyzing" placeholder="중요한 요건을 적어 주세요."></textarea>
               </label>
             </div>
             <div class="preparation-introduction">
               <label class="field">
                 <span>이력서·자기소개서 (선택)</span>
                 <textarea v-model="practice.preparation.introduction" rows="8" :maxlength="PREPARATION_TEXT_LIMIT"
-                  :readonly="analyzing" placeholder="이력서나 자기소개서 내용을 붙여넣으세요."></textarea>
+                  :readonly="analyzing" placeholder="내용을 붙여넣어 주세요."></textarea>
               </label>
               <label class="field preparation-file">
                 <span>이력서 PDF·TXT 불러오기</span>
@@ -434,10 +434,10 @@ function proceed(role: string, question = '', hidden = false) {
             <p class="muted">이미지 공고는 {{ IMAGE_QUESTION_COUNT_MAX }}개까지 만들어요.</p>
             <p v-if="!practice.questionTypes.length" class="form-error" role="alert">질문 유형을 하나 이상 골라 주세요.</p>
           </fieldset>
-          <p v-if="canUseAi" class="muted">AI 기능은 입력한 글을 외부 AI 제공자에 보내요(동의한 계정만).</p>
+          <p v-if="canUseAi" class="muted">AI 기능은 입력한 글을 외부 AI에 보내요(동의한 계정만, 서버 저장 없음).</p>
           <details class="preparation-details">
             <summary>자세히</summary>
-            <p class="muted">브라우저 글자 인식과 「핵심 내용 확인」은 이 브라우저 안에서만 처리해요. 입력한 내용은 이 브라우저 탭에만 임시로 저장되고, 로그아웃하면 지워져요. 면접을 시작하면 확인한 직무와 질문이 기록돼요.</p>
+            <p class="muted">브라우저 글자 인식과 「핵심 내용 확인」은 이 브라우저에서만 처리해요. 입력 내용은 이 탭에만 잠시 두고 로그아웃하면 지워요. 면접을 시작하면 확인한 직무와 질문이 기록돼요.</p>
             <p v-if="canUseAi" class="muted">{{ AI_ANALYSIS_NOTICE }}</p>
           </details>
           <p v-if="fileStatus" class="muted" role="status" :aria-busy="analyzing">{{ fileStatus }}</p>
@@ -448,29 +448,29 @@ function proceed(role: string, question = '', hidden = false) {
             <AppButton v-if="canUseAi" variant="secondary" :disabled="busy || !canAskAi"
               @click="askAi">{{ analyzing ? 'AI 분석 중' : 'AI로 면접 질문 만들기' }}</AppButton>
             <AppButton variant="text" @click="proceed('')">사전정보 없이 연습</AppButton>
-            <AppButton v-if="hasInput" variant="text" :disabled="busy" @click="clearInput">입력 내용 지우기</AppButton>
+            <AppButton v-if="hasInput" variant="text" :disabled="busy" @click="clearInput">입력 지우기</AppButton>
           </div>
         </form>
       </section>
       <section v-if="summary" class="panel preparation-summary">
         <h2 ref="summaryHeading" tabindex="-1">핵심 내용 확인</h2>
-        <p class="muted">{{ analysis ? '공고에 있는 요건·근거만 쓰고, 사생활 질문은 뺐어요.' : '입력한 자료에서 면접 준비에 참고할 문장을 골랐어요.' }}</p>
+        <p class="muted">{{ analysis ? '공고에 있는 요건·근거만 쓰고, 사생활 질문은 뺐어요.' : '입력한 자료에서 고른 문장이에요.' }}</p>
         <p class="preparation-role">{{ summary.role || '지원 직무 미입력' }}</p>
-        <p v-if="otherRoles.length" class="muted">공고에 다른 직무도 있어요: {{ otherRoles.join(', ') }}. 지원 직무를 고친 뒤 다시 만들면 그 직무에 맞춘 질문을 만들어요.</p>
+        <p v-if="otherRoles.length" class="muted">공고의 다른 직무: {{ otherRoles.join(', ') }}. 지원 직무를 바꿔 다시 만들 수 있어요.</p>
         <div>
           <h3>주요 요건</h3>
           <ul v-if="practice.preparation.requirements.trim()">
             <li v-for="(sentence, index) in practice.preparation.requirements.split('\n').filter(line => line.trim())"
               :key="index">{{ sentence }}</li>
           </ul>
-          <p v-else class="muted">확인할 공고 요건이 없어요.</p>
+          <p v-else class="muted">공고 요건이 없어요.</p>
         </div>
         <div>
-          <h3>이력서·자기소개서 주요 문장</h3>
+          <h3>이력서·자기소개서</h3>
           <ul v-if="summary.experiences.length">
             <li v-for="(sentence, index) in summary.experiences" :key="index">{{ sentence }}</li>
           </ul>
-          <p v-else class="muted">입력한 이력서·자기소개서가 없어요.</p>
+          <p v-else class="muted">입력한 내용이 없어요.</p>
         </div>
         <label v-if="aiQuestions.length" class="preparation-preview-toggle">
           <input v-model="practice.questionPreview" type="checkbox"> 질문 미리 보고 고르기
@@ -479,7 +479,7 @@ function proceed(role: string, question = '', hidden = false) {
           <h3>실전 면접</h3>
           <p>{{ typeSummary(aiQuestions) }} 준비됐어요.</p>
           <p class="muted" role="status">{{ aiQuestions.length }}문항 중 {{ remaining }}문항 남음</p>
-          <p v-if="remaining" class="muted">질문은 면접실에서 녹화 직전에 공개돼요.</p>
+          <p v-if="remaining" class="muted">질문은 녹화 직전에 공개돼요.</p>
           <p v-else class="muted">모두 연습했어요. 「AI로 면접 질문 만들기」로 새로 만들어 주세요.</p>
           <p v-if="shortfall" class="muted">{{ shortfall }}</p>
           <details v-if="practicedList.length" class="preparation-review">

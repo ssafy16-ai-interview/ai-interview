@@ -404,7 +404,7 @@ async function cancelPending() {
         </div>
         <div v-else-if="practice.preparedHidden" class="followup-question">
           <p v-if="inputMode === 'file'"><strong>{{ question }}</strong></p>
-          <p v-else><strong>실전 모드</strong> · 질문은 녹화 직전에 공개돼요.</p>
+          <p v-else><strong>실전 면접</strong> · 질문은 녹화 직전에 공개돼요.</p>
           <AppButton variant="text" :disabled="busy" @click="chooseOwnQuestion">질문 직접 정하기</AppButton>
         </div>
         <template v-else>
