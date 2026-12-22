@@ -5,7 +5,7 @@
   처리 시간이 도착 시각과 무관하다고 보면 실제로 6분을 기다리지 않아도 같은 결과다.
 - 정답 전사와 CER 을 비교해 통째 전사(6차, small CER 17%)와 차이를 본다.
 
---gemini-fix-model 을 주면 조각 전사가 끝난 뒤 서비스와 같은 Gemini 구간 글자 보정(app/stt/gemini_fix.py)도
+--gemini-fix-model 을 주면 조각 전사가 끝난 뒤 서비스와 같은 Gemini 자유 전사 → 구간 맞추기(app/stt/gemini_fix.py)도
 한 번 돌려 CER·걸린 시간을 같이 적는다(12차, 키는 GMS_KEY). 지금 녹화 경로와 같은 조건은
 --silence-search-s 4 --overlap-s 0 이다.
 
@@ -42,7 +42,7 @@ def main() -> int:
     ap.add_argument("--overlap-s", type=float, default=2.0)
     ap.add_argument("--silence-search-s", type=float, default=0.0, help=">0 이면 조용한 곳에서 겹침 없이 자른다")
     ap.add_argument("--prompt-prev", action="store_true", help="앞 조각 마지막 문장을 initial_prompt 로 넘긴다")
-    ap.add_argument("--gemini-fix-model", help="예: gemini-2.5-flash. 주면 조각 전사 뒤 구간 글자 보정도 잰다")
+    ap.add_argument("--gemini-fix-model", help="예: gemini-2.5-flash. 주면 조각 전사 뒤 Gemini 전사를 구간에 맞춘 결과도 잰다")
     ap.add_argument("--gemini-fix-timeout", type=float, default=120.0)
     ap.add_argument("--out", type=Path, required=True)
     args = ap.parse_args()

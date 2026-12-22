@@ -5,8 +5,8 @@
 - 로컬: faster-whisper(CPU int8) 모델 크기별로 처리 시간·실시간 배수·CER.
 - 원격(선택, --gms-model): SSAFY GMS 경유 OpenAI 전사 API 1회. 키는 환경 변수 GMS_KEY 에서만 읽는다.
 - 원격(선택, --gemini-model): SSAFY GMS 경유 Gemini 에 음성을 넣어 받아 적게 한다(시각 없음, 글자만). 키는 GMS_KEY.
-- 보정(선택, --gemini-fix-model): 로컬 whisper 구간(시각 유지)의 글자만 서비스 코드(app/stt/gemini_fix.py)로
-  Gemini 에 고치게 한다(12차). 서비스와 같은 요청·검사·fallback 이고 제한 시간만 --gemini-fix-timeout 으로 준다.
+- 보정(선택, --gemini-fix-model): Gemini 자유 전사를 로컬 whisper 구간(시각 유지)에 맞춰 넣는다
+  (서비스 코드 app/stt/gemini_fix.py, 12차). 서비스와 같은 요청·검사·fallback 이고 제한 시간만 --gemini-fix-timeout 으로 준다.
 - Docker 안(STT_MODEL_DIR 있음)에서는 서비스와 같은 고정 커밋 모델 파일만 쓴다(HF_HUB_OFFLINE).
 - CER = 글자 편집 거리 / 정답 글자 수. 공백·문장부호는 빼고 센다.
 
@@ -155,14 +155,14 @@ def run_local(audio: Path, model_size: str, threads: int) -> dict:
 
 
 def run_fix(audio: Path, local: dict, model: str, key: str, timeout_s: float) -> dict:
-    """whisper 구간 + Gemini 글자 보정. 서비스와 같은 GeminiFix.apply(검사·fallback 포함)."""
+    """whisper 구간 + Gemini 자유 전사 맞추기. 서비스와 같은 GeminiFix.apply(검사·fallback 포함)."""
     from app.stt.chunker import Segment
     from app.stt.gemini_fix import GeminiFix
 
     segments = [Segment(round(a * 1000), round(b * 1000), t.strip()) for a, b, t in local["spans"] if t.strip()]
     t0 = time.perf_counter()
     out = GeminiFix(key, model, timeout_s).apply(read_wav(audio)[0], segments, local["engine"])
-    return {"engine": f"{local['engine']} + {model} fix", "load_s": 0.0,
+    return {"engine": f"{local['engine']} + {model} align", "load_s": 0.0,
             "transcribe_s": round(local["transcribe_s"] + time.perf_counter() - t0, 1),
             "fix_s": round(time.perf_counter() - t0, 1), "fix_outcome": out.outcome,
             "segments": len(segments), "accepted": out.accepted, "rejected": out.rejected,
@@ -224,7 +224,7 @@ def main() -> int:
     ap.add_argument("--threads", type=int, default=4)
     ap.add_argument("--gms-model", help="예: gpt-4o-mini-transcribe. 주면 GMS 로 1회 호출")
     ap.add_argument("--gemini-model", help="예: gemini-2.5-flash. 주면 GMS 경유 Gemini 로 1회 호출")
-    ap.add_argument("--gemini-fix-model", help="예: gemini-2.5-flash. 주면 로컬 모델마다 구간 글자 보정도 잰다")
+    ap.add_argument("--gemini-fix-model", help="예: gemini-2.5-flash. 주면 로컬 모델마다 Gemini 전사를 구간에 맞춘 결과도 잰다")
     ap.add_argument("--gemini-fix-timeout", type=float, default=120.0,
                     help="보정 제한 시간(초). 서비스 기본은 20초[임시], 여기선 실제 걸린 시간을 보려고 넉넉히")
     ap.add_argument("--offset", type=int, default=0, help="앞에서 건너뛸 문장 수(다른 표본)")

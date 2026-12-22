@@ -1,4 +1,5 @@
-"""외부 전사 보정(Gemini): 요청 모양, 응답 검사·fallback, 동의·기능 플래그, 모델 버전 표시, 로그에 글 없음."""
+"""외부 전사 보정(Gemini 자유 전사 → whisper 구간 맞추기): 요청 모양, 맞추기, 검사·fallback, 동의·기능 플래그,
+모델 버전 표시, 로그에 글 없음."""
 
 import base64
 import json
@@ -23,8 +24,7 @@ from app.service import ticket  # noqa: E402
 from app.service.audio import MODEL_VERSION  # noqa: E402
 from app.service.recorded import transcribe_file  # noqa: E402
 from app.stt.chunker import Segment  # noqa: E402
-from app.stt.gemini_fix import (FixOutcome, FixRejected, GMS_GEMINI, GeminiFix, build_body, merge,  # noqa: E402
-                                plausible, wav_bytes)
+from app.stt.gemini_fix import FixOutcome, FixRejected, GMS_GEMINI, GeminiFix, align, build_body, wav_bytes  # noqa: E402
 from tests.test_audio_stream import audio_header, pcm  # noqa: E402
 from tests.test_recorded_mp4 import write_mp4  # noqa: E402
 from tests.test_stream_session import ROUND, SECRET, STREAM, header  # noqa: E402
@@ -32,36 +32,37 @@ from tests.test_vision_api import FakeAnalyzer, fake_transcribe  # noqa: E402
 
 KEY = "test-gms-key-not-real"
 SEGMENTS = [Segment(0, 2_000, "안녕하세요 저는 지원자 김입니다"), Segment(2_500, 5_000, "음 프로젝트에서 백엔드를 맡았습니다")]
-SECRET_WORDS = ("안녕하세요", "프로젝트", "고친글", KEY)
+GEMINI = "안녕하세요. 저는 지원자 김진입니다. 음, 프로젝트에서 백엔드를 맡았습니다."
+SECRET_WORDS = ("안녕하세요", "프로젝트", "김진", KEY)
 
 
-def reply(items) -> dict:
-    return {"candidates": [{"content": {"parts": [{"text": json.dumps(items, ensure_ascii=False)}]}}]}
+def reply(text: str) -> dict:
+    return {"candidates": [{"content": {"parts": [{"text": text}]}}]}
 
 
-def good_items():
-    return [{"id": 0, "text": "안녕하세요 저는 지원자 김진입니다"}, {"id": 1, "text": "음 프로젝트에서 백엔드를 맡았습니다"}]
+def texts(segments):
+    return [s.text for s in segments]
 
 
 class RequestTest(unittest.TestCase):
-    def test_body_has_numbered_segments_wav_and_deterministic_json_reply(self):
-        audio = np.zeros(16_000, dtype=np.float32)
-        body = build_body(wav_bytes(audio), SEGMENTS)
-        text, data = body["contents"][0]["parts"]
-        self.assertIn("0 [0.0-2.0] 안녕하세요 저는 지원자 김입니다", text["text"])
-        self.assertIn("1 [2.5-5.0] 음 프로젝트에서", text["text"])
-        self.assertIn("군말", text["text"])  # 군말 지표(SpeechMetrics.FILLERS)를 위해 남기라고 한다
+    def test_body_sends_audio_only_not_whisper_text(self):
+        body = build_body(wav_bytes(np.zeros(16_000, dtype=np.float32)))
+        prompt, data = body["contents"][0]["parts"]
+        self.assertIn("받아 적어라", prompt["text"])
+        self.assertIn("군말", prompt["text"])  # 군말 지표(SpeechMetrics.FILLERS)를 위해 띄어 남기라고 한다
+        for word in ("안녕하세요", "프로젝트"):  # whisper 글을 보여 주면 그대로 따라 한다(12차 측정)
+            self.assertNotIn(word, json.dumps(body, ensure_ascii=False))
         wav = base64.b64decode(data["inline_data"]["data"])
         self.assertEqual((data["inline_data"]["mime_type"], wav[:4], wav[8:12]), ("audio/wav", b"RIFF", b"WAVE"))
         self.assertEqual(len(wav), 44 + 2 * 16_000)
-        self.assertEqual(body["generationConfig"], {"temperature": 0, "responseMimeType": "application/json"})
+        self.assertEqual(body["generationConfig"], {"temperature": 0})
 
     def test_posts_to_gms_gemini_with_key_header(self):
         seen = {}
 
         def post(url, body, headers, timeout):
-            seen.update(url=url, headers=headers, timeout=timeout, body=json.loads(body))
-            return reply(good_items())
+            seen.update(url=url, headers=headers, timeout=timeout)
+            return reply(GEMINI)
 
         out = GeminiFix(KEY, timeout_s=7, post=post).apply(np.zeros(8000, np.float32), SEGMENTS, MODEL_VERSION)
         self.assertEqual(seen["url"], GMS_GEMINI + "gemini-2.5-flash:generateContent")
@@ -74,49 +75,63 @@ class RequestTest(unittest.TestCase):
             GeminiFix("")
 
 
-class MergeTest(unittest.TestCase):
-    def test_replaces_text_and_keeps_times(self):
-        fixed, accepted, rejected = merge(SEGMENTS, json.dumps(good_items(), ensure_ascii=False))
+class AlignTest(unittest.TestCase):
+    def test_equal_text_keeps_segments_and_times(self):
+        same = " ".join(texts(SEGMENTS))
+        fixed, accepted, kept = align(SEGMENTS, same)
+        self.assertEqual(texts(fixed), texts(SEGMENTS))
         self.assertEqual([(s.start_ms, s.end_ms) for s in fixed], [(0, 2_000), (2_500, 5_000)])
-        self.assertEqual(fixed[0].text, "안녕하세요 저는 지원자 김진입니다")
-        self.assertEqual((accepted, rejected), (2, 0))
+        self.assertEqual((accepted, kept), (2, 0))
 
-    def test_code_fence_is_tolerated(self):
-        fixed, _, _ = merge(SEGMENTS, "```json\n" + json.dumps(good_items(), ensure_ascii=False) + "\n```")
+    def test_substitution_and_punctuation_stay_in_their_segment(self):
+        fixed, _, _ = align(SEGMENTS, GEMINI)
+        self.assertEqual(texts(fixed), ["안녕하세요. 저는 지원자 김진입니다.", "음, 프로젝트에서 백엔드를 맡았습니다."])
+
+    def test_insertions_at_start_middle_and_end(self):
+        segments = [Segment(0, 1_000, "저는 개발자입니다"), Segment(1_000, 2_000, "백엔드를 맡았습니다")]
+        start, _, _ = align(segments, "어 저는 개발자입니다 백엔드를 맡았습니다")
+        self.assertEqual(texts(start), ["어 저는 개발자입니다", "백엔드를 맡았습니다"])
+        middle, _, _ = align(segments, "저는 개발자입니다 그리고 백엔드를 맡았습니다")
+        self.assertEqual(texts(middle), ["저는 개발자입니다 그리고", "백엔드를 맡았습니다"])  # 앞 글자의 구간에 붙는다
+        end, _, _ = align(segments, "저는 개발자입니다 백엔드를 맡았습니다 감사합니다")
+        self.assertEqual(texts(end), ["저는 개발자입니다", "백엔드를 맡았습니다 감사합니다"])
+
+    def test_deletion_removes_text_without_moving_neighbours(self):
+        segments = [Segment(0, 1_000, "저는 음 개발자입니다"), Segment(1_000, 2_000, "백엔드를 맡았습니다")]
+        fixed, _, _ = align(segments, "저는 개발자입니다 백엔드를 맡았습니다")
+        self.assertEqual(texts(fixed), ["저는 개발자입니다", "백엔드를 맡았습니다"])
+
+    def test_segment_without_gemini_chars_keeps_whisper_text(self):
+        segments = [Segment(0, 1_000, "저는 백엔드 개발자입니다"), Segment(1_200, 1_600, "감사합니다"),
+                    Segment(2_000, 3_000, "프로젝트를 이끌었습니다")]
+        fixed, accepted, kept = align(segments, "저는 백엔드 개발자입니다 프로젝트를 이끌었습니다")
+        self.assertEqual(texts(fixed), ["저는 백엔드 개발자입니다", "감사합니다", "프로젝트를 이끌었습니다"])
+        self.assertEqual((accepted, kept), (2, 1))
+        self.assertEqual([(s.start_ms, s.end_ms) for s in fixed], [(0, 1_000), (1_200, 1_600), (2_000, 3_000)])
+
+    def test_mid_word_cut_moves_to_the_nearer_word_edge(self):
+        from app.stt.gemini_fix import _snap_to_word
+        text = "저는 백엔드 개발자입니다 그리고"
+        self.assertEqual(_snap_to_word(text, text.index("니다")), text.index(" 그리고"))  # 뒤가 가깝다
+        self.assertEqual(_snap_to_word(text, text.index("엔드")), text.index("백엔드"))  # 앞이 가깝다
+        self.assertEqual(_snap_to_word(text, text.index("그리고")), text.index("그리고"))  # 이미 어절 앞
+
+    def test_segment_order_never_goes_backwards(self):
+        # 뒤 구간 말을 앞에 옮겨 적어도(순서 뒤바뀜) 구간 번호는 줄지 않는다
+        segments = [Segment(0, 1_000, "가나다라마"), Segment(1_000, 2_000, "바사아자차")]
+        fixed, _, _ = align(segments, "가나다라마 바사 가나 아자차")
         self.assertEqual(len(fixed), 2)
+        self.assertEqual("".join(texts(fixed)).replace(" ", ""), "가나다라마바사가나아자차")
 
-    def test_structural_mismatches_reject_the_whole_reply(self):
-        cases = {
-            "bad_json": "음성을 받아 적으면",
-            "not_array": json.dumps({"id": 0, "text": "x"}),
-            "count_mismatch": json.dumps(good_items()[:1]),
-            "id_mismatch": json.dumps([good_items()[1] | {"id": 1}, good_items()[0] | {"id": 0}]),
-        }
-        for code, text in cases.items():
-            with self.subTest(code), self.assertRaisesRegex(FixRejected, code):
-                merge(SEGMENTS, text)
-        with self.assertRaisesRegex(FixRejected, "id_mismatch"):
-            merge(SEGMENTS, json.dumps([{"id": "0", "text": "a"}, {"id": 1, "text": "b"}]))
-
-    def test_implausible_or_empty_segment_keeps_whisper_text(self):
-        segments = SEGMENTS + [Segment(6_000, 7_000, "네 그렇습니다")]
-        items = good_items() + [{"id": 2, "text": "네 그렇습니다 " + "그리고 제가 말하지 않은 아주 긴 문장이 붙었습니다" * 3}]
-        fixed, accepted, rejected = merge(segments, json.dumps(items, ensure_ascii=False))
-        self.assertEqual(fixed[2].text, "네 그렇습니다")
-        self.assertEqual((accepted, rejected), (2, 1))
-        items[2]["text"] = "  "
-        self.assertEqual(merge(segments, json.dumps(items, ensure_ascii=False))[0][2].text, "네 그렇습니다")
-
-    def test_too_many_rejected_segments_reject_the_reply(self):
-        items = [{"id": 0, "text": ""}, {"id": 1, "text": ""}]
-        with self.assertRaisesRegex(FixRejected, "too_many_rejected"):
-            merge(SEGMENTS, json.dumps(items))
-
-    def test_length_bounds(self):
-        self.assertTrue(plausible("네", "네 맞습니다"))  # 짧은 구간은 여유를 둔다
-        self.assertTrue(plausible("저는 백엔드 개발자입니다", "저는 백앤드 개발자 입니다"))
-        self.assertFalse(plausible("저는 백엔드 개발자입니다 그래서 지원했습니다", "네"))
-        self.assertFalse(plausible("네", "네" * 20))
+    def test_low_similarity_or_length_rejects_the_reply(self):
+        with self.assertRaisesRegex(FixRejected, "low_similarity"):
+            align(SEGMENTS, "오늘 날씨가 정말 좋네요 산책하러 갈까요 바다도 보고 싶어요")
+        with self.assertRaisesRegex(FixRejected, "length_mismatch"):
+            align(SEGMENTS, "안녕하세요")
+        with self.assertRaisesRegex(FixRejected, "length_mismatch"):
+            align(SEGMENTS, GEMINI * 3)
+        with self.assertRaisesRegex(FixRejected, "empty_reply"):
+            align(SEGMENTS, " ... ")
 
 
 class FallbackTest(unittest.TestCase):
@@ -131,9 +146,13 @@ class FallbackTest(unittest.TestCase):
         self.assertEqual(out.model_version, MODEL_VERSION)
 
     def test_success_tags_the_model_version(self):
-        out = self.outcome(lambda *a: reply(good_items()))
-        self.assertEqual(out.model_version, "faster-whisper-small-int8@536b066+gemini-2.5-flash-fix")
+        out = self.outcome(lambda *a: reply(GEMINI))
+        self.assertEqual(out.model_version, "faster-whisper-small-int8@536b066+gemini-2.5-flash-align")
         self.assertLessEqual(len(out.model_version), 100)  # internal.yaml·transcript_revisions.model_version
+        self.assertEqual((out.accepted, out.rejected), (2, 0))
+
+    def test_code_fence_is_tolerated(self):
+        self.assertEqual(self.outcome(lambda *a: reply("```\n" + GEMINI + "\n```")).outcome, "applied")
 
     def test_http_error_falls_back(self):
         def post(*a):
@@ -147,16 +166,16 @@ class FallbackTest(unittest.TestCase):
 
     def test_bad_replies_fall_back(self):
         self.assert_fallback(self.outcome(lambda *a: {"candidates": []}), "fallback_no_candidate")
-        self.assert_fallback(self.outcome(lambda *a: reply(good_items()[:1])), "fallback_count_mismatch")
-        blocked = {"candidates": [{"content": {"parts": [{"text": ""}]}}]}
-        self.assert_fallback(self.outcome(lambda *a: blocked), "fallback_empty_reply")
+        self.assert_fallback(self.outcome(lambda *a: reply("")), "fallback_empty_reply")
+        self.assert_fallback(self.outcome(lambda *a: reply("전혀 다른 내용의 긴 문장이 여기에 들어왔습니다 정말로")),
+                             "fallback_low_similarity")
 
     def test_hard_timeout_does_not_wait_for_a_slow_reply(self):
         release = threading.Event()
 
         def slow(*a):
             release.wait(5)
-            return reply(good_items())
+            return reply(GEMINI)
 
         started = time.perf_counter()
         out = self.outcome(slow, timeout_s=0.2)
@@ -171,7 +190,7 @@ class FallbackTest(unittest.TestCase):
         self.assertEqual((out.segments, out.model_version, out.outcome), ([], MODEL_VERSION, "skipped_empty"))
 
     def test_logs_counts_only_never_text_audio_or_key(self):
-        for post in (lambda *a: reply(good_items()), lambda *a: reply([{"id": 9, "text": "고친글"}] * 2)):
+        for post in (lambda *a: reply(GEMINI), lambda *a: reply("김진 김진 김진")):
             with self.assertLogs("uvicorn.error.stt_fix", "INFO") as logs:
                 self.outcome(post)
             line = "\n".join(logs.output)
@@ -182,7 +201,7 @@ class FallbackTest(unittest.TestCase):
 
 class FakeFix:
     """GeminiFix 와 같은 apply 모양. 받은 음성 길이와 구간 수를 기록한다."""
-    tag = "gemini-test-fix"
+    tag = "gemini-test-align"
 
     def __init__(self):
         self.calls = []
@@ -224,7 +243,7 @@ class GatingTest(unittest.TestCase):
         fix = FakeFix()
         t = self.live(fix, external_stt=True)
         self.assertEqual(fix.calls, [(3 * 16_000, 1)])  # 답변 전체 음성, 끝난 뒤 한 번
-        self.assertEqual(t["model_version"], MODEL_VERSION + "+gemini-test-fix")
+        self.assertEqual(t["model_version"], MODEL_VERSION + "+gemini-test-align")
         self.assertTrue(t["spans"][0]["text"].startswith("고친 "))
 
     def test_without_consent_audio_is_not_sent(self):
@@ -269,7 +288,7 @@ class GatingTest(unittest.TestCase):
             plain = transcribe_file(file, claims, lambda samples: [(0.0, 0.3, "답변")])
         self.assertEqual(len(fix.calls), 1)
         self.assertEqual(out["spans"][0]["text"], "고친 답변")
-        self.assertEqual(out["model_version"], MODEL_VERSION + "+gemini-test-fix")
+        self.assertEqual(out["model_version"], MODEL_VERSION + "+gemini-test-align")
         self.assertEqual((plain["spans"][0]["text"], plain["model_version"]), ("답변", MODEL_VERSION))
 
 
