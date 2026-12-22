@@ -72,7 +72,8 @@ function changeConsent(event: Event) {
 }
 // 저장된 답변 차례(다시 답변·꼬리질문 포함)에 MP4로 답할 때는 그 차례의 질문을 보여 준다.
 const savedFileRound = computed(() => pendingSession.value && pendingRoot.value?.status === 'CREATED' ? pendingRoot.value : undefined)
-const savedQuestion = computed(() => fileSession.value?.root_round.question_text ?? savedFileRound.value?.question_text)
+const savedQuestion = computed(() => fileSession.value?.root_round.question_text ?? savedFileRound.value?.question_text
+  ?? (pendingRoot.value?.status === 'RECORDING' ? pendingRoot.value.question_text : undefined))
 const showAnswerTime = computed(() => choosesAnswerTime({
   retry: !!props.retry, followup: !!props.followup, savedSession: !!pendingSession.value || !!fileSession.value, uploadingFile: uploadingFile.value,
 }))
@@ -199,8 +200,9 @@ async function openRoom(started: boolean) {
 
 async function startSavedRound(session: ServerSession, root: NonNullable<typeof pendingRoot.value>) {
   if (disposed) return
+  // 녹화 중에 화면을 떠나 RECORDING으로 남은 차례는 같은 질문을 처음부터 다시 녹화한다(C-53).
   if (!practice.begin(root.question_text, session.answer_limit_sec, {
-    sessionId: session.id, roundId: root.id, sequenceNumber: root.sequence_no, kind: root.kind,
+    sessionId: session.id, roundId: root.id, sequenceNumber: root.sequence_no, kind: root.kind, restart: root.status === 'RECORDING',
   })) {
     pendingSession.value = session
     startError.value = '면접은 저장됐어요. 장치를 확인한 뒤 이어서 시작해 주세요.'
@@ -530,12 +532,15 @@ async function cancelPending() {
       <h2 id="pending-session-heading">진행 중인 면접이 있어요</h2>
       <p v-if="pendingRoot">{{ pendingRoot.question_text }}</p>
       <p v-else class="muted">여기서는 이어갈 수 없는 단계예요.</p>
-      <p v-if="pendingRoot?.status === 'RECORDING' || pendingRoot?.status === 'FINALIZING'" class="muted">이전 면접을 취소하면 새로 시작할 수 있어요.</p>
+      <p v-if="pendingRoot?.status === 'RECORDING'" class="muted">녹화 중에 멈춘 면접이에요. 이 질문을 처음부터 다시 녹화하거나 취소할 수 있어요.</p>
+      <p v-else-if="pendingRoot?.status === 'FINALIZING'" class="muted">답변 저장 중에 멈춰서 다시 녹화할 수 없어요. 취소하면 새로 시작할 수 있어요.</p>
       <div v-if="pendingRoot" class="actions completion-actions">
         <AppButton v-if="savedFileRound && uploadingFile" :disabled="busy || checkingFile || !selectedFile || !consentAccepted"
           @click="startSavedFile">업로드하고 분석</AppButton>
         <AppButton v-else-if="pendingRoot.status === 'CREATED'" :disabled="busy || !practice.devicesReady || !consentAccepted || !recorderAvailable"
           @click="startSavedRound(pendingSession, pendingRoot)">이어서 시작</AppButton>
+        <AppButton v-else-if="pendingRoot.status === 'RECORDING' && !uploadingFile" :disabled="busy || !practice.devicesReady || !consentAccepted || !recorderAvailable"
+          @click="startSavedRound(pendingSession, pendingRoot)">이 질문 다시 녹화</AppButton>
         <AppButton :disabled="busy" variant="secondary" @click="openCancel">이전 면접 취소</AppButton>
       </div>
     </section>

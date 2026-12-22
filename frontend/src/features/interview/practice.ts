@@ -128,7 +128,7 @@ export const useInterviewPractice = defineStore('interview-practice', () => {
   const devicesReady = computed(() => Boolean(devices.camera && devices.microphone))
   const question = ref('')
   const answerLimit = ref(ANSWER_LIMIT_SECONDS)
-  const serverRound = ref<{ sessionId: string; roundId: string; sequenceNumber?: number; kind?: string } | null>(null)
+  const serverRound = ref<{ sessionId: string; roundId: string; sequenceNumber?: number; kind?: string; restart?: boolean } | null>(null)
   const preparation = ref<InterviewPreparation & { requirements: string; company: string }>({ requirements: '', role: '', company: '', posting: '', introduction: '' })
   // AI가 만든 면접 질문과 그중 연습한 질문. 사전정보 초안처럼 한 번의 연습보다 오래 남아, 연습을 마치고 돌아오면
   // 다음 질문을 꺼낼 수 있다. 이 탭의 sessionStorage 에도 둔다(main.ts, preparedQuestions.ts). 초안이 바뀌면 화면이 지운다.
