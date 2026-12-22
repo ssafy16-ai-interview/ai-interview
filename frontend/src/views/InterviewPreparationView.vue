@@ -360,7 +360,7 @@ function proceed(role: string, question = '') {
                   :readonly="analyzing" @paste="pastePosting"></textarea>
               </label>
               <p v-if="readBy && practice.preparation.posting.trim()" class="muted preparation-read-by">
-                {{ readBy === 'ai' ? 'AI가 이미지에서 옮긴 글이에요.' : '브라우저 글자 인식으로 옮긴 글이에요.' }} 원본과 같은지 확인하고 고쳐 주세요.
+                {{ readBy === 'ai' ? 'AI가 옮긴 글이에요.' : '브라우저가 옮긴 글이에요.' }} 원본과 다르면 고쳐 주세요.
               </p>
               <label class="field preparation-file">
                 <span>채용공고 사진·PDF 불러오기</span>
@@ -368,14 +368,18 @@ function proceed(role: string, question = '') {
                   @change="importFile($event, 'posting')">
               </label>
               <p v-if="canUseAi && !pendingAi" class="muted preparation-reader-mode">
-                {{ reader === 'ai' ? '공고 사진·캡처는 AI로 읽고, 안 되면 이 브라우저에서 읽어요.' : '공고 사진·캡처는 이 브라우저에서 읽어요.' }}
+                {{ reader === 'ai' ? '사진·캡처는 AI로 읽어요.' : '사진·캡처는 이 브라우저에서 읽어요.' }}
                 <AppButton v-if="reader === 'ai'" variant="text" :disabled="busy || consentPending" @click="turnOffAi">브라우저에서만 읽기</AppButton>
                 <AppButton v-else variant="text" :disabled="busy || consentPending"
                   @click="pendingAi = { source: null, analyze: false }">AI로 읽기 켜기</AppButton>
               </p>
               <div v-if="pendingAi" class="preparation-reader" role="group" aria-labelledby="posting-reader-title">
-                <p id="posting-reader-title"><strong>공고와 이력서 글을 외부 AI로 보내도 될까요?</strong></p>
-                <p class="muted">AI로 읽으면 표 형태 공고도 칸을 섞지 않고 옮기고, 고른 유형의 면접 질문을 함께 만들어요. 공고(이미지·글), 회사 이름, 지원 직무와 입력한 이력서·자기소개서 글을 외부 AI 제공자에 보내고, 이 서비스 서버에는 저장하지 않아요. 동의하면 계정에 기록하고 다음부터는 묻지 않고 AI로 읽어요. 마이페이지 처리 동의(외부 언어 분석)에서 언제든 철회할 수 있어요.</p>
+                <p id="posting-reader-title"><strong>외부 AI로 읽을까요?</strong></p>
+                <p class="muted">공고(이미지·글)·회사·직무·이력서 글을 외부 AI 제공자에 보내요. 서버에는 저장하지 않아요.</p>
+                <details class="preparation-details">
+                  <summary>자세히</summary>
+                  <p class="muted">표 형태 공고도 칸을 섞지 않고 옮기고, 고른 유형의 면접 질문을 함께 만들어요. 동의는 계정에 기록하고 다음부터 묻지 않아요. 마이페이지 처리 동의(외부 언어 분석)에서 언제든 철회할 수 있어요.</p>
+                </details>
                 <div class="actions">
                   <AppButton :disabled="consentPending" @click="acceptAi">{{ pendingAi.analyze ? '동의하고 AI로 읽기' : '동의하기' }}</AppButton>
                   <AppButton v-if="pendingAi.source" variant="secondary" :disabled="consentPending" @click="declineAi">브라우저에서만 읽기</AppButton>
@@ -417,8 +421,12 @@ function proceed(role: string, question = '') {
             <p class="muted">이미지 공고는 {{ IMAGE_QUESTION_COUNT_MAX }}개까지 만들어요.</p>
             <p v-if="!practice.questionTypes.length" class="form-error" role="alert">질문 유형을 하나 이상 골라 주세요.</p>
           </fieldset>
-          <p class="muted">브라우저 글자 인식과 「핵심 내용 확인」은 이 브라우저 안에서만 처리해요. 입력한 내용은 이 브라우저 탭에만 임시로 저장되고, 로그아웃하면 지워져요. 면접을 시작하면 확인한 직무와 질문이 기록돼요.</p>
-          <p v-if="canUseAi" class="muted">{{ AI_ANALYSIS_NOTICE }}</p>
+          <p v-if="canUseAi" class="muted">AI 기능은 입력한 글을 외부 AI 제공자에 보내요(동의한 계정만).</p>
+          <details class="preparation-details">
+            <summary>자세히</summary>
+            <p class="muted">브라우저 글자 인식과 「핵심 내용 확인」은 이 브라우저 안에서만 처리해요. 입력한 내용은 이 브라우저 탭에만 임시로 저장되고, 로그아웃하면 지워져요. 면접을 시작하면 확인한 직무와 질문이 기록돼요.</p>
+            <p v-if="canUseAi" class="muted">{{ AI_ANALYSIS_NOTICE }}</p>
+          </details>
           <p v-if="fileStatus" class="muted" role="status" :aria-busy="analyzing">{{ fileStatus }}</p>
           <p v-if="fileError" class="form-error" role="alert">{{ fileError }}</p>
           <p v-if="formError" class="form-error" role="alert">{{ formError }}</p>

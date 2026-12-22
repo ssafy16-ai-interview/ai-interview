@@ -405,3 +405,5 @@ input[type="file"]::file-selector-button { padding: 4px 9px; border: 1px solid v
   .practice-room-heading { grid-template-columns: minmax(0, 1fr); }
   .timer-panel { text-align: start; }
 }
+.preparation-details summary { cursor: pointer; color: var(--muted); font-size: .9rem; }
+.preparation-details p { margin: 6px 0 0; }
