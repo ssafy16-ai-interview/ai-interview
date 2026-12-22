@@ -3,7 +3,7 @@
 import { PREPARATION_TEXT_LIMIT, ROLE_LIMIT } from './preparation.ts'
 
 export const AI_ANALYSIS_NOTICE = '「AI로 읽기」·「AI로 면접 질문 만들기」를 누르면 공고(이미지·글), 회사 이름, 지원 직무와 입력한 이력서·자기소개서 글을 외부 AI 제공자에 보내 분석해요. 이 서비스 서버에는 저장하지 않아요.'
-export const AI_ANALYSIS_WAITING = 'AI 면접관이 질문 후보를 만들고, AI 면접 코치가 실제 면접에 나올 법한 질문을 골라요. 30초쯤 걸릴 수 있어요.'
+export const AI_ANALYSIS_WAITING = '질문을 만들고 골라요. 30초쯤 걸릴 수 있어요.'
 
 /** 서버(ai-worker QuestionPlan.Type)와 같은 이름. 이 순서가 실제 면접 흐름이자 화면에 보여 주는 순서다. */
 export const QUESTION_TYPES = [
