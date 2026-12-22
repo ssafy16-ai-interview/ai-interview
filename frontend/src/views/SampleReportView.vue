@@ -5,9 +5,11 @@ import AnswerTranscript from '../components/AnswerTranscript.vue'
 import AppButton from '../components/AppButton.vue'
 import AppDialog from '../components/AppDialog.vue'
 import LanguageImprovementCard from '../components/LanguageImprovementCard.vue'
+import OverallScoreGauge from '../components/OverallScoreGauge.vue'
 import { usePreviewAuth } from '../features/auth/preview'
 import { describeChange, formatChangeDifference, formatChangeValue, secondsOf, type ChangeRow } from '../features/interview/changeSummary'
 import { citedSpanIds } from '../features/report/languageEvidence'
+import { nonverbalNote } from '../features/report/overallScore'
 import { clock, sampleReport as report, type SampleImprovement } from '../features/sample/sampleReport'
 
 // 실제 보고서(ServerRoundReport.vue)와 같은 항목·순서로 그린다. 이 화면은 API를 부르지 않고,
@@ -20,6 +22,7 @@ const answerDate = new Intl.DateTimeFormat('ko-KR', { dateStyle: 'medium' })
 const sourcesOpen = ref(false)
 const followupOpen = ref(false)
 const citedSpans = citedSpanIds(report.improvements)
+const sampleNonverbalNote = nonverbalNote(report.nonverbal.map(card => ({ ...card, category: 'NONVERBAL', metric_key: card.id })))
 const answerTranscript = ref<InstanceType<typeof AnswerTranscript>>()
 
 // 실제 보고서와 같은 카드. 샘플에는 영상이 없어 「이 부분 다시 보기」는 눌리지 않는다.
@@ -61,6 +64,8 @@ function feedbackLink(toNonverbal: boolean) {
       <div class="review-layout">
         <div class="review-content">
           <template v-if="!nonverbal">
+            <OverallScoreGauge v-if="report.overallScore" :result="report.overallScore" :previous="report.previousOverallScore"
+              :nonverbal-note="sampleNonverbalNote" :nonverbal-to="feedbackLink(true)" />
             <section class="panel"><h2>종합 피드백</h2><p>{{ report.summary }}</p></section>
             <section class="panel" aria-labelledby="improvements-heading">
               <h2 id="improvements-heading">고칠 점</h2>

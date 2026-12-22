@@ -23,7 +23,8 @@ interface ReportMapper {
     /** definition_changed: 지표 정의나 비언어 판정 규칙이 달라 비교하지 않았다(reason_codes 의 DEFINITION_CHANGED, C-44). */
     record MetricComparison(String metric_key, String label, String unit, java.math.BigDecimal value,
                             java.math.BigDecimal baseline_value, String result, boolean definition_changed) {}
-    record PreviousAnswer(String sessionId, int sequence, LocalDateTime endedAt, String transcriptId) {}
+    record PreviousAnswer(String sessionId, int sequence, LocalDateTime endedAt, String transcriptId,
+                          String rubricVersion, String snapshot) {}
 
     @Select("""
         SELECT r.id, r.status, r.input_revision, r.stage_status,
@@ -81,7 +82,8 @@ interface ReportMapper {
     Transcript transcript(@Param("round") String round, @Param("revision") int revision);
 
     @Select("""
-        SELECT previous.id AS session_id, old_answer.sequence_no, previous.ended_at, t.id AS transcript_id
+        SELECT previous.id AS session_id, old_answer.sequence_no, previous.ended_at, t.id AS transcript_id,
+               p.rubric_version, p.input_snapshot
         FROM rounds answer JOIN sessions current_session ON current_session.id=answer.session_id
         JOIN sessions previous ON previous.user_id=current_session.user_id
           AND previous.status='COMPLETED' AND previous.ended_at<=current_session.created_at
