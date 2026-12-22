@@ -3,12 +3,20 @@ import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import AppButton from '../components/AppButton.vue'
 import AppField from '../components/AppField.vue'
+import { usePreviewAuth } from '../features/auth/preview'
+import { EmailAuthError } from '../features/auth/emailApi'
 import { PREPARATION_TEXT_LIMIT, ROLE_LIMIT, suggestPosting, suggestPreparationQuestion, summarizePreparation } from '../features/interview/preparation'
 import { emptyPreparationDraft } from '../features/interview/preparationDraft'
 import type { PreparationFileTarget } from '../features/interview/preparationImport'
+import { pastedImage } from '../features/interview/pastedImage'
+import {
+  AI_ANALYSIS_NOTICE, AI_ANALYSIS_WAITING, analysisFallbackReason, chooseRole, mergePostingText,
+  type PostingAnalysis,
+} from '../features/interview/postingAnalysis'
 import { useInterviewPractice } from '../features/interview/practice'
 
 const router = useRouter()
+const auth = usePreviewAuth()
 const practice = useInterviewPractice()
 const summary = ref<ReturnType<typeof summarizePreparation> | null>(null)
 const summaryHeading = ref<HTMLElement | null>(null)
@@ -16,9 +24,18 @@ const formError = ref('')
 const fileError = ref('')
 const fileStatus = ref('')
 const readingFile = ref(false)
+const analyzing = ref(false)
+/** 고르기를 기다리는 공고 이미지·PDF. AI 로 보낼지 브라우저에서 읽을지 사용자가 누를 때까지 아무 데도 보내지 않는다. */
+const pendingPosting = ref<{ file: File; append: boolean } | null>(null)
+const analysis = ref<PostingAnalysis | null>(null)
+const chosenQuestion = ref(0)
 const importController = new AbortController()
 let lastSuggestion = suggestPosting(practice.preparation.posting).role
 onBeforeUnmount(() => importController.abort())
+
+const busy = computed(() => readingFile.value || analyzing.value)
+/** 실험용(미리보기) 계정은 서버로 보내지 않는다. */
+const canUseAi = computed(() => Boolean(auth.user && !auth.isPreview))
 
 watch(() => practice.preparation.posting, posting => {
   const suggestion = suggestPosting(posting)
@@ -31,6 +48,7 @@ watch(() => practice.preparation.posting, posting => {
 
 watch(() => practice.preparation, () => {
   summary.value = null
+  analysis.value = null
   formError.value = ''
   practice.preparationConfirmed = false
 }, { deep: true, flush: 'sync' })
@@ -39,6 +57,7 @@ const hasInput = computed(() => Object.values(practice.preparation).some(value =
 
 function clearInput() {
   practice.preparation = emptyPreparationDraft()
+  pendingPosting.value = null
   fileStatus.value = ''
   fileError.value = ''
 }
@@ -48,25 +67,75 @@ const proposedQuestion = computed(() => {
   return suggestPreparationQuestion(summary.value.role, practice.preparation.requirements,
     summary.value.experiences[0] ?? '')
 })
+const aiQuestions = computed(() => analysis.value?.questions ?? [])
+const selectedQuestion = computed(() => aiQuestions.value[chosenQuestion.value]?.question || proposedQuestion.value)
+const otherRoles = computed(() => {
+  const role = summary.value?.role ?? ''
+  return (analysis.value?.roles ?? []).filter(candidate => candidate !== role)
+})
 
-async function importFile(event: Event, target: PreparationFileTarget) {
+function importFile(event: Event, target: PreparationFileTarget) {
   const input = event.currentTarget as HTMLInputElement
   const file = input.files?.[0]
   input.value = ''
-  if (!file || readingFile.value) return
+  if (!file) return
+  if (target === 'posting') choosePostingReader(file, false)
+  else void readFile(file, target, false)
+}
+
+/** 공고 캡처를 본문 칸에 붙여넣으면 파일 불러오기와 같은 경로로 읽는다. 글을 붙여넣을 때는 평소대로 둔다. */
+function pastePosting(event: ClipboardEvent) {
+  const image = pastedImage(event.clipboardData)
+  if (!image) return
+  event.preventDefault()
+  if (busy.value) {
+    fileStatus.value = '앞서 불러온 자료를 읽는 중이에요. 끝난 뒤 다시 붙여넣어 주세요.'
+    return
+  }
+  choosePostingReader(image, true)
+}
+
+/** 로그인한 계정이면 AI 로 읽을지 먼저 묻고, 아니면 지금처럼 브라우저에서 읽는다. */
+function choosePostingReader(file: File, append: boolean) {
+  fileError.value = ''
+  if (!canUseAi.value) {
+    void readFile(file, 'posting', append)
+    return
+  }
+  pendingPosting.value = { file, append }
+  fileStatus.value = ''
+}
+
+function readPendingInBrowser() {
+  const pending = pendingPosting.value
+  pendingPosting.value = null
+  if (pending) void readFile(pending.file, 'posting', pending.append)
+}
+
+/** append: 붙여넣기처럼 이미 쓴 본문 뒤에 이어 붙인다. 파일 선택은 지금처럼 바꿔 넣는다. */
+async function readFile(file: File, target: PreparationFileTarget, append: boolean, prefix = '') {
+  if (readingFile.value) return
   const previous = practice.preparation[target]
   readingFile.value = true
   fileError.value = ''
-  fileStatus.value = '문서에서 텍스트를 읽고 있어요.'
+  fileStatus.value = prefix + (append ? '붙여넣은 이미지에서 글자를 읽고 있어요.' : '문서에서 텍스트를 읽고 있어요.')
   try {
     const { importPreparationFile } = await import('../features/interview/preparationImport')
     const text = await importPreparationFile(file, target, importController.signal)
     if (practice.preparation[target] !== previous) {
-      fileStatus.value = '읽는 중에 직접 수정한 내용을 유지했어요. 파일을 다시 선택하면 불러올 수 있어요.'
+      fileStatus.value = append
+        ? '읽는 중에 직접 수정한 내용을 유지했어요. 이미지를 다시 붙여넣으면 불러올 수 있어요.'
+        : '읽는 중에 직접 수정한 내용을 유지했어요. 파일을 다시 선택하면 불러올 수 있어요.'
       return
     }
-    practice.preparation[target] = text
-    fileStatus.value = '텍스트를 불러왔어요. 면접에 반영할 내용을 확인해 주세요.'
+    const next = append && previous.trim() ? `${previous.trimEnd()}\n\n${text}` : text
+    if (next.length > PREPARATION_TEXT_LIMIT) {
+      fileStatus.value = ''
+      fileError.value = '지금 본문과 합치면 16,000자를 넘어요. 필요한 부분만 남긴 뒤 다시 붙여넣어 주세요.'
+      return
+    }
+    practice.preparation[target] = next
+    fileStatus.value = prefix + '텍스트를 불러왔어요. 면접에 반영할 내용을 확인해 주세요.'
   } catch (error) {
     if (importController.signal.aborted) return
     fileStatus.value = ''
@@ -76,6 +145,75 @@ async function importFile(event: Event, target: PreparationFileTarget) {
       : '파일을 읽지 못했어요. 잠금이 없는 문서나 선명한 사진으로 다시 시도하거나 본문을 붙여넣어 주세요.'
   } finally {
     readingFile.value = false
+  }
+}
+
+/**
+ * 서버(외부 AI)로 공고를 분석한다. file 이 있으면 그 이미지·PDF 를, 없으면 지금 공고 본문을 보낸다.
+ * 실패하거나 늦으면 브라우저 OCR(파일)이나 규칙 추출(글)로 돌아간다.
+ */
+async function analyzeWithAi(source: { file: File; append: boolean } | null) {
+  if (busy.value || !canUseAi.value) return
+  pendingPosting.value = null
+  analyzing.value = true
+  fileError.value = ''
+  formError.value = ''
+  fileStatus.value = AI_ANALYSIS_WAITING
+  const before = { ...practice.preparation }
+  const autoRole = lastSuggestion
+  try {
+    let basePosting = before.posting
+    let images: string[] = []
+    if (source) {
+      const { preparePostingForAnalysis } = await import('../features/interview/preparationImport')
+      const prepared = await preparePostingForAnalysis(source.file, importController.signal)
+      images = prepared.images
+      basePosting = mergePostingText(source.append ? before.posting : '', prepared.text, source.append)
+    }
+    const { requestPostingAnalysis } = await import('../features/interview/postingAnalysisApi')
+    const result = await requestPostingAnalysis({
+      role: before.role.trim() === autoRole ? '' : before.role.trim(),
+      posting_text: basePosting,
+      resume_text: before.introduction,
+      images,
+    }, importController.signal)
+    if (JSON.stringify(practice.preparation) !== JSON.stringify(before)) {
+      fileStatus.value = '분석하는 중에 직접 수정한 내용을 유지했어요. 다시 누르면 지금 내용으로 분석해요.'
+      return
+    }
+    const posting = images.length ? mergePostingText(basePosting, result.posting_text, Boolean(basePosting.trim())) : basePosting
+    if (posting.length > PREPARATION_TEXT_LIMIT) throw new Error('지금 본문과 합치면 16,000자를 넘어요. 필요한 부분만 남긴 뒤 다시 시도해 주세요.')
+    practice.preparation.posting = posting
+    const role = chooseRole(before.role, autoRole, result.role)
+    practice.preparation.role = role
+    lastSuggestion = role === before.role ? lastSuggestion : role
+    if (result.requirements.length) practice.preparation.requirements = result.requirements.join('\n')
+    // 위의 값 변경이 요약을 지우므로 마지막에 채운다
+    summary.value = { ...summarizePreparation(practice.preparation), role: role.trim().slice(0, ROLE_LIMIT) }
+    analysis.value = result
+    chosenQuestion.value = 0
+    fileStatus.value = images.length
+      ? 'AI가 공고를 읽고 면접 질문을 만들었어요. 옮긴 공고 글이 원본과 같은지 확인해 주세요.'
+      : 'AI가 면접 질문을 만들었어요.'
+    if (!role.trim()) formError.value = '지원 직무를 입력해 주세요.'
+    await nextTick()
+    summaryHeading.value?.focus()
+  } catch (error) {
+    if (importController.signal.aborted) return
+    const status = error instanceof EmailAuthError ? error.status : undefined
+    const code = error instanceof EmailAuthError ? error.code : error instanceof DOMException ? error.name : undefined
+    const message = error instanceof Error && !(error instanceof EmailAuthError) && /[가-힣]/u.test(error.message)
+      ? error.message : ''
+    const reason = message || `${analysisFallbackReason(code, status)} 브라우저에서 처리했어요.`
+    analyzing.value = false
+    if (source) {
+      await readFile(source.file, 'posting', source.append, `${reason} `)
+    } else {
+      fileStatus.value = reason
+      await review()
+    }
+  } finally {
+    analyzing.value = false
   }
 }
 
@@ -115,46 +253,60 @@ function proceed(role: string, question = '') {
               <label class="field">
                 <span>채용공고 본문 (선택)</span>
                 <textarea v-model="practice.preparation.posting" rows="6" :maxlength="PREPARATION_TEXT_LIMIT"
-                  placeholder="공고를 붙여넣으면 지원 직무와 주요 요건을 채워요."></textarea>
+                  placeholder="공고를 붙여넣으면 지원 직무와 주요 요건을 채워요. 공고 캡처 이미지도 여기에 붙여넣을 수 있어요(Ctrl+V)."
+                  :readonly="analyzing" @paste="pastePosting"></textarea>
               </label>
               <label class="field preparation-file">
                 <span>채용공고 사진·PDF 불러오기</span>
-                <input type="file" accept=".jpg,.jpeg,.png,.webp,.pdf" :disabled="readingFile"
+                <input type="file" accept=".jpg,.jpeg,.png,.webp,.pdf" :disabled="busy"
                   @change="importFile($event, 'posting')">
               </label>
+              <div v-if="pendingPosting" class="preparation-reader" role="group" aria-labelledby="posting-reader-title">
+                <p id="posting-reader-title"><strong>공고 {{ pendingPosting.file.name.endsWith('.pdf') ? 'PDF' : '이미지' }}를 어떻게 읽을까요?</strong></p>
+                <p class="muted">AI로 읽으면 표 형태 공고도 칸을 섞지 않고 옮기고, 면접 질문 3개를 함께 만들어요. 이 파일과 입력한 이력서·자기소개서 글이 외부 AI 제공자로 전송돼요. 브라우저에서 읽으면 어디에도 보내지 않아요.</p>
+                <div class="actions">
+                  <AppButton @click="analyzeWithAi(pendingPosting)">AI로 읽기</AppButton>
+                  <AppButton variant="secondary" @click="readPendingInBrowser">브라우저에서 읽기</AppButton>
+                  <AppButton variant="text" @click="pendingPosting = null">취소</AppButton>
+                </div>
+              </div>
               <label v-if="practice.preparation.posting.trim()" class="field">
                 <span>주요 요건 (수정 가능)</span>
                 <textarea v-model="practice.preparation.requirements" rows="4" :maxlength="PREPARATION_TEXT_LIMIT"
-                  placeholder="추출 결과가 비어 있으면 중요한 요건을 입력하세요."></textarea>
+                  :readonly="analyzing" placeholder="추출 결과가 비어 있으면 중요한 요건을 입력하세요."></textarea>
               </label>
             </div>
             <div class="preparation-introduction">
               <label class="field">
                 <span>이력서·자기소개서 (선택)</span>
                 <textarea v-model="practice.preparation.introduction" rows="8" :maxlength="PREPARATION_TEXT_LIMIT"
-                  placeholder="이력서나 자기소개서 내용을 붙여넣으세요."></textarea>
+                  :readonly="analyzing" placeholder="이력서나 자기소개서 내용을 붙여넣으세요."></textarea>
               </label>
               <label class="field preparation-file">
                 <span>이력서 PDF·TXT 불러오기</span>
-                <input type="file" accept=".pdf,.txt" :disabled="readingFile" @change="importFile($event, 'introduction')">
+                <input type="file" accept=".pdf,.txt" :disabled="busy" @change="importFile($event, 'introduction')">
               </label>
             </div>
           </div>
-          <p class="muted">파일은 브라우저에서 읽어요. 입력한 내용은 이 브라우저 탭에만 임시로 저장되고, 로그아웃하면 지워져요. 면접을 시작하면 확인한 직무와 질문이 기록돼요.</p>
-          <p v-if="fileStatus" class="muted" role="status">{{ fileStatus }}</p>
+          <p class="muted">「브라우저에서 읽기」와 「핵심 내용 확인」은 이 브라우저 안에서만 처리해요. 입력한 내용은 이 브라우저 탭에만 임시로 저장되고, 로그아웃하면 지워져요. 면접을 시작하면 확인한 직무와 질문이 기록돼요.</p>
+          <p v-if="canUseAi" class="muted">{{ AI_ANALYSIS_NOTICE }}</p>
+          <p v-if="fileStatus" class="muted" role="status" :aria-busy="analyzing">{{ fileStatus }}</p>
           <p v-if="fileError" class="form-error" role="alert">{{ fileError }}</p>
           <p v-if="formError" class="form-error" role="alert">{{ formError }}</p>
           <div class="actions">
-            <AppButton type="submit" :disabled="readingFile">핵심 내용 확인</AppButton>
+            <AppButton type="submit" :disabled="busy">핵심 내용 확인</AppButton>
+            <AppButton v-if="canUseAi" variant="secondary" :disabled="busy || !practice.preparation.posting.trim()"
+              @click="analyzeWithAi(null)">{{ analyzing ? 'AI 분석 중' : 'AI로 면접 질문 만들기' }}</AppButton>
             <AppButton variant="text" @click="proceed('')">사전정보 없이 연습</AppButton>
-            <AppButton v-if="hasInput" variant="text" :disabled="readingFile" @click="clearInput">입력 내용 지우기</AppButton>
+            <AppButton v-if="hasInput" variant="text" :disabled="busy" @click="clearInput">입력 내용 지우기</AppButton>
           </div>
         </form>
       </section>
       <section v-if="summary" class="panel preparation-summary">
         <h2 ref="summaryHeading" tabindex="-1">핵심 내용 확인</h2>
-        <p class="muted">입력한 자료에서 면접 준비에 참고할 문장을 골랐어요.</p>
-        <p class="preparation-role">{{ summary.role }}</p>
+        <p class="muted">{{ analysis ? 'AI가 공고에서 고른 요건과 면접 질문이에요. 요건과 근거 문장은 공고 글에 실제로 있는 것만 남겼어요.' : '입력한 자료에서 면접 준비에 참고할 문장을 골랐어요.' }}</p>
+        <p class="preparation-role">{{ summary.role || '지원 직무 미입력' }}</p>
+        <p v-if="otherRoles.length" class="muted">공고에 다른 직무도 있어요: {{ otherRoles.join(', ') }}. 지원 직무를 고친 뒤 다시 만들면 그 직무에 맞춘 질문을 만들어요.</p>
         <div>
           <h3>주요 요건</h3>
           <ul v-if="practice.preparation.requirements.trim()">
@@ -170,12 +322,24 @@ function proceed(role: string, question = '') {
           </ul>
           <p v-else class="muted">입력한 이력서·자기소개서가 없어요.</p>
         </div>
-        <div>
+        <fieldset v-if="aiQuestions.length" class="preparation-questions">
+          <legend><h3>면접 질문 고르기</h3></legend>
+          <label v-for="(item, index) in aiQuestions" :key="index" class="preparation-question">
+            <input v-model="chosenQuestion" type="radio" name="prepared-question" :value="index">
+            <span>
+              <span class="preparation-question-text">{{ item.question }}</span>
+              <span class="muted">확인하는 요건: {{ item.requirement }}</span>
+              <span class="muted">공고 근거: “{{ item.evidence }}”</span>
+              <span v-if="item.resume_evidence" class="muted">이력서 근거: “{{ item.resume_evidence }}”</span>
+            </span>
+          </label>
+        </fieldset>
+        <div v-else>
           <h3>추천 면접 질문</h3>
           <p>{{ proposedQuestion }}</p>
         </div>
         <div class="actions">
-          <AppButton :disabled="readingFile" @click="proceed(summary.role, proposedQuestion)">이 질문으로 연습 준비</AppButton>
+          <AppButton :disabled="busy" @click="proceed(summary.role, selectedQuestion)">이 질문으로 연습 준비</AppButton>
         </div>
       </section>
     </div>

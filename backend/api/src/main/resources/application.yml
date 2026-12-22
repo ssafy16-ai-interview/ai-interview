@@ -13,6 +13,10 @@ spring:
     publisher-returns: true
     template:
       mandatory: true
+preparation:
+  analysis:
+    # 면접 사전정보 공고 분석을 ai-worker(WORKER_PREPARATION_ENABLED)에 맡긴다. 끄면 503 이고 화면은 브라우저 OCR·규칙 추출을 쓴다
+    enabled: ${PREPARATION_ANALYSIS_ENABLED:false}
 server:
   servlet:
     session:

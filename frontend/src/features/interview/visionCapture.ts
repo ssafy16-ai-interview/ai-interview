@@ -1,6 +1,7 @@
 // The production CSP allows same-origin scripts, so Vite must emit this as a file.
 import workletUrl from './visionAudio.worklet.js?url&no-inline'
 import type { VisionTicket } from './sessionApi'
+import { frameEncoder } from './visionEncoder'
 
 const MAX_FRAME_BYTES = 256 * 1024
 const MAX_BUFFERED = 512 * 1024
@@ -19,6 +20,7 @@ export async function prepareVision(
   camera.playsInline = true
   const canvas = document.createElement('canvas')
   const paint = canvas.getContext('2d')
+  const encoder = frameEncoder(canvas)
   let socket: WebSocket | undefined
   let processor: AudioWorkletNode | undefined
   let frameTimer: number | undefined
@@ -39,6 +41,7 @@ export async function prepareVision(
     window.clearTimeout(closeTimer)
     signal.removeEventListener('abort', abort)
     if (processor) processor.port.onmessage = null
+    encoder.close()
     camera.pause()
     camera.srcObject = null
     void context.close().catch(() => {})
@@ -132,14 +135,14 @@ export async function prepareVision(
           if (canvas.height !== height) canvas.height = height
           paint.drawImage(camera, 0, 0, width, height)
           encoding = true
-          canvas.toBlob(blob => {
+          encoder.encode(blob => {
             encoding = false
             if (!blob || !blob.size || blob.size > MAX_FRAME_BYTES || finishing || closed) return
             sendPair({
               type: 'frame', stream_id: ticket.stream_id, sequence: frame, capture_ms: captureMs,
               width, height, rotation_deg: 0, byte_count: blob.size,
             }, blob)
-          }, 'image/jpeg', 0.65)
+          })
         }, FRAME_INTERVAL)
       },
       async stopSampling() {

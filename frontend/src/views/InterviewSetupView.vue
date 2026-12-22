@@ -1,19 +1,21 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import AppButton from '../components/AppButton.vue'
 import AppDialog from '../components/AppDialog.vue'
 import CameraPreview from '../components/CameraPreview.vue'
 import { EmailAuthError } from '../features/auth/emailApi'
 import { usePreviewAuth } from '../features/auth/preview'
+import { createMicCheck, levelPercent, watchAudioLevel, type MicCheck } from '../features/interview/audioLevel'
 import { previewScenarios } from '../features/interview/capture'
 import { analyzeOriginal } from '../features/interview/liveVision'
+import { activeDeviceId, useDeviceList } from '../features/interview/mediaDevices'
 import { checkRecordedVideo, MAX_MP4_MIB } from '../features/interview/recordedVideo'
 import { sessionApi, type CreatedSession, type ServerSession, type SessionInput } from '../features/interview/sessionApi'
 import { uploadAnswerVideo } from '../features/interview/videoUpload'
 import {
-  ANSWER_TIME_OPTIONS, DEFAULT_ANSWER_TIME, QUESTION_LIMIT, answerTimeLabel, choosesAnswerTime, deviceLabels, deviceMessages, deviceRecovery, isAnswerTimeOption,
-  sampleQuestions, useInterviewPractice, type AnswerTimeOption,
+  ANSWER_TIME_OPTIONS, DEFAULT_ANSWER_TIME, PERMISSION_HINT_MS, QUESTION_LIMIT, answerTimeLabel, choosesAnswerTime, deviceLabels, deviceMessages, deviceRecovery,
+  isAnswerTimeOption, permissionWaitMessage, sampleQuestions, useInterviewPractice, type AnswerTimeOption,
 } from '../features/interview/practice'
 
 const router = useRouter()
@@ -76,6 +78,69 @@ const offDevices = computed(() => (Object.keys(deviceLabels) as (keyof typeof de
 const startDevicesLabel = computed(() => offDevices.value.length === 1 ? `${deviceLabels[offDevices.value[0]!]} 켜기` : '카메라·마이크 켜기')
 const fileInput = ref<HTMLInputElement>()
 
+// 동의 체크박스는 데스크톱에서 왼쪽 칸 아래에 있어 장치 켜기 버튼에서 보이지 않는다. 자동으로 체크하지는 않고 그 자리로 데려간다.
+const consentInput = useTemplateRef<HTMLInputElement>('consentInput')
+const consentHighlight = ref(false)
+let consentHighlightTimer: number | undefined
+function goToConsent() {
+  const input = consentInput.value
+  if (!input) return
+  const smooth = !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+  input.scrollIntoView({ behavior: smooth ? 'smooth' : 'auto', block: 'center' })
+  input.focus({ preventScroll: true })
+  consentHighlight.value = true
+  window.clearTimeout(consentHighlightTimer)
+  consentHighlightTimer = window.setTimeout(() => { consentHighlight.value = false }, 2500)
+}
+
+// 권한 요청 창이 조용히 접히면 「권한 확인 중」에서 멈춘 것처럼 보이므로, 오래 걸리면 허용하는 곳을 알려 준다.
+const slowPermission = ref(false)
+watch(requestingDevice, (waiting, _, onCleanup) => {
+  slowPermission.value = false
+  if (!waiting) return
+  const timer = window.setTimeout(() => { slowPermission.value = true }, PERMISSION_HINT_MS)
+  onCleanup(() => window.clearTimeout(timer))
+})
+
+// 카메라·마이크 선택. 권한을 받은 뒤에야 장치 이름을 읽을 수 있으므로 장치가 켜질 때마다 목록을 다시 읽는다.
+const deviceList = useDeviceList()
+const deviceChoices = computed(() => ({ camera: deviceList.cameras.value, microphone: deviceList.microphones.value }))
+watch(() => [practice.devices.camera, practice.devices.microphone], () => { void deviceList.refresh() }, { immediate: true })
+function selectedDevice(device: keyof typeof deviceLabels) {
+  return practice.chosenDevices[device] || activeDeviceId(practice.devices[device])
+}
+function chooseDevice(device: keyof typeof deviceLabels, event: Event) {
+  void practice.chooseDevice(device, (event.target as HTMLSelectElement).value)
+}
+
+// 마이크 소리 크기와 점검 결과. 마이크를 바꾸면 처음부터 다시 듣는다.
+const micLevel = ref(0)
+const micCheck = ref<MicCheck>('listening')
+const micMeter = ref(false)
+const micCheckMessages: Record<MicCheck, string> = {
+  listening: '아무 말이나 해 보세요. 소리가 잡히는지 확인해요.',
+  heard: '소리가 들려요.',
+  silent: '소리가 들리지 않아요. 마이크 음소거를 확인하거나 위에서 다른 마이크를 골라 주세요.',
+}
+watch(() => practice.devices.microphone, (stream, _, onCleanup) => {
+  micLevel.value = 0
+  micCheck.value = 'listening'
+  micMeter.value = false
+  if (!stream) return
+  try {
+    const check = createMicCheck(performance.now())
+    const stop = watchAudioLevel(stream, (db, now) => {
+      if (db === null) return
+      micMeter.value = true
+      micLevel.value = levelPercent(db)
+      micCheck.value = check.feed(db, now)
+    })
+    onCleanup(stop)
+  } catch {
+    // WebAudio를 쓸 수 없는 브라우저에서는 소리 크기 표시 없이 장치 연결 상태만 보인다.
+  }
+}, { immediate: true })
+
 // 한 번 눌러 두 장치를 차례로 요청한다. 하나가 실패해도 다른 하나는 켜 두고, 오류는 장치별로 남는다.
 const wantsDevices = () => consentAccepted.value && recorderAvailable && inputMode.value === 'camera'
 async function startDevices() {
@@ -105,6 +170,7 @@ const question = computed(() => props.retry ? practice.result?.question ?? '' : 
 
 onBeforeUnmount(() => {
   disposed = true
+  window.clearTimeout(consentHighlightTimer)
   fileController.abort()
 })
 onMounted(async () => {
@@ -370,7 +436,7 @@ async function cancelPending() {
             <option v-for="(label, value) in previewScenarios" :key="value" :value="value">{{ label }}</option>
           </select>
         </label>
-        <div class="setup-consent">
+        <div class="setup-consent" :class="{ 'is-highlighted': consentHighlight }">
           <h3>촬영·처리 동의</h3>
           <p v-if="storesVideo && mockVideo" class="muted">답변 영상과 음성은 개발 서버에 저장됩니다. 분석에는 합성 답변과 모의 피드백을 사용합니다.</p>
           <p v-else-if="uploadingFile" class="muted">선택한 영상과 음성을 피드백을 위해 분석해요. 언어 평가를 위해 질문, 답변 전사, 말하기 지표를 외부 AI 제공자에 전송해요. 원본은 비공개 Google Cloud Storage에 저장되며 30일 동안 재생할 수 있어요.</p>
@@ -378,7 +444,7 @@ async function cancelPending() {
             촬영 중에는 서비스 분석 서버에서 영상과 음성을 처리해요. 언어 평가를 위해 질문, 답변 전사, 말하기 지표를 외부 AI 제공자에 전송해요.
             저장한 영상은 30일 동안 재생할 수 있어요.</p>
           <p v-else class="muted">미리보기 영상과 음성은 현재 탭에서만 재생됩니다.</p>
-          <label class="consent-choice"><input :checked="consentAccepted" type="checkbox"
+          <label class="consent-choice"><input ref="consentInput" :checked="consentAccepted" type="checkbox"
             :disabled="busy" @change="changeConsent"> {{ uploadingFile ? '선택한 영상의 저장과 분석에 동의합니다.' : storesVideo
               ? '답변을 녹화하고 위와 같이 처리하는 데 동의합니다.'
               : '카메라와 마이크로 답변을 녹화하는 데 동의합니다.' }}</label>
@@ -397,9 +463,10 @@ async function cancelPending() {
       </section>
       <section v-else class="panel setup-camera" aria-labelledby="device-check-heading">
         <h2 id="device-check-heading">카메라·마이크 점검</h2>
-        <CameraPreview :stream="practice.stream">
+        <CameraPreview :stream="practice.stream" guide>
           <template #title>연습 전 미리보기</template>
         </CameraPreview>
+        <p v-if="practice.stream" class="muted setup-framing">점선 안에 얼굴이, 화면 아래쪽에 양손이 보이게 앉아 주세요.</p>
         <p v-if="!recorderAvailable" class="form-error" role="alert">이 브라우저에서는 녹화를 지원하지 않아요.</p>
         <div v-for="(label, device) in deviceLabels" :key="device" class="setup-device">
           <div>
@@ -409,10 +476,27 @@ async function cancelPending() {
             <p v-if="practice.deviceErrors[device]" class="form-error" role="alert">{{ deviceMessages[practice.deviceErrors[device]!] }}</p>
           </div>
           <AppButton v-if="practice.devices[device]" variant="secondary" @click="practice.stopDevice(device)">{{ label }} 끄기</AppButton>
+          <label v-if="deviceChoices[device].length" class="field setup-device-choice">
+            <span>사용할 {{ label }}</span>
+            <select :value="selectedDevice(device)" :disabled="practice.requesting[device]" @change="chooseDevice(device, $event)">
+              <option v-if="!deviceChoices[device].some(option => option.id === selectedDevice(device))" value="">브라우저 기본 {{ label }}</option>
+              <option v-for="option in deviceChoices[device]" :key="option.id" :value="option.id">{{ option.label }}</option>
+            </select>
+          </label>
+          <div v-if="device === 'microphone' && practice.devices.microphone && micMeter" class="mic-check">
+            <div class="mic-meter" role="meter" aria-label="마이크 소리 크기" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="micLevel">
+              <span :style="{ inlineSize: `${micLevel}%` }"></span>
+            </div>
+            <p class="mic-check-state" :class="`is-${micCheck}`" role="status">{{ micCheckMessages[micCheck] }}</p>
+          </div>
         </div>
+        <p class="setup-permission-hint" :class="{ 'is-on': slowPermission && requestingDevice }" role="status">{{ slowPermission && requestingDevice ? permissionWaitMessage : '' }}</p>
         <div v-if="!recovery.blocked && offDevices.length" class="actions">
           <AppButton :disabled="requestingDevice || !consentAccepted" @click="startDevices">{{ startDevicesLabel }}</AppButton>
-          <p v-if="!consentAccepted" class="muted">촬영·처리 동의에 체크하면 켤 수 있어요.</p>
+          <div v-if="!consentAccepted" class="setup-consent-hint">
+            <span class="muted">촬영·처리 동의에 체크해야 켤 수 있어요.</span>
+            <AppButton variant="text" @click="goToConsent">동의 항목으로 이동</AppButton>
+          </div>
         </div>
         <div v-if="recovery.blocked" class="device-recovery" role="group" aria-labelledby="device-recovery-heading">
           <h3 id="device-recovery-heading">{{ recovery.fileFallback ? '카메라 없이도 답변할 수 있어요' : '장치를 연결해야 이어갈 수 있어요' }}</h3>

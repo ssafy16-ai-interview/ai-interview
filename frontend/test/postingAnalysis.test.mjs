@@ -1,0 +1,38 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { analysisFallbackReason, chooseRole, mergePostingText, readPostingAnalysis } from '../src/features/interview/postingAnalysis.ts'
+
+test('reads the server analysis defensively and keeps at most three questions', () => {
+  const question = { question: ' Spring API 구조를 설명해 주세요. ', requirement: 'Spring 경험', evidence: 'Spring 경험', resume_evidence: null }
+  const result = readPostingAnalysis({
+    posting_text: ' 공고 ', roles: ['백엔드', 3, ''], role: '백엔드', requirements: ['Spring 경험', null],
+    questions: [question, { question: '' }, question, question, question],
+  })
+  assert.equal(result.posting_text, '공고')
+  assert.deepEqual(result.roles, ['백엔드'])
+  assert.deepEqual(result.requirements, ['Spring 경험'])
+  assert.equal(result.questions.length, 3)
+  assert.deepEqual(result.questions[0], { question: 'Spring API 구조를 설명해 주세요.', requirement: 'Spring 경험', evidence: 'Spring 경험', resume_evidence: '' })
+  assert.deepEqual(readPostingAnalysis(null), { posting_text: '', roles: [], role: '', requirements: [], questions: [] })
+})
+
+test('appends a pasted transcript and replaces on file selection', () => {
+  assert.equal(mergePostingText('기존 공고', ' 새 공고 ', true), '기존 공고\n\n새 공고')
+  assert.equal(mergePostingText('기존 공고', '새 공고', false), '새 공고')
+  assert.equal(mergePostingText('기존 공고', '  ', false), '기존 공고')
+  assert.equal(mergePostingText(' ', '새 공고', true), '새 공고')
+})
+
+test('keeps a role the user typed and replaces only empty or auto-filled roles', () => {
+  assert.equal(chooseRole('PM', '백엔드 개발자', 'AI 개발자'), 'PM')
+  assert.equal(chooseRole('백엔드 개발자', '백엔드 개발자', 'AI 개발자'), 'AI 개발자')
+  assert.equal(chooseRole('', '', 'AI 개발자'), 'AI 개발자')
+  assert.equal(chooseRole('', '', ''), '')
+})
+
+test('explains why it fell back to the browser', () => {
+  assert.equal(analysisFallbackReason('RATE_LIMITED', 429), 'AI 분석 횟수를 다 써서')
+  assert.equal(analysisFallbackReason('TimeoutError', undefined), 'AI 분석이 늦어져서')
+  assert.equal(analysisFallbackReason('ANALYSIS_UNAVAILABLE', 503), 'AI 분석을 쓸 수 없어서')
+  assert.equal(analysisFallbackReason(undefined, 401), '로그인이 끝나서')
+})
