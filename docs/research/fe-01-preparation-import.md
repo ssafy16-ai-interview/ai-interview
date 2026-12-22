@@ -31,3 +31,18 @@
 - 이진화·표 선 제거는 두 이미지 모두 나빠졌다. 안티에일리어싱된 작은 한글 획이 끊기거나 지워지는 것으로 보인다(추정).
 - 남은 오류: 영문 `AI`를 한글 `시`로 읽는다(1425x1888의 "AI 개발자", "생성형 AI" 모두). "채용 시 마감"처럼 `시`가 실제 낱말이라 글자 치환으로 고칠 수 없다. 표의 열은 어떤 모드에서도 줄 단위로 섞인다. 이는 Tesseract 인식 자체의 한계라 전처리로는 더 줄이기 어렵다.
 - 한계: 이미지 2장, 1회 측정이고 정답과 핵심어를 같은 사람이 정했다. 사진(촬영본)·모바일 캡처는 재지 않았다.
+
+## AI 공고 분석 (2026-12-22)
+
+브라우저 Tesseract 전처리로는 표 열 섞임과 `AI`→`시` 오인식이 줄지 않아(위 표), 공고 읽기와 질문 생성을 서버 LLM 한 번 호출로 바꿨다. 설계 근거는 `DECISIONS.md` 2026-12-22, API 모양은 `spec/CHANGES.md` C-40.
+
+- 근거 문서: Claude vision 문서(platform.claude.com/docs/en/build-with-claude/vision, 12-21 확인). Haiku 4.5는 표준 해상도로 긴 변 1568px·28px 칸 1568개를 넘는 이미지를 통째로 줄인다. 그래서 ai-worker(`PostingImages`)가 폭을 1568px 이하로 맞추고 칸 수 한도 안의 높이로 위에서 아래로 자른다(이웃 조각 56px 겹침, 최대 8조각). 1425x1888 캡처는 1425x840 조각 3장, 699x774는 1장이다(`PostingAnalysisServiceTest`).
+- Spring AI 2.0.2 `AnthropicChatModel`은 `Media`(image/png)를 image 블록으로 보낸다(jar 클래스 확인).
+- 코드 검증(`PostingAnalysisValidator`): 직무·요건·근거 문장은 공백·기호를 뺀 글자로 공고 글에 들어 있어야 남긴다. 질문은 존댓말 끝맺음, 150~200자 이내, 공고·이력서에 없는 숫자·URL·이메일·전화 없음, `PromptGuard`에 걸리지 않음. 이력서가 없거나 인용한 이력서 문장이 이력서에 없으면 "~하셨다고", "이력서에 적은" 같은 전제 질문을 버린다.
+- 이미지에서 옮긴 공고 글 자체는 코드가 원본과 대조할 수 없다. 화면이 옮긴 글을 본문 칸에 넣어 사용자가 확인·수정한다.
+
+### 실모델 측정: 미측정
+
+- 준비된 것: `PostingAnalysisSmokeTest`(`RUN_POSTING_ANALYSIS_EVAL=true`, `POSTING_EVAL_DIR`에 위 캡처 2장과 `gt.json`). 위 Tesseract 측정과 같은 핵심어(35개, 41개)와 글자 2-gram F1, 응답 시간, 검증을 통과한 질문 수를 2회 반복으로 잰다. 합성 글 사례 3개(합성 이력서 있음·없음, 다직무+주입 문장)도 함께 돈다. RabbitMQ 왕복은 `PostingAnalysisBrokerIntegrationTest`(api)·`PostingAnalysisRabbitIntegrationTest`(worker)로, 일회용 RabbitMQ에 `PREP_TEST_RABBITMQ_HOST`를 주면 돈다.
+- 12-22 운영 VM 1회성 컨테이너로 돌리려 했으나 실행 승인을 받지 못해 돌리지 않았다. 그래서 정확도, 응답 시간(25초 제한 안인지), 질문 품질은 **미측정**이다. 측정 전에는 운영에서 기능 플래그(`PREPARATION_ANALYSIS`)를 켜지 않는다.
+- 로컬 확인(실모델 아님): Vite 개발 서버 + 합성 API 응답으로 1425x1888 캡처를 고르면 고르기 상자가 뜨고(그 전에는 아무 요청도 없음), 「AI로 읽기」 뒤 PNG 1장(base64 374,628자)이 전송되어 질문 3개를 고를 수 있었다. 합성 API가 503이면 「AI 분석을 쓸 수 없어서 브라우저에서 처리했어요」와 함께 Tesseract로 읽었다.

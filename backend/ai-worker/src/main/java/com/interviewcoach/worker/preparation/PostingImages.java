@@ -30,6 +30,11 @@ final class PostingImages {
     static final int MAX_TILES = 8;
     static final int MAX_SOURCE_EDGE = 10_000;
     static final long MAX_SOURCE_PIXELS = 40_000_000L;
+    /**
+     * 풀어 둘 수 있는 픽셀 수(약 48 MiB, 4바이트/픽셀). 어차피 폭 1568px 로 줄이므로 큰 그림은 읽을 때부터 솎아 읽고,
+     * 그래도 넘으면 거절한다. 조각은 한 장씩 만들고 원본은 바로 버리므로 동시에 하나만 메모리에 있다.
+     */
+    static final long MAX_DECODED_PIXELS = 12_000_000L;
 
     record Tile(int y, int height) {}
 
@@ -97,13 +102,19 @@ final class PostingImages {
                 String format = reader.getFormatName().toLowerCase();
                 if (!format.equals("png") && !format.equals("jpeg")) throw new IllegalArgumentException("PNG·JPEG 이미지가 아니다");
                 reader.setInput(input, true, true);
+                var param = reader.getDefaultReadParam();
                 // 압축 폭탄 방지: 다 풀기 전에 머리의 크기부터 본다
                 int width = reader.getWidth(0);
                 int height = reader.getHeight(0);
                 if (width > MAX_SOURCE_EDGE || height > MAX_SOURCE_EDGE || (long) width * height > MAX_SOURCE_PIXELS) {
                     throw new IllegalArgumentException("이미지가 너무 크다");
                 }
-                BufferedImage image = reader.read(0);
+                // 폭이 1568px 아래로 내려가지 않는 만큼만 솎는다(글자 해상도는 모델이 보는 크기와 같다)
+                int step = Math.max(1, width / MAX_EDGE);
+                if (step > 1) param.setSourceSubsampling(step, step, 0, 0);
+                long decoded = (long) ((width + step - 1) / step) * ((height + step - 1) / step);
+                if (decoded > MAX_DECODED_PIXELS) throw new IllegalArgumentException("이미지가 너무 크다");
+                BufferedImage image = reader.read(0, param);
                 if (image == null) throw new IllegalArgumentException("이미지를 읽을 수 없다");
                 return image;
             } finally {

@@ -85,11 +85,11 @@ async function pdfText(file: File, recognize: (canvas: HTMLCanvasElement) => Pro
   }
 }
 
-// AI 분석용 이미지. 서버(ai-worker)가 폭 1568px 조각으로 다시 자르므로 그보다 크게 보낼 필요가 없다.
+// AI 분석용 이미지. 서버(ai-worker)가 폭 1568px 조각으로 다시 자르므로 그보다 크게 보낼 필요가 없다(서버는 1200만 픽셀까지 푼다).
 // 요청 상한(이미지 4장, 본문 12 MiB) 안에 들도록 PNG 가 2 MiB 를 넘으면 JPEG 로 보낸다.
 const MAX_ANALYSIS_IMAGES = 4
 const ANALYSIS_MAX_WIDTH = 1600
-const ANALYSIS_MAX_HEIGHT = 10000
+const ANALYSIS_MAX_HEIGHT = 7000
 const MAX_PNG_BYTES = 2 * 1024 * 1024
 
 function canvasBlob(canvas: HTMLCanvasElement, type: string, quality?: number) {

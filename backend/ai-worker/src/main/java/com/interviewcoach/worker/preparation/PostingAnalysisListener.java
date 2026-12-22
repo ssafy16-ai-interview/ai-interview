@@ -67,6 +67,10 @@ public class PostingAnalysisListener {
         } catch (IllegalArgumentException e) {
             log.info("공고 분석 입력 거절: {}", e.getMessage());
             return Result.failed("INVALID_IMAGE");
+        } catch (OutOfMemoryError e) {
+            // 재전달되면 같은 메시지로 다시 죽으므로 실패로 답하고 끝낸다
+            log.warn("공고 분석 메모리 부족 ms={}", clock.millis() - started);
+            return Result.failed("INVALID_IMAGE");
         } catch (RuntimeException e) {
             Throwable cause = e;
             while (cause.getCause() != null && cause.getCause() != cause) cause = cause.getCause();

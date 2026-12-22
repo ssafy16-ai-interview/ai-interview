@@ -223,6 +223,11 @@ class PostingAnalysisServiceTest {
         assertThatThrownBy(() -> PostingImages.tiles(java.util.Collections.nCopies(9, small)))
             .isInstanceOf(IllegalArgumentException.class);
         assertThat(PostingImages.tiles(List.of(small, small))).hasSize(2);
+        // 넓은 그림은 읽을 때 솎아 폭 1568px 이상으로 읽는다
+        assertThat(PostingImages.read(Base64.getDecoder().decode(png(4000, 300))).getWidth()).isEqualTo(2000);
+        // 폭이 좁고 아주 긴 그림은 솎을 수 없어 풀기 전에 거절한다
+        assertThatThrownBy(() -> PostingImages.read(Base64.getDecoder().decode(png(1500, 9000))))
+            .isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test
