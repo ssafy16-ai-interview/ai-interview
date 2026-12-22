@@ -11,6 +11,8 @@ vision → 브라우저: {"type": "ready"}, 잘못된 메시지마다 {"type": "
 마지막에 {"type": "done", "batches": n, "transcript_spans": k(음성을 받았을 때만)}.
 api 가 관찰이나 전사를 받지 않으면(전송 실패·2xx 아닌 응답) done 대신 {"type": "error", "code": "SEND_FAILED"} 뒤 1011 로 닫는다.
 vision → api: 관찰 배치(/observations) 다음에 전사(/transcripts). STT 는 녹화 중 20초 조각(DECISIONS 12-07).
+전사 보정: STT_GEMINI_FIX 가 켜져 있고 입장권 external_stt 가 true(계정 EXTERNAL_STT 동의)일 때만, 답변이 끝난 뒤
+한 번 Gemini 로 구간 글자를 고친다(app/stt/gemini_fix.py, DECISIONS 12-22). 실패·시간 초과면 whisper 글 그대로.
 """
 
 from __future__ import annotations
@@ -32,9 +34,10 @@ from starlette.concurrency import run_in_threadpool
 
 from app.service import ticket
 from app.service.api_client import post_batches, post_transcript
-from app.service.audio import AudioStream, transcript_payload
+from app.service.audio import MODEL_VERSION, AudioStream, transcript_payload
 from app.service.session import Analyze, FrameError, StreamSession
 from app.stt.chunker import TranscribeFn
+from app.stt.gemini_fix import DEFAULT_MODEL, DEFAULT_TIMEOUT_S, GeminiFix
 
 log = logging.getLogger("vision")
 mp4_log = logging.getLogger("uvicorn.error").getChild("mp4")
@@ -53,6 +56,11 @@ class Settings:
     stt_model_dir: Path | None = None
     stt_cpu_threads: int = 4
     stt_workers: int = 2
+    # 외부 전사 보정. 기본 꺼짐. 키가 없으면 켜도 쓰지 않는다
+    stt_gemini_fix: bool = False
+    gms_key: str | None = None
+    stt_gemini_model: str = DEFAULT_MODEL
+    stt_gemini_timeout_s: float = DEFAULT_TIMEOUT_S
 
     @staticmethod
     def from_env() -> "Settings":
@@ -65,7 +73,20 @@ class Settings:
             stt_model_dir=Path(stt_dir) if stt_dir else None,
             stt_cpu_threads=int(os.environ.get("STT_CPU_THREADS", "4")),
             stt_workers=int(os.environ.get("STT_WORKERS", "2")),
+            stt_gemini_fix=os.environ.get("STT_GEMINI_FIX", "false").strip().lower() in ("1", "true", "yes", "on"),
+            gms_key=os.environ.get("GMS_KEY", "").strip() or None,
+            stt_gemini_model=os.environ.get("STT_GEMINI_MODEL", "").strip() or DEFAULT_MODEL,
+            stt_gemini_timeout_s=float(os.environ.get("STT_GEMINI_TIMEOUT_S", "") or DEFAULT_TIMEOUT_S),
         )
+
+
+def default_stt_fix(settings: Settings) -> GeminiFix | None:
+    if not settings.stt_gemini_fix:
+        return None
+    if not settings.gms_key:
+        log.warning("STT_GEMINI_FIX 가 켜졌지만 GMS_KEY 가 없어 전사 보정을 쓰지 않는다")
+        return None
+    return GeminiFix(settings.gms_key, settings.stt_gemini_model, settings.stt_gemini_timeout_s)
 
 
 def _default_analyzer(settings: Settings) -> Callable[[], Analyze]:
@@ -101,8 +122,15 @@ def _api_or_skip(settings: Settings, what: str, send: Callable[..., object]) -> 
 def create_app(settings: Settings | None = None, analyzer_factory: Callable[[], Analyze] | None = None,
                sender: Callable[[str, list[dict]], object] | None = None,
                stt_factory: Callable[[], TranscribeFn] | None = None,
-               transcript_sender: Callable[[str, dict], object] | None = None) -> FastAPI:
+               transcript_sender: Callable[[str, dict], object] | None = None,
+               stt_fix: GeminiFix | None = None) -> FastAPI:
     settings = settings or Settings.from_env()
+    stt_fix = stt_fix if stt_fix is not None else default_stt_fix(settings)
+    log.info("전사 보정 enabled=%s", stt_fix is not None)
+
+    def fix_for(claims: dict) -> GeminiFix | None:
+        """기능이 켜져 있고, 입장권 발급 때 계정이 외부 전사 처리에 동의했을 때만."""
+        return stt_fix if claims.get("external_stt") is True else None
     analyzer_factory = analyzer_factory or _default_analyzer(settings)
     sender = sender or _api_or_skip(settings, "관찰 배치", post_batches)
     stt_factory = stt_factory or _default_stt(settings)
@@ -185,8 +213,9 @@ def create_app(settings: Settings | None = None, analyzer_factory: Callable[[], 
                     async def language():
                         started = perf_counter()
                         transcribe = await run_in_threadpool(stt_factory)
+                        fix = fix_for(claims)
                         payload = await run_in_threadpool(transcribe_file, recording, claims, transcribe,
-                                                          video_may_run)
+                                                          video_may_run, **({"fix": fix} if fix else {}))
                         if confirmed is not None:
                             await confirmed
                         status = await run_in_threadpool(transcript_sender, claims["round_id"], payload)
@@ -271,7 +300,7 @@ def create_app(settings: Settings | None = None, analyzer_factory: Callable[[], 
             return
         session = StreamSession(str(claims["round_id"]), str(claims["stream_id"]),
                                 claims["input_revision"], analyzer)
-        stt = _SttWorker(session.stream_id, stt_factory)
+        stt = _SttWorker(session.stream_id, stt_factory, fix_for(claims))
         connected = True
         errors = 0
         expect: str | None = None  # 다음 바이너리가 frame 인지 audio 인지(바로 앞 헤더)
@@ -349,9 +378,10 @@ def create_app(settings: Settings | None = None, analyzer_factory: Callable[[], 
 class _SttWorker:
     """스트림 하나의 음성: 검사는 바로, 전사는 작업자 하나가 받은 순서대로(받기를 막지 않는다)."""
 
-    def __init__(self, stream_id: str, factory: Callable[[], TranscribeFn]):
+    def __init__(self, stream_id: str, factory: Callable[[], TranscribeFn], fix: GeminiFix | None = None):
         self.stream_id = stream_id
         self.factory = factory
+        self.fix = fix
         self.audio: AudioStream | None = None
         # 전사기를 못 만들었거나 전사 중 오류 → 전사는 보내지 않는다(일부가 빠진 전사로 평가하면 왜곡된다)
         self.failed = False
@@ -368,7 +398,7 @@ class _SttWorker:
                 log.exception("STT 를 만들 수 없다")
                 self._fail()
                 return
-            self.audio = AudioStream(self.stream_id, transcribe)
+            self.audio = AudioStream(self.stream_id, transcribe, keep_audio=self.fix is not None)
             self._task = asyncio.create_task(self._run())
         if self.audio is not None:
             self.audio.accept_header(header)
@@ -402,7 +432,14 @@ class _SttWorker:
         except Exception:  # noqa: BLE001 - 영상 결과는 그대로 보낸다
             log.exception("마지막 조각 전사 실패 stream=%s", self.stream_id)
             return None
-        return transcript_payload(segments, self.stream_id, input_revision, received_ms=self.audio.received_ms)
+        model_version = MODEL_VERSION
+        if self.fix is not None:
+            # apply 는 예외를 내지 않고 제한 시간 안에 끝난다(실패면 whisper 글 그대로)
+            fixed = await run_in_threadpool(self.fix.apply, self.audio.audio(), segments, model_version,
+                                            self.stream_id)
+            segments, model_version = fixed.segments, fixed.model_version
+        return transcript_payload(segments, self.stream_id, input_revision, model_version=model_version,
+                                  received_ms=self.audio.received_ms)
 
     async def _run(self) -> None:
         while (samples := await self._queue.get()) is not None:

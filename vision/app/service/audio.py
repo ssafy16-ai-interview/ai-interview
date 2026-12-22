@@ -46,7 +46,8 @@ def uncovered_voice(voice: list[dict], spans: list[tuple[float, float, str]]) ->
 
 
 class AudioStream:
-    def __init__(self, stream_id: str, transcribe: TranscribeFn):
+    def __init__(self, stream_id: str, transcribe: TranscribeFn, keep_audio: bool = False):
+        """keep_audio: 녹화가 끝난 뒤 답변 전체 음성이 필요할 때(외부 전사 보정, app/stt/gemini_fix.py). 5분 최대 약 19MB."""
         self.stream_id = stream_id
         self._transcriber = ChunkedTranscriber(transcribe, rate=SAMPLE_RATE)
         self._pending: dict | None = None
@@ -54,6 +55,7 @@ class AudioStream:
         self.position = 0  # 지금까지 받은(빈틈 채움 포함) 표본 수 = 다음 표본의 녹화 기준 위치
         self.truncated = False  # 5분을 넘어 버린 음성이 있다
         self.segments: list[Segment] = []
+        self._kept: list[np.ndarray] | None = [] if keep_audio else None
 
     def accept_header(self, h: dict) -> None:
         if h.get("stream_id") != self.stream_id:
@@ -92,7 +94,15 @@ class AudioStream:
             samples = samples[:max(room, 0)]
             self.truncated = True
         self.position += len(samples)
+        if self._kept is not None and len(samples):
+            self._kept.append(samples)
         return samples
+
+    def audio(self) -> np.ndarray:
+        """받은 음성 전체(녹화 기준 시각, 빈틈은 무음). keep_audio 가 아니면 빈 배열."""
+        if not self._kept:
+            return np.zeros(0, dtype=np.float32)
+        return np.concatenate(self._kept)
 
     def feed(self, samples: np.ndarray) -> None:
         if len(samples):
