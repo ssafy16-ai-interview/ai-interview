@@ -28,7 +28,7 @@ class ObserveTest(unittest.TestCase):
         self.assertEqual(len(turns), 1)
         self.assertEqual((turns[0]["start_ms"], turns[0]["end_ms"]), (4000, 6000))
         self.assertEqual(turns[0]["measurements"]["max_abs_yaw_delta_deg"], 30.0)
-        self.assertEqual(turns[0]["rubric_version"], "nonverbal-v1")
+        self.assertEqual(turns[0]["rubric_version"], "nonverbal-v2")
 
     def test_hand_near_face_event_has_region(self):
         rows = [row(i / 10, near=20 <= i < 40, region="chin_cheek" if 20 <= i < 40 else None,
@@ -179,6 +179,57 @@ class DroppedFramesTest(unittest.TestCase):
         rows = [row(i / 2, face=i != 5) for i in range(10)]
         q = observe(rows)["quality"][0]
         self.assertEqual(len(q["valid_intervals"]), 2)
+
+class ShorterMinimumTest(unittest.TestCase):
+    """nonverbal-v2 (12-22): 최소 지속 시간을 줄였다. 손 0.5초, 고개 돌림 0.8초, 시선 1.2초, 고개 숙임 1.0초 (ai-02-behavior.md 10차)."""
+
+    @staticmethod
+    def rows(n=80, **spans):
+        # 10fps, 0~3초는 정면(기준값). spans: 이름 → (시작 프레임, 끝 프레임)
+        out = []
+        for i in range(n):
+            kw = {}
+            for name, (a, b) in spans.items():
+                on = a <= i < b
+                if name == "yaw":
+                    kw["yaw"] = 30.0 if on else 0.0
+                elif name == "pitch":
+                    kw["pitch"] = 25.0 if on else 0.0
+                elif name == "look_lr":
+                    kw["look_lr"] = 2.0 if on else 0.0  # 가로 약 19.6° (GAZE_H_COEF look_lr 9.8)
+                elif name == "near":
+                    kw.update(near=on, region="eyes" if on else None, points=5 if on else 0)
+                else:
+                    kw[name] = on
+            out.append(row(i / 10, **kw))
+        return out
+
+    def kinds(self, rows):
+        return [(e["type"], e["start_ms"], e["end_ms"]) for e in observe(rows)["events"]]
+
+    def test_short_hand_near_face_is_kept(self):
+        self.assertEqual(self.kinds(self.rows(near=(40, 46))), [("HAND_NEAR_FACE", 4000, 4600)])
+        self.assertEqual(self.kinds(self.rows(near=(40, 44))), [])
+
+    def test_short_head_turn_is_kept(self):
+        self.assertEqual(self.kinds(self.rows(yaw=(40, 49))), [("HEAD_TURN", 4000, 4900)])
+        self.assertEqual(self.kinds(self.rows(yaw=(40, 47))), [])
+
+    def test_gaze_away_needs_more_than_head_turn(self):
+        # 말하며 잠깐 내려다보는 시선이 많아 시선은 1.2초로 덜 줄였다
+        self.assertEqual(self.kinds(self.rows(look_lr=(40, 53))), [("GAZE_AWAY", 4000, 5300)])
+        self.assertEqual(self.kinds(self.rows(look_lr=(40, 51))), [])
+
+    def test_short_head_down_is_kept(self):
+        self.assertEqual(self.kinds(self.rows(pitch=(40, 51))), [("HEAD_DOWN", 4000, 5100)])
+        self.assertEqual(self.kinds(self.rows(pitch=(40, 49))), [])
+
+    def test_short_glasses_touch_stays_glasses(self):
+        # 안경을 만지는 손가락도 얼굴 상자 안이라 near 가 함께 켜진다. 1초 미만이면 안경 만지기로만 센다
+        self.assertEqual(self.kinds(self.rows(near=(40, 46), glasses=(40, 46))), [("GLASSES_TOUCH", 4000, 4600)])
+        # 1초 이상 손을 대고 있으면 얼굴 쪽 손으로 센다(전과 같다)
+        self.assertEqual(self.kinds(self.rows(near=(40, 52), glasses=(40, 52))), [("HAND_NEAR_FACE", 4000, 5200)])
+
 
 if __name__ == "__main__":
     unittest.main()

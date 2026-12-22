@@ -338,7 +338,7 @@ function proceed(role: string, question = '') {
                 <option v-for="count in questionCounts" :key="count" :value="count">{{ count }}개</option>
               </select>
             </label>
-            <p class="muted">고른 유형에 고르게 나눠 만들어요. 공고가 없으면 회사 이름과 지원 직무로 만들어요. 질문이 많을수록 오래 걸리고, 공고 이미지를 AI로 읽을 때는 {{ IMAGE_QUESTION_COUNT_MAX }}개까지 만들어요.</p>
+            <p class="muted">이미지 공고는 {{ IMAGE_QUESTION_COUNT_MAX }}개까지 만들어요.</p>
             <p v-if="!practice.questionTypes.length" class="form-error" role="alert">질문 유형을 하나 이상 골라 주세요.</p>
           </fieldset>
           <p class="muted">「브라우저에서 읽기」와 「핵심 내용 확인」은 이 브라우저 안에서만 처리해요. 입력한 내용은 이 브라우저 탭에만 임시로 저장되고, 로그아웃하면 지워져요. 면접을 시작하면 확인한 직무와 질문이 기록돼요.</p>
@@ -357,7 +357,7 @@ function proceed(role: string, question = '') {
       </section>
       <section v-if="summary" class="panel preparation-summary">
         <h2 ref="summaryHeading" tabindex="-1">핵심 내용 확인</h2>
-        <p class="muted">{{ analysis ? 'AI가 고른 요건과 면접 질문이에요. 요건과 직무 질문의 공고 근거는 공고 글에 실제로 있는 것만 남겼고, 채용에서 묻지 않는 사생활 질문은 뺐어요.' : '입력한 자료에서 면접 준비에 참고할 문장을 골랐어요.' }}</p>
+        <p class="muted">{{ analysis ? '공고에 있는 요건·근거만 쓰고, 사생활 질문은 뺐어요.' : '입력한 자료에서 면접 준비에 참고할 문장을 골랐어요.' }}</p>
         <p class="preparation-role">{{ summary.role || '지원 직무 미입력' }}</p>
         <p v-if="otherRoles.length" class="muted">공고에 다른 직무도 있어요: {{ otherRoles.join(', ') }}. 지원 직무를 고친 뒤 다시 만들면 그 직무에 맞춘 질문을 만들어요.</p>
         <div>
@@ -376,8 +376,7 @@ function proceed(role: string, question = '') {
           <p v-else class="muted">입력한 이력서·자기소개서가 없어요.</p>
         </div>
         <fieldset v-if="aiQuestions.length" class="preparation-questions">
-          <legend><h3>연습할 질문 고르기</h3></legend>
-          <p class="muted">한 번에 질문 하나로 연습해요. 연습을 마치고 이 화면으로 돌아오면 아직 연습하지 않은 질문을 먼저 골라 둬요.</p>
+          <legend><h3>질문 고르기</h3></legend>
           <p v-if="reviewed" class="muted">{{ reviewed }}</p>
           <p v-if="shortfall" class="muted" role="status">{{ shortfall }}</p>
           <div v-for="group in questionGroups" :key="group.type" class="preparation-question-group" role="group"
@@ -388,7 +387,7 @@ function proceed(role: string, question = '') {
               <span>
                 <span class="preparation-question-text">{{ item.question.question }}</span>
                 <span v-if="practiced(item.question)" class="preparation-question-done">연습함</span>
-                <span v-if="item.question.requirement" class="muted">확인하는 요건: {{ item.question.requirement }}</span>
+                <span v-if="item.question.requirement" class="muted">요건: {{ item.question.requirement }}</span>
                 <span v-if="item.question.evidence" class="muted">공고 근거: “{{ item.question.evidence }}”</span>
                 <span v-if="item.question.resume_evidence" class="muted">이력서 근거: “{{ item.question.resume_evidence }}”</span>
               </span>

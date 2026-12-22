@@ -20,9 +20,11 @@ interface ReportMapper {
         @Override public int endMs() { return end_ms; }
     }
     record Transcript(String id, int revision) {}
+    /** definition_changed: 지표 정의나 비언어 판정 규칙이 달라 비교하지 않았다(reason_codes 의 DEFINITION_CHANGED, C-44). */
     record MetricComparison(String metric_key, String label, String unit, java.math.BigDecimal value,
-                            java.math.BigDecimal baseline_value, String result) {}
-    record PreviousAnswer(String sessionId, int sequence, LocalDateTime endedAt, String transcriptId) {}
+                            java.math.BigDecimal baseline_value, String result, boolean definition_changed) {}
+    record PreviousAnswer(String sessionId, int sequence, LocalDateTime endedAt, String transcriptId,
+                          String rubricVersion, String snapshot) {}
 
     @Select("""
         SELECT r.id, r.status, r.input_revision, r.stage_status,
@@ -58,7 +60,8 @@ interface ReportMapper {
 
     /** COMPARE-01: ai-worker 가 READY 뒤에 남긴 직전 답변 대비 지표 비교. 아직 없으면 빈 목록이다. */
     @Select("""
-        SELECT d.metric_key, d.label, d.unit, c.value, b.baseline_value, c.result
+        SELECT d.metric_key, d.label, d.unit, c.value, b.baseline_value, c.result,
+               COALESCE(JSON_CONTAINS(c.reason_codes, '"DEFINITION_CHANGED"'), 0) = 1 AS definition_changed
         FROM feedback_comparisons c JOIN feedback_baselines b ON b.id = c.baseline_id
         JOIN metric_definitions d ON d.id = c.metric_id
         WHERE c.report_id = #{report} ORDER BY d.definition_version, d.metric_key
@@ -79,7 +82,8 @@ interface ReportMapper {
     Transcript transcript(@Param("round") String round, @Param("revision") int revision);
 
     @Select("""
-        SELECT previous.id AS session_id, old_answer.sequence_no, previous.ended_at, t.id AS transcript_id
+        SELECT previous.id AS session_id, old_answer.sequence_no, previous.ended_at, t.id AS transcript_id,
+               p.rubric_version, p.input_snapshot
         FROM rounds answer JOIN sessions current_session ON current_session.id=answer.session_id
         JOIN sessions previous ON previous.user_id=current_session.user_id
           AND previous.status='COMPLETED' AND previous.ended_at<=current_session.created_at

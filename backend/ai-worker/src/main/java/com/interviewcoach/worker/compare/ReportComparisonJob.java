@@ -116,14 +116,23 @@ public class ReportComparisonJob {
         var previous = previousReport(target);
         if (previous == null) return;
         List<Row> before = storedRows(previous);
+        // 비언어 규칙이 바뀐 두 답변은 비언어 지표를 비교하지 않는다. 이전 값은 기준선에 남기지 않는다
+        // (화면은 이전 값이 있으면 차이를 보이므로). 말하기 지표는 그대로 비교한다
+        boolean rulesChanged = target.observationRevision() != null && previous.observationRevision() != null
+            && !ruleVersion(target.roundId(), target.observationRevision(), target.endedAt())
+                .equals(ruleVersion(previous.roundId(), previous.observationRevision(), previous.endedAt()));
+        if (rulesChanged) before = before.stream().filter(r -> !isNonverbal(r)).toList();
         Map<String, Row> beforeByKey = new HashMap<>();
         before.forEach(r -> beforeByKey.put(r.metricKey(), r));
         var comparisons = FeedbackComparator.compareReport(
             definitions.values().stream().map(Definition::rule).toList(),
             before.stream().map(Row::toMetric).toList(), rows.stream().map(Row::toMetric).toList());
         for (int i = 0; i < rows.size(); i++) {
-            insertComparison(target, previous, definitions.get(rows.get(i).metricKey()), rows.get(i),
-                beforeByKey.get(rows.get(i).metricKey()), comparisons.get(i));
+            Row row = rows.get(i);
+            var comparison = rulesChanged && isNonverbal(row)
+                ? FeedbackComparator.rulesChanged(row.toMetric().toObservation()) : comparisons.get(i);
+            insertComparison(target, previous, definitions.get(row.metricKey()), row, beforeByKey.get(row.metricKey()),
+                comparison);
         }
         log.info("보고서 지표 {}개 저장, 직전 보고서와 비교 report={}", rows.size(), reportId);
     }
@@ -207,12 +216,32 @@ public class ReportComparisonJob {
                 "unit", definition.unit())));
     }
 
-    private record Previous(String reportId, String roundId, int version) {}
+    private record Previous(String reportId, String roundId, int version, Integer observationRevision,
+                            java.sql.Timestamp endedAt) {}
+
+    private static boolean isNonverbal(Row row) {
+        return NonverbalReportMetrics.VERSION.equals(row.version());
+    }
+
+    /**
+     * 그 관측판을 만든 비언어 판정 규칙. vision 은 이벤트마다 RUBRIC_VERSION 을 보내고 api 가
+     * behavior_events.model_version 에 남긴다. 이벤트가 하나도 없는 판은 그 답변이 끝나기 전에 마지막으로 저장된
+     * 이벤트의 규칙으로 본다(운영은 vision 한 판만 돈다). 그것도 없으면 첫 규칙 nonverbal-v1 이다.
+     * 배포 직후 다른 답변의 이벤트가 아직 없을 때 끝난, 이벤트 없는 답변은 이전 규칙으로 잘못 볼 수 있다.
+     */
+    String ruleVersion(String roundId, int observationRevision, java.sql.Timestamp endedAt) {
+        String version = jdbc.queryForObject("""
+            SELECT COALESCE(
+              (SELECT MAX(e.model_version) FROM behavior_events e WHERE e.round_id=? AND e.observation_revision=?),
+              (SELECT e.model_version FROM behavior_events e WHERE e.created_at <= ? ORDER BY e.created_at DESC LIMIT 1))
+            """, String.class, roundId, observationRevision, endedAt);
+        return version == null ? NonverbalReportMetrics.VERSION : version;
+    }
 
     /** 같은 사용자가 같은 질문에 먼저 답한 라운드의 최신 READY 판(지표 줄이 있는 것). 재답변·다른 세션 모두 포함. */
     private Previous previousReport(Target target) {
         var found = jdbc.query("""
-            SELECT p.id, r.id, p.version FROM rounds r JOIN sessions s ON s.id=r.session_id
+            SELECT p.id, r.id, p.version, p.observation_revision, r.ended_at FROM rounds r JOIN sessions s ON s.id=r.session_id
             JOIN reports p ON p.round_id=r.id AND p.input_revision=r.input_revision AND p.status='READY'
             WHERE r.user_id=? AND BINARY r.question_snapshot=BINARY ? AND r.id<>? AND r.status='READY'
               AND r.ended_at < ? AND s.deleted_at IS NULL AND s.status NOT IN ('DELETING','DELETED')
@@ -220,7 +249,8 @@ public class ReportComparisonJob {
               AND p.version=(SELECT MAX(v.version) FROM reports v WHERE v.round_id=r.id)
               AND EXISTS (SELECT 1 FROM report_metrics m WHERE m.report_id=p.id)
             ORDER BY r.ended_at DESC, r.id DESC LIMIT 1
-            """, (rs, i) -> new Previous(rs.getString(1), rs.getString(2), rs.getInt(3)),
+            """, (rs, i) -> new Previous(rs.getString(1), rs.getString(2), rs.getInt(3), (Integer) rs.getObject(4),
+                rs.getTimestamp(5)),
             target.userId(), target.question(), target.roundId(), target.endedAt());
         return found.isEmpty() ? null : found.getFirst();
     }
