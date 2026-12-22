@@ -40,3 +40,14 @@ test('prepared questions survive a reload for the same user only', () => {
   assert.equal(readPreparedQuestions('u2', storage), null)
   assert.equal(readPreparedQuestions('u1', storage), null)
 })
+
+test('counts a question as practiced only when it is an AI question not yet counted', async () => {
+  const { withPracticed, preparedQuestionInfo } = await import('../src/features/interview/postingAnalysis.ts')
+  assert.deepEqual(withPracticed(questions, ['J1'], 'J2'), ['J1', 'J2'])
+  assert.deepEqual(withPracticed(questions, ['J1'], 'J1'), ['J1'])
+  assert.deepEqual(withPracticed(questions, ['J1'], '꼬리질문'), ['J1'])
+  const withEvidence = [{ ...questions[0], requirement: '배포 경험', evidence: '배포해 본 분' }, questions[3]]
+  assert.deepEqual(preparedQuestionInfo(withEvidence, 'J1'), { type: 'job', requirement: '배포 경험', evidence: '배포해 본 분' })
+  assert.deepEqual(preparedQuestionInfo(withEvidence, 'P1'), { type: 'personality' })
+  assert.equal(preparedQuestionInfo(withEvidence, '직접 입력'), undefined)
+})

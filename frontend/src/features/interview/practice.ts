@@ -2,7 +2,7 @@ import { defineStore } from 'pinia'
 import { computed, reactive, ref, shallowReactive, watch } from 'vue'
 import { getLanguageExample, nonverbalExample, NONVERBAL_PREVIEW_DELAY_MS } from './exampleFeedback.ts'
 import type { InterviewPreparation } from './preparation.ts'
-import { DEFAULT_QUESTION_COUNT, DEFAULT_QUESTION_TYPES, type PostingAnalysis, type QuestionType } from './postingAnalysis.ts'
+import { DEFAULT_QUESTION_COUNT, DEFAULT_QUESTION_TYPES, withPracticed, type PostingAnalysis, type QuestionType } from './postingAnalysis.ts'
 import { previewPhase, type PreviewScenario } from './capture.ts'
 
 export const ANSWER_LIMIT_SECONDS = 300
@@ -125,6 +125,13 @@ export const useInterviewPractice = defineStore('interview-practice', () => {
   const questionPreview = ref(false)
   /** 지금 준비한 질문을 면접실 카운트다운에서 처음 보여 준다(실전 모드). 설정 화면은 질문 글을 숨긴다. */
   const preparedHidden = ref(false)
+  /**
+   * 답변 녹화를 마친(서버에 답변 종료가 저장된) 질문을 「연습함」으로 센다. 질문을 고르거나 면접실에 들어갔다가
+   * 녹화하지 않고 돌아오면 세지 않는다.
+   */
+  function markPracticed(text: string) {
+    practicedQuestions.value = withPracticed(preparedAnalysis.value?.questions ?? [], practicedQuestions.value, text)
+  }
   // 로그인·로그아웃·「입력 내용 지우기」처럼 초안을 통째로 바꾸면 그 초안으로 만든 질문도 버린다.
   watch(preparation, () => {
     preparedAnalysis.value = null
@@ -381,7 +388,7 @@ export const useInterviewPractice = defineStore('interview-practice', () => {
   }
 
   return { stream, devices, devicesReady, requesting, deviceErrors, chosenDevices, chooseDevice, recordingStream, question, answerLimit, serverRound, result, rounds, sessionFinished, savedSessionId,
-    preparation, preparationConfirmed, practiceRole, preparedQuestion, preparedAnalysis, practicedQuestions, questionTypes, questionCount, postingAiDeclined, questionPreview, preparedHidden, recordingConsent, scenario, kind, recordingUrl, analysisReady,
+    preparation, preparationConfirmed, practiceRole, preparedQuestion, preparedAnalysis, practicedQuestions, questionTypes, questionCount, postingAiDeclined, questionPreview, preparedHidden, markPracticed, recordingConsent, scenario, kind, recordingUrl, analysisReady,
     followupsUsed, totalSeconds, pendingFollowup, nextFollowup, startDevice, stopDevice, stopDevices, begin,
     completeAnswer, prepareFollowup, cancelFollowupPreview, startFollowup, cancelAnswer, finishSession, reset,
     pendingRetry, canRetry, prepareRetry, startRetry, startAnalysis, analysisPhase, retryAnalysis, openAnalysis, resetRecording }

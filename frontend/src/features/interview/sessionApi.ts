@@ -8,6 +8,8 @@ export interface ServerSession {
   job_role?: string
   answer_limit_sec: number
   rounds: ServerRound[]
+  /** AI가 공고로 만든 질문으로 시작했을 때 그 유형과 근거. 첫 질문(과 같은 질문의 다시 답변)에 해당한다. */
+  prepared_question?: PreparedQuestionInfo | null
   title?: string
   memo?: string
   answer_duration_comparison?: {
@@ -84,8 +86,10 @@ export interface PreviousAnswerComparison {
 export interface CreatedSession { session: ServerSession; root_round: ServerRound }
 export type CaptureMime = 'video/webm' | 'video/mp4'
 export interface VisionTicket { ticket: string; stream_id: string; ws_path: string }
+export interface PreparedQuestionInfo { type: string; requirement?: string; evidence?: string }
 export interface SessionInput {
   question: { source: 'CUSTOM'; text: string; category: 'GENERAL' | 'EXPERIENCE' }
+  prepared_question?: PreparedQuestionInfo
   job_role?: string
   answer_limit_sec: number
 }

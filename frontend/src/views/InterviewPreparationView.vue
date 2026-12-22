@@ -339,10 +339,8 @@ function startHidden() {
   if (summary.value && question) proceed(summary.value.role, question, true)
 }
 
+// 「연습함」은 여기서 세지 않는다. 면접실에서 답변 녹화를 마쳐야 센다(practice.markPracticed).
 function proceed(role: string, question = '', hidden = false) {
-  if (question && aiQuestions.value.some(item => item.question === question) && !practice.practicedQuestions.includes(question)) {
-    practice.practicedQuestions = [...practice.practicedQuestions, question]
-  }
   practice.practiceRole = role
   practice.preparedQuestion = question
   practice.preparedHidden = hidden && Boolean(question)

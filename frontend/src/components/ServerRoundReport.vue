@@ -10,13 +10,16 @@ import LanguageImprovementCard from './LanguageImprovementCard.vue'
 import ReportChat from './ReportChat.vue'
 import { STATUS_POLL_LIMIT_MS } from '../features/interview/analysisProgress'
 import { describeChange, formatChangeDifference, formatChangeValue, nonverbalChangeRow, secondsOf, type ChangeRow } from '../features/interview/changeSummary'
-import { openPlayback, sessionApi, type FollowupStatus, type NewRoundInput, type PreviousAnswerComparison, type RoundStatus, type ReportItem, type ServerReport, type SpeechMetrics, type TranscriptSpan } from '../features/interview/sessionApi'
+import { openPlayback, sessionApi, type FollowupStatus, type NewRoundInput, type PreparedQuestionInfo, type PreviousAnswerComparison, type RoundStatus, type ReportItem, type ServerReport, type SpeechMetrics, type TranscriptSpan } from '../features/interview/sessionApi'
+import { QUESTION_TYPES } from '../features/interview/postingAnalysis'
 import { behaviorSceneOf, citedSpanIds, replayStartSeconds, transcriptEvidenceOf } from '../features/report/languageEvidence'
 
 const props = defineProps<{ nonverbal?: boolean }>()
 const route = useRoute()
 const router = useRouter()
 const question = ref('')
+const preparedQuestion = ref<PreparedQuestionInfo | null>(null)
+const preparedTypeLabel = computed(() => QUESTION_TYPES.find(item => item.code === preparedQuestion.value?.type)?.label ?? '')
 const report = ref<ServerReport>()
 const status = ref<RoundStatus>()
 const transcriptSpans = ref<TranscriptSpan[]>([])
@@ -243,6 +246,7 @@ watch(() => [route.params.sessionId, route.params.roundNumber, refresh.value], a
   report.value = undefined
   status.value = undefined
   question.value = ''
+  preparedQuestion.value = null
   transcriptSpans.value = []
   speechMetrics.value = null
   previousAnswer.value = null
@@ -258,6 +262,9 @@ watch(() => [route.params.sessionId, route.params.roundNumber, refresh.value], a
     const roundId = round.id
     let comparisonRefetched = false
     question.value = round.question_text
+    // 첫 질문이 AI가 공고로 만든 질문이면 유형과 근거를 서버에 함께 저장했다. 같은 질문(다시 답변)에도 보여 준다.
+    const root = session.rounds.find(item => item.kind === 'ROOT')
+    preparedQuestion.value = session.prepared_question && root?.question_text === round.question_text ? session.prepared_question : null
     async function update() {
       try {
         const snapshot = await sessionApi.roundStatus(roundId)
@@ -321,7 +328,14 @@ watch(() => [route.params.sessionId, route.params.roundNumber, refresh.value], a
 
 <template>
   <div class="page">
-    <div class="page-heading"><h1>{{ props.nonverbal ? '비언어 피드백' : '언어 피드백' }}</h1><p>{{ question }}</p></div>
+    <div class="page-heading">
+      <h1>{{ props.nonverbal ? '비언어 피드백' : '언어 피드백' }}</h1><p>{{ question }}</p>
+      <template v-if="preparedQuestion">
+        <p class="muted">준비한 질문 · {{ preparedTypeLabel }}</p>
+        <p v-if="preparedQuestion.requirement" class="muted">확인하는 요건: {{ preparedQuestion.requirement }}</p>
+        <p v-if="preparedQuestion.evidence" class="muted">공고 근거: “{{ preparedQuestion.evidence }}”</p>
+      </template>
+    </div>
     <div class="report-stack">
       <nav class="feedback-nav" aria-label="피드백 화면">
         <AppButton :to="feedbackLink(false)" :variant="props.nonverbal ? 'secondary' : 'primary'">언어 피드백</AppButton>

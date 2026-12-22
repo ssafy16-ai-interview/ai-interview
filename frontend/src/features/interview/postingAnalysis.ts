@@ -146,6 +146,24 @@ export function typeSummary(questions: PostingQuestion[]) {
   return groupQuestions(questions).map(group => `${group.label} ${group.items.length}개`).join(', ')
 }
 
+/**
+ * 답변을 마친 질문을 「연습함」에 더한다. AI가 만든 질문이 아니거나(예시·직접 입력·꼬리질문) 이미 있으면 그대로 돌려준다.
+ */
+export function withPracticed(questions: PostingQuestion[], practiced: readonly string[], question: string) {
+  return questions.some(item => item.question === question) && !practiced.includes(question) ? [...practiced, question] : [...practiced]
+}
+
+/** 서버에 함께 저장할 질문 유형과 근거(보고서·면접 기록에서 복습용). AI가 만든 질문이 아니면 undefined. */
+export function preparedQuestionInfo(questions: PostingQuestion[], question: string) {
+  const found = questions.find(item => item.question === question)
+  if (!found) return undefined
+  return {
+    type: found.type,
+    ...(found.requirement ? { requirement: found.requirement } : {}),
+    ...(found.evidence ? { evidence: found.evidence } : {}),
+  }
+}
+
 /** 아직 연습하지 않은 질문 수. */
 export function remainingQuestions(questions: PostingQuestion[], practiced: readonly string[]) {
   return questions.filter(question => !practiced.includes(question.question)).length
