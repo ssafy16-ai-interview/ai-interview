@@ -31,9 +31,8 @@ onMounted(async () => {
   <div class="page home-page">
     <section class="home-feature" aria-labelledby="home-title">
       <div class="home-intro">
-        <p class="page-kicker">면접 연습</p>
-        <h1 id="home-title">답변을 연습하고,<br>내 답변을 돌아보세요.</h1>
-        <p>질문에 답한 뒤 영상과 피드백을 함께 확인할 수 있어요.</p>
+        <h1 id="home-title">오늘도 한 번<br>연습해 볼까요?</h1>
+        <p>답하고 나면 영상과 피드백으로 돌아봐요.</p>
         <AppButton :to="{ name: 'practice-preparation' }">면접 연습 시작 <span aria-hidden="true">→</span></AppButton>
       </div>
     </section>
@@ -41,21 +40,23 @@ onMounted(async () => {
     <section class="home-history" aria-labelledby="recent-title">
       <header class="section-header">
         <h2 id="recent-title">최근 면접</h2>
-        <AppButton :to="{ name: 'history' }" variant="text">내 면접 기록 <span aria-hidden="true">→</span></AppButton>
+        <AppButton :to="{ name: 'history' }" variant="text">전체 기록 <span aria-hidden="true">→</span></AppButton>
       </header>
       <div v-if="latestSaved" class="home-history-row">
         <div>
           <h3>{{ latestSaved.title || '면접 연습' }}</h3>
           <p class="muted">{{ interviewDate.format(new Date(latestSaved.ended_at ?? latestSaved.created_at)) }} · 답변 {{ latestSaved.round_count }}개</p>
         </div>
-        <AppButton :to="{ name: 'history-session', params: { sessionId: latestSaved.id } }" variant="secondary">최근 면접 확인</AppButton>
+        <AppButton :to="{ name: 'history-session', params: { sessionId: latestSaved.id } }" variant="secondary"
+          :aria-label="`${latestSaved.title || '면접 연습'} 보기`">보기</AppButton>
       </div>
       <div v-else-if="isPreview && latest" class="home-history-row">
         <div><h3>{{ interviewTitle(latest) }}</h3><p class="muted">{{ interviewDate.format(latest.finishedAt) }} · 답변 {{ latest.rounds.length }}개</p></div>
-        <AppButton :to="{ name: 'history-session', params: { sessionId: latest.id } }" variant="secondary">최근 면접 확인</AppButton>
+        <AppButton :to="{ name: 'history-session', params: { sessionId: latest.id } }" variant="secondary"
+          :aria-label="`${interviewTitle(latest)} 보기`">보기</AppButton>
       </div>
       <div v-else class="home-history-row" role="status">
-        <p class="muted">{{ loading ? '최근 면접을 불러오는 중이에요.' : loadFailed ? '최근 면접을 불러오지 못했어요.' : '첫 면접을 마치면 여기에 기록이 남아요.' }}</p>
+        <p class="muted">{{ loading ? '불러오는 중이에요.' : loadFailed ? '불러오지 못했어요. 새로고침해 주세요.' : '아직 기록이 없어요.' }}</p>
       </div>
       <dl v-if="isPreview" class="home-totals">
         <div><dt>저장한 면접</dt><dd>{{ history.records.length }}회</dd></div>

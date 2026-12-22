@@ -71,7 +71,7 @@ onMounted(async () => {
 <template>
   <div class="page">
     <section v-if="!dialogOpen" class="panel">
-      <h1>{{ failed ? '소셜 로그인 안내' : '로그인 확인 중' }}</h1>
+      <h1>{{ failed ? '로그인하지 못했어요' : '로그인 확인 중' }}</h1>
       <p v-if="failed" role="alert">{{ message }}</p>
       <a v-if="failed" class="button button--primary" href="/">로그인 화면으로</a>
     </section>

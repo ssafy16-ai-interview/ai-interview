@@ -44,13 +44,12 @@ function retry() {
 
 <template>
   <div class="page">
-    <div class="page-heading"><h1>답변 처리 상태</h1><p>{{ practice.result?.question }}</p></div>
+    <div class="page-heading"><h1>답변 처리</h1><p>{{ practice.result?.question }}</p></div>
     <section class="panel report-stack" aria-live="polite">
       <h2>{{ labels[phase] }}</h2>
-      <p>미리보기의 업로드와 분석 상태입니다. 녹화는 현재 탭에서만 사용해요.</p>
-      <p v-if="failed" class="muted">이 답변을 그대로 사용해 다시 시도할 수 있어요.</p>
-      <progress v-else class="processing-progress" aria-label="답변 처리 진행 중"></progress>
-      <div v-if="failed" class="actions"><AppButton @click="retry">다시 시도</AppButton></div>
+      <p class="muted">미리보기 녹화는 이 탭에서만 써요.</p>
+      <progress v-if="!failed" class="processing-progress" aria-label="답변 처리 진행 중"></progress>
+      <div v-if="failed" class="actions"><AppButton @click="retry">같은 답변으로 다시 시도</AppButton></div>
     </section>
   </div>
 </template>
