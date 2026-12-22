@@ -258,6 +258,59 @@ GMS_KEY=... python vision/experiments/scripts/ai01_stt.py ... --models --gms-mod
 - 결론: 조각 STT 는 통째 전사보다 CER 이 평균 약 4.6%p 나쁘다(16.0% vs 11.4%). 8차의 팀 결정 항목(조각 결과를 쓸지, 녹화 뒤 통째 재전사를 할지)은 그대로 남는다. 통째 재전사는 녹화 뒤 약 60초가 든다.
 - 교훈: 30문장 한 묶음의 CER 은 묶음끼리 10%p 가까이 차이 난다(통째 6.9~17.0%). 설정 비교는 여러 묶음 평균으로 한다.
 
+## 12차 측정: GMS Gemini 전사·구간 맞추기 (2026-12-22, 메인 세션 측정 · 코드 진영)
+
+- 기계: 운영 GCE VM(e2-standard-4, 4 vCPU). 입력: FLEURS 한국어 dev, 겹치지 않는 30문장 2묶음을 각각 이어 붙인 오디오(묶음1 381.6초, 묶음2 364.3초).
+  CER 은 6차와 같다(글자 편집 거리, 공백·문장부호 제외). GMS 는 그날 확인한 주소·키(운영 `.env` 의 GMS 키)로 불렀다.
+- GMS 에서 쓸 수 있는 것(12-22 확인): `gemini-2.5-flash`(`/gmsapi/generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent`, 헤더 `x-goog-api-key`), `whisper-1`(6차 CER 21%).
+  쓸 수 없는 것: `gpt-4o-transcribe`, `gpt-4o-mini-transcribe`, `gpt-4o(-mini)-audio-preview`, `gemini-2.0-flash`.
+
+| 방식 | CER 묶음1 / 묶음2 | 시간 |
+|---|---|---|
+| 지금 운영: 녹화 중 20초 조각, faster-whisper small int8, 조용한 곳 자르기, 겹침 없음 | 19.7% / 13.4% | 녹화 뒤 약 5초 |
+| faster-whisper small, 녹화 뒤 통째 | 17.8% / 11.3% | 85~90초 |
+| Gemini 2.5 Flash 단독(음성 통째, temperature 0, 「받아 적어라」 프롬프트) | **8.7% / 6.3%** | 6~7초 |
+| (1안) whisper 구간 글을 보여 주고 구간마다 고치게 함, 통째 small 구간 | 17.71% / 11.27% | 보정 5.8초 / 5.9초 (applied, 46/46·40/40 구간 받음) |
+| (1안) 같은 방식, 운영 조각 구간 | 19.69% / 미측정 | 보정 5.7초 (applied, 48/48) |
+| (2안, 지금 코드) Gemini 자유 전사 → 통째 small 구간에 글자 맞추기 | **8.24% / 6.94%** | 보정 5.8초 / 5.5초 (applied, 46/46·40/40 구간 받음) |
+| (2안, 지금 코드) 같은 방식, 운영 조각 구간 | **8.17% / 6.40%** | 보정 5.6초 / 5.5초 (applied, 48/48·46/46) |
+
+- 해석: Gemini 단독이 CER 을 절반 이하로 줄인다. 다만 Gemini 는 믿을 만한 시각을 주지 않는다. 말한 시간·말 속도·군말·긴 침묵(`SpeechMetrics`)과
+  "관련 발화 1:01" 근거는 시각이 있는 전사 구간으로 계산하므로 Gemini 글로 구간을 바꾸면 이 지표가 깨진다. 그래서 시각·구간 수는 whisper 것을 둔다.
+- **1안(구간 글 보정)은 효과가 없었다.** 운영 VM 에서 #101 첫 코드를 같은 두 묶음(`--offset 0`, `--offset 30`)으로 돌리니 GMS 가 `responseMimeType` 을 받고
+  호출도 6초 안에 끝났지만, CER 은 17.78% → 17.71%, 11.27% → 11.27%, 19.69% → 19.69% 로 그대로였다. whisper 글을 보여 주면 Gemini 가 그 글을 거의 그대로 돌려준다(앵커링).
+- **2안(지금 `vision/app/stt/gemini_fix.py`)**: whisper 글은 보내지 않고 음성만 보내 자유 전사(글만, temperature 0, 단독 측정과 같은 「받아 적어라」 프롬프트 +
+  군말 「음·어·아」를 들린 대로 띄어 적고 만들지 말라는 한 줄)를 받는다. 그다음 코드가 결정적으로 맞춘다:
+  공백·문장부호를 뺀 whisper 글자(글자마다 구간 번호)와 Gemini 글자를 `difflib.SequenceMatcher(autojunk=False)` 로 맞추고,
+  equal·replace 는 위치대로(replace 는 비례), insert 는 바로 앞 Gemini 글자의 구간(맨 앞이면 첫 구간)에 붙인다. 구간 번호는 줄지 않게 하고
+  Gemini 원문을 구간 첫 글자 위치에서 자른다(공백·문장부호는 앞 구간에 남음). 자를 곳이 어절 한가운데면 가까운 어절 끝으로 옮긴다 [임시]
+  (같은 글자열이 두 곳에 있으면 「…입니다 / 감사합니다」처럼 「니다」가 옆 구간으로 갈 수 있어서). Gemini 글자를 하나도 받지 못한 구간은 whisper 글을 둔다 [임시].
+- 검사: 응답이 비었거나, Gemini 글자 수가 whisper 의 0.5~2배 [임시] 밖이거나, 글자 유사도(`SequenceMatcher.ratio`)가 0.5 [임시] 미만이면 응답 전체를 버리고 whisper 글을 쓴다.
+  제한 시간 20초 [임시](`STT_GEMINI_TIMEOUT_S`), 어떤 실패든 whisper 글 그대로. 모델 버전에 `+gemini-2.5-flash-align`.
+- **2안 실측(12-22 16:33~16:41 KST, 운영 VM, `--cpus 3 --memory 5g` 일회용 vision 컨테이너, 같은 두 묶음)**: 운영 경로(조각 구간)에서 CER 19.69% → 8.17%,
+  13.35% → 6.40%. 모든 구간이 Gemini 글을 받았고(거절 0) 보정은 답변이 끝난 뒤 5.5~5.6초(약 6분 음성, Gemini 사고 기능 기본값 그대로)였다.
+  Gemini 단독(8.7% / 6.3%)과 같은 수준이라 맞추기가 정확도를 깎지 않는다. FLEURS 는 낭독체라 실제 면접 답변(군말·끊김)의 CER 은 따로 확인해야 한다.
+- 맞추기 자체는 2,400자·50구간에서 0.04초(노트북, 합성 글). 구간 경계 근처 글자가 옆 구간으로 갈 수 있어
+  "관련 발화" 근거 문장이 경계에서 한두 어절 어긋날 수 있다. 전체 CER 은 구간 나누기와 상관없이 Gemini 전사와 같아야 한다(모든 구간이 Gemini 글을 받았을 때).
+
+### 재현 (12차 2안, 운영 VM)
+
+vision 이미지에는 측정 스크립트가 없어 이 브랜치의 `vision/app`·`vision/experiments/scripts` 를 읽기 전용으로 붙인다. 키는 환경 변수로만 넘기고 출력 JSON 은 저장소 밖에 둔다.
+
+```bash
+# 녹화 뒤 통째 whisper 구간 + Gemini 자유 전사 맞추기 (묶음마다 --offset 0 / 30)
+docker run --rm --memory 5g -u "$(id -u):$(id -g)" -e GMS_KEY="$OPENAI_API_KEY" \
+  -v "$REPO/vision/app:/srv/vision/app:ro" -v "$REPO/vision/experiments/scripts:/srv/vision/experiments/scripts:ro" \
+  -v "$FLEURS:/data:ro" -v "$OUT:/out" <vision 이미지> \
+  python experiments/scripts/ai01_stt.py --wavs /data/dev --transcript /data/dev.tsv --limit 30 --offset 0 \
+    --models small --gemini-fix-model gemini-2.5-flash --out /out/ai01_fix_set1.json
+# 지금 녹화 경로와 같은 조각 구간 + 맞추기
+... python experiments/scripts/ai01_stt_chunked.py --wavs /data/dev --transcript /data/dev.tsv --limit 30 --offset 0 \
+    --model small --chunk-s 20 --overlap-s 0 --silence-search-s 4 --gemini-fix-model gemini-2.5-flash --out /out/ai01_fix_chunked_set1.json
+```
+
+결과 JSON 의 `fix_outcome`(applied / fallback_…), `accepted`·`rejected`(Gemini 글을 받은 구간 / whisper 글을 둔 구간), `fix_s`(보정 시간)와 `cer` 를 이 표의 마지막 줄에 채운다.
+
 ## 종합: 녹화 종료 → 보고서 예상 시간 (2026-12-05 기준, 진영)
 
 1~8차와 AI-03 측정을 녹화 중 처리(서비스 경로) 기준으로 모았다. 이 노트북(CPU, 8GB) 1대, 사용자 1명 기준이다.

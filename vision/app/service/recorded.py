@@ -15,6 +15,7 @@ from app.service.audio import MAX_AUDIO_MS, MODEL_VERSION, SAMPLE_RATE, transcri
 from app.service.progressive import MAX_FILE_BYTES, NoRedirect
 from app.service.session import Analyze, StreamSession
 from app.stt.chunker import Segment, TranscribeFn
+from app.stt.gemini_fix import GeminiFix
 
 FRAME_MS = 200
 MAX_FRAME_SIDE = 480
@@ -71,13 +72,15 @@ def check_original(path: Recording) -> None:
 
 
 def transcribe_file(path: Recording, claims: dict, transcribe: TranscribeFn,
-                    video_may_run: threading.Event | None = None) -> dict:
+                    video_may_run: threading.Event | None = None, fix: GeminiFix | None = None) -> dict:
     """Collect the audio track, then transcribe it.
 
     Collecting mostly waits for the upload. Only the model step needs the CPU, so
     `video_may_run` is cleared for that step and video observation pauses meanwhile.
     A recording without speech yields empty `spans`, as live capture does, so the
     nonverbal observations are still delivered.
+    `fix` (consent and flag already checked by the caller) corrects span text with an
+    external model after the local step; it waits on the network, so video keeps running.
     """
     import av
 
@@ -121,6 +124,9 @@ def transcribe_file(path: Recording, claims: dict, transcribe: TranscribeFn,
         if video_may_run is not None:
             video_may_run.set()
     spans = [Segment(round(start * 1000), round(end * 1000), text) for start, end, text in segments]
+    if fix is not None:
+        fixed = fix.apply(audio, [s for s in spans if s.text.strip()], model_version, stream=claims["stream_id"])
+        spans, model_version = fixed.segments, fixed.model_version
     return transcript_payload(spans, claims["stream_id"], claims["input_revision"],
                               model_version=model_version,
                               received_ms=audio_end * 1000 // SAMPLE_RATE)

@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import ExternalSttConsent from './ExternalSttConsent.vue'
+
 // 촬영·처리 동의. 장치 켜기·영상 올리기 버튼 바로 위에 두어, 버튼이 왜 눌리지 않는지 같은 칸에서 보이게 한다.
 defineProps<{
   checked: boolean
@@ -11,6 +13,8 @@ const emit = defineEmits<{ change: [event: Event] }>()
 </script>
 
 <template>
+  <!-- 서버로 분석을 보내는 답변에만 묻는 선택 동의(외부 전사 보정). 필수 동의가 장치 켜기 버튼 바로 위에 오게 먼저 둔다 -->
+  <ExternalSttConsent v-if="!mockVideo && (storesVideo || uploadingFile)" :disabled="disabled" />
   <div class="setup-consent">
     <h3>촬영·처리 동의</h3>
     <p v-if="storesVideo && mockVideo" class="muted">영상·음성은 개발 서버에 저장돼요. 분석은 합성 답변과 모의 피드백으로 해요.</p>
