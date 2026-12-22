@@ -158,6 +158,13 @@ function chooseInputMode(mode: 'camera' | 'file') {
   if (mode === 'file') practice.stopDevices()
 }
 
+/** 실전 모드를 그만두고 예시 질문·직접 입력으로 바꾼다. 숨긴 질문은 보이지 않게 비운다. */
+function chooseOwnQuestion() {
+  practice.preparedHidden = false
+  questionSource.value = 'sample'
+  customQuestion.value = ''
+}
+
 async function answerWithFile() {
   chooseInputMode('file')
   await nextTick()
@@ -394,6 +401,11 @@ async function cancelPending() {
         <p v-if="!followup && !retry && practice.practiceRole" class="muted">지원 직무 · {{ practice.practiceRole }}</p>
         <div v-if="followup || retry || savedQuestion" class="followup-question">
           <p><strong>{{ savedQuestion ?? question }}</strong></p>
+        </div>
+        <div v-else-if="practice.preparedHidden" class="followup-question">
+          <p><strong>실전 면접 질문 1개를 준비했어요.</strong></p>
+          <p class="muted">실제 면접처럼 질문은 면접실에서 녹화 직전 카운트다운과 함께 처음 보여요. 면접 기록과 보고서에는 질문이 그대로 남아요.</p>
+          <AppButton variant="text" :disabled="busy" @click="chooseOwnQuestion">질문을 직접 정하기</AppButton>
         </div>
         <template v-else>
           <div class="actions" role="group" aria-label="질문 입력 방식">

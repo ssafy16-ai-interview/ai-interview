@@ -5,6 +5,7 @@ import App from './App.vue'
 import { usePreviewAuth } from './features/auth/preview'
 import { useInterviewPractice } from './features/interview/practice'
 import { clearPreparationDraft, emptyPreparationDraft, readPreparationDraft, writePreparationDraft } from './features/interview/preparationDraft'
+import { clearPreparedQuestions, readPreparedQuestions, writePreparedQuestions } from './features/interview/preparedQuestions'
 import { createAppRouter, pageTitle } from './router.ts'
 import './styles.css'
 
@@ -21,13 +22,22 @@ const practice = useInterviewPractice(pinia)
 watch(() => auth.user?.id ?? '', (owner, previous) => {
   if (owner) {
     practice.preparation = readPreparationDraft(owner) ?? emptyPreparationDraft()
+    // 초안을 바꾸면 store 가 질문을 지우므로 초안 다음에 질문을 되살린다
+    const prepared = readPreparedQuestions(owner)
+    practice.preparedAnalysis = prepared?.analysis ?? null
+    practice.practicedQuestions = prepared?.practiced ?? []
+    practice.questionPreview = prepared?.preview ?? false
   } else if (previous && !auth.expired) {
     practice.preparation = emptyPreparationDraft()
     clearPreparationDraft()
+    clearPreparedQuestions()
   }
 }, { immediate: true })
 watch(() => practice.preparation, draft => {
   if (auth.user) writePreparationDraft(auth.user.id, draft)
+}, { deep: true })
+watch(() => [practice.preparedAnalysis, practice.practicedQuestions, practice.questionPreview] as const, ([analysis, practiced, preview]) => {
+  if (auth.user) writePreparedQuestions(auth.user.id, { analysis, practiced: [...practiced], preview })
 }, { deep: true })
 const router = createAppRouter(
   createWebHistory(),

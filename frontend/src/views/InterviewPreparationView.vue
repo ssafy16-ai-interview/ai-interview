@@ -12,7 +12,7 @@ import { pastedImage } from '../features/interview/pastedImage'
 import {
   AI_ANALYSIS_NOTICE, AI_ANALYSIS_WAITING, IMAGE_QUESTION_COUNT_MAX, QUESTION_COUNT_MAX, QUESTION_COUNT_MIN, QUESTION_TYPES,
   analysisFallbackReason, chooseRole, groupQuestions, mergePostingText, nextQuestionIndex, plannedQuestionCount,
-  postingReader, questionShortfall, type PostingQuestion,
+  drawQuestion, postingReader, questionShortfall, remainingQuestions, typeSummary, type PostingQuestion,
 } from '../features/interview/postingAnalysis'
 import { readLlmConsent, recordLlmConsent, type LlmConsent } from '../features/interview/llmConsent'
 import { useInterviewPractice } from '../features/interview/practice'
@@ -326,12 +326,26 @@ async function review() {
   summaryHeading.value?.focus()
 }
 
-function proceed(role: string, question = '') {
+/** 실전 모드: AI 질문을 보이지 않고 유형별 개수와 남은 수만 보인다. 「질문 미리 보기」를 켜면 지금처럼 보고 고른다. */
+const hiddenMode = computed(() => aiQuestions.value.length > 0 && !practice.questionPreview)
+const remaining = computed(() => remainingQuestions(aiQuestions.value, practice.practicedQuestions))
+const practicedList = computed(() => aiQuestions.value.filter(item => practice.practicedQuestions.includes(item.question)))
+const typeLabel = (type: string) => QUESTION_TYPES.find(item => item.code === type)?.label ?? ''
+
+/** 남은 질문 중 하나를 무작위로(덜 연습한 유형 먼저) 꺼내 질문을 숨긴 채 연습 준비로 간다. */
+function startHidden() {
+  const index = drawQuestion(aiQuestions.value, practice.practicedQuestions)
+  const question = aiQuestions.value[index]?.question
+  if (summary.value && question) proceed(summary.value.role, question, true)
+}
+
+function proceed(role: string, question = '', hidden = false) {
   if (question && aiQuestions.value.some(item => item.question === question) && !practice.practicedQuestions.includes(question)) {
     practice.practicedQuestions = [...practice.practicedQuestions, question]
   }
   practice.practiceRole = role
   practice.preparedQuestion = question
+  practice.preparedHidden = hidden && Boolean(question)
   practice.preparationConfirmed = true
   void router.push({ name: 'practice-setup' })
 }
@@ -451,7 +465,29 @@ function proceed(role: string, question = '') {
           </ul>
           <p v-else class="muted">입력한 이력서·자기소개서가 없어요.</p>
         </div>
-        <fieldset v-if="aiQuestions.length" class="preparation-questions">
+        <label v-if="aiQuestions.length" class="preparation-preview-toggle">
+          <input v-model="practice.questionPreview" type="checkbox"> 질문 미리 보기
+          <span class="muted">켜면 질문을 보고 골라 연습해요.</span>
+        </label>
+        <div v-if="hiddenMode" class="preparation-questions">
+          <h3>실전 면접 질문</h3>
+          <p>{{ typeSummary(aiQuestions) }} 준비됐어요.</p>
+          <p class="muted" role="status">{{ aiQuestions.length }}문항 중 {{ remaining }}문항 남음</p>
+          <p class="muted">실제 면접처럼 질문은 면접실에서 녹화 직전 카운트다운과 함께 처음 보여요. 남은 질문 중 하나를 무작위로 꺼내고, 덜 연습한 유형부터 골라요.</p>
+          <p v-if="!remaining" class="muted">준비한 질문을 모두 연습했어요. 「AI로 면접 질문 만들기」로 새 질문을 만들거나, 「질문 미리 보기」를 켜고 골라 다시 연습하세요.</p>
+          <p v-if="shortfall" class="muted">{{ shortfall }}</p>
+          <details v-if="practicedList.length" class="preparation-review">
+            <summary>연습한 질문 복습 ({{ practicedList.length }})</summary>
+            <ul>
+              <li v-for="item in practicedList" :key="item.question">
+                <span class="muted">{{ typeLabel(item.type) }}</span> {{ item.question }}
+                <span v-if="item.requirement" class="muted">확인하는 요건: {{ item.requirement }}</span>
+                <span v-if="item.evidence" class="muted">공고 근거: “{{ item.evidence }}”</span>
+              </li>
+            </ul>
+          </details>
+        </div>
+        <fieldset v-else-if="aiQuestions.length" class="preparation-questions">
           <legend><h3>연습할 질문 고르기</h3></legend>
           <p class="muted">한 번에 질문 하나로 연습해요. 연습을 마치고 이 화면으로 돌아오면 아직 연습하지 않은 질문을 먼저 골라 둬요.</p>
           <p v-if="shortfall" class="muted" role="status">{{ shortfall }}</p>
@@ -475,7 +511,8 @@ function proceed(role: string, question = '') {
           <p>{{ proposedQuestion }}</p>
         </div>
         <div class="actions">
-          <AppButton :disabled="busy" @click="proceed(summary.role, selectedQuestion)">이 질문으로 연습 준비</AppButton>
+          <AppButton v-if="hiddenMode" :disabled="busy || !remaining" @click="startHidden">실전 면접 준비</AppButton>
+          <AppButton v-else :disabled="busy" @click="proceed(summary.role, selectedQuestion)">이 질문으로 연습 준비</AppButton>
         </div>
       </section>
     </div>
