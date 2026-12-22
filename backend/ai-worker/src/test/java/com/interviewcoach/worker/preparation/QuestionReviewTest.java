@@ -120,6 +120,28 @@ class QuestionReviewTest {
     }
 
     @Test
+    void neverRefillsWithCandidatesTheReviewFoundDisrespectful() {
+        QuestionPlan plan = QuestionPlan.of(List.of("intro", "pressure"), 2);
+        var screened = PostingAnalysisValidator.screen(new Raw("", List.of(), "", List.of(REQ), List.of(
+            new Question("짧게 자기소개를 해 주세요.", "", "", "", "intro"),
+            new Question("이 직무를 고른 계기를 말씀해 주세요.", "", "", "", "intro"),
+            new Question("이 정도 준비로 지원하신 이유가 무엇인가요?", "", "", "", "pressure"))),
+            "백엔드 개발자", "", POSTING, "", false, plan, "m", "v2");
+        assertThat(screened.candidates()).hasSize(3);
+        // 3번은 겹침(distinct)과 무례(respectful) 둘 다 걸림 → 무례로 기록하고 압박 유형이 비어도 쓰지 않는다
+        String disrespectful = "{\"id\":3,\"realistic\":4,\"relevant\":4,\"specific\":3,\"distinct\":1,\"open\":5,"
+            + "\"no_presupposition\":5,\"respectful\":1,\"duplicate_of\":1,\"reason\":\"깎아내림\"}";
+        QuestionReview.Ranking ranking = QuestionReview.parse("{\"reviews\":[" + review(1, 4, 5, 5, "") + ","
+            + review(2, 5, 5, 5, "") + "," + disrespectful + "]}", 3);
+        assertThat(ranking.rejectReason(2)).isEqualTo("respectful");
+
+        Result result = PostingAnalysisValidator.select(screened, plan, ranking);
+
+        assertThat(result.questions()).extracting(Question::type).containsExactly("intro", "intro");
+        assertThat(result.drop_reasons()).containsEntry("review_respectful", 1);
+    }
+
+    @Test
     void fillsTheRequestedCountFromOtherTypesAndLeavesAShortfallOtherwise() {
         QuestionPlan plan = QuestionPlan.of(List.of("intro", "personality"), 4);
         var screened = PostingAnalysisValidator.screen(new Raw("", List.of(), "", List.of(REQ), List.of(

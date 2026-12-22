@@ -33,6 +33,8 @@ public class QuestionReview {
      * ({@link PostingAnalysisValidator} 의 단정 표현 검사)가 판정한다.
      */
     static final Set<String> HARD = Set.of("distinct", "open", "respectful");
+    /** 빼는 기준을 보는 순서. 무례(respectful)를 먼저 봐서, 다른 기준과 함께 걸려도 무례로 기록한다(다시 채우기에 쓰지 않게). */
+    static final List<String> HARD_ORDER = List.of("respectful", "open", "distinct");
     static final int REJECT_AT = 2;
     /** 검토가 빠진 후보에 줄 중간 점수(realistic 3 × 2 + 3 + 3). */
     static final int NEUTRAL_SCORE = 12;
@@ -139,9 +141,9 @@ public class QuestionReview {
             reviewed[i] = true;
             scores[i] = values[0] * 2 + values[1] + values[2];
             realistic[i] = values[0];
-            for (int c = 0; c < CRITERIA.size(); c++) {
-                if (HARD.contains(CRITERIA.get(c)) && values[c] <= REJECT_AT) {
-                    rejectedBy[i] = CRITERIA.get(c);
+            for (String criterion : HARD_ORDER) {
+                if (values[CRITERIA.indexOf(criterion)] <= REJECT_AT) {
+                    rejectedBy[i] = criterion;
                     break;
                 }
             }

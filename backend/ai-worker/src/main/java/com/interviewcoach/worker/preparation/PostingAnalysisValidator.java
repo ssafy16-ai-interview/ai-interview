@@ -182,6 +182,7 @@ final class PostingAnalysisValidator {
      *     그 유형이 하나도 없을 때만 쓴다(유형이 통째로 사라지지 않게, 그러면서 중복은 되도록 피한다).</li>
      * <li>그래도 요청 수보다 적으면 남은 후보(다른 유형 포함, 검토 통과 → 검토가 뺀 것 순)로 채운다.</li>
      * </ol>
+     * 검토가 무례(respectful)로 뺀 후보는 다시 채우기에 쓰지 않는다. 유형이 비거나 개수가 모자라도 그대로 둔다.
      * 끝내 모자라면 그대로 두고, 화면이 요청 수와 비교해 「N개 중 M개」로 알린다.
      */
     static Result select(Screened screened, QuestionPlan plan, QuestionReview.Ranking ranking) {
@@ -191,7 +192,8 @@ final class PostingAnalysisValidator {
         List<Integer> passed = new ArrayList<>();
         List<Integer> rejected = new ArrayList<>();
         for (int i = 0; i < all.size(); i++) {
-            (ranking != null && ranking.rejected(i) ? rejected : passed).add(i);
+            if (ranking == null || !ranking.rejected(i)) passed.add(i);
+            else if (!"respectful".equals(ranking.rejectReason(i))) rejected.add(i);
         }
         if (ranking != null) {
             Comparator<Integer> byScore = (a, b) -> Integer.compare(ranking.score(b), ranking.score(a));
