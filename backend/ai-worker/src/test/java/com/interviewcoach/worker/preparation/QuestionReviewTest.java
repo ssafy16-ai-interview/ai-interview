@@ -25,8 +25,12 @@ class QuestionReviewTest {
     static final JsonMapper JSON = JsonMapper.builder().build();
 
     static String review(int id, int realistic, int distinct, int presupposition, String reason) {
+        return review(id, realistic, distinct, 5, presupposition, reason);
+    }
+
+    static String review(int id, int realistic, int distinct, int open, int presupposition, String reason) {
         return "{\"id\":" + id + ",\"realistic\":" + realistic + ",\"relevant\":4,\"specific\":3,\"distinct\":" + distinct
-            + ",\"open\":5,\"no_presupposition\":" + presupposition + ",\"respectful\":5,\"duplicate_of\":null,\"reason\":\""
+            + ",\"open\":" + open + ",\"no_presupposition\":" + presupposition + ",\"respectful\":5,\"duplicate_of\":null,\"reason\":\""
             + reason + "\"}";
     }
 
@@ -49,7 +53,7 @@ class QuestionReviewTest {
     }
 
     @Test
-    void selectsByScoreWithinTypeQuotasAndNeverPicksRejected() {
+    void selectsByScoreWithinTypeQuotasAndSkipsRejectedWhenOthersRemain() {
         QuestionPlan plan = QuestionPlan.of(List.of("intro", "personality"), 2);
         var screened = PostingAnalysisValidator.screen(new Raw("", List.of(), "", List.of(REQ), List.of(
             new Question("짧게 자기소개를 해 주세요.", "", "", "", "intro"),
@@ -58,13 +62,76 @@ class QuestionReviewTest {
             new Question("실패에서 배운 점이 있다면 말씀해 주세요.", "", "", "", "personality"))),
             "백엔드 개발자", "", POSTING, "", false, plan, "m", "v2");
         QuestionReview.Ranking ranking = QuestionReview.parse("{\"reviews\":[" + review(1, 2, 5, 5, "뻔함") + ","
-            + review(2, 5, 5, 5, "") + "," + review(3, 5, 5, 1, "경험 전제") + "," + review(4, 3, 5, 5, "") + "]}", 4);
+            + review(2, 5, 5, 5, "") + "," + review(3, 5, 5, 1, 5, "예/아니오") + "," + review(4, 3, 5, 5, "") + "]}", 4);
 
         Result result = PostingAnalysisValidator.select(screened, plan, ranking);
 
         assertThat(result.questions()).extracting(Question::question)
             .containsExactly("이 직무를 고른 계기를 말씀해 주세요.", "실패에서 배운 점이 있다면 말씀해 주세요.");
-        assertThat(result.drop_reasons()).containsEntry("review_no_presupposition", 1).containsEntry("over_quota", 1);
+        assertThat(result.drop_reasons()).containsEntry("review_open", 1).containsEntry("over_quota", 1);
+    }
+
+    /** 실측(12-22): 이력서 없는 요청에서 검토가 조건형 질문까지 「경험 전제」로 빼 질문이 크게 모자랐다. */
+    @Test
+    void conditionalExperienceQuestionsAreNotPresuppositions() {
+        QuestionPlan plan = QuestionPlan.of(List.of("personality"), 3);
+        var screened = PostingAnalysisValidator.screen(new Raw("", List.of(), "", List.of(REQ), List.of(
+            new Question("장애를 겪었다면 어떻게 대응하셨는지 말씀해 주세요.", "", "", "", "personality"),
+            new Question("협업 중 갈등을 겪은 적이 있다면 어떻게 푸셨는지 말씀해 주세요.", "", "", "", "personality"),
+            new Question("쿼리 튜닝으로 성능을 개선했다고 하는데, 어떻게 하셨나요?", "", "", "", "personality"),
+            new Question("협업 도구를 도입해 본 경험이 있다고 들었는데, 무엇을 배우셨나요?", "", "", "", "personality"))),
+            "백엔드 개발자", "", POSTING, "", false, plan, "m", "v2");
+        assertThat(screened.candidates()).extracting(Question::question).containsExactly(
+            "장애를 겪었다면 어떻게 대응하셨는지 말씀해 주세요.", "협업 중 갈등을 겪은 적이 있다면 어떻게 푸셨는지 말씀해 주세요.");
+        assertThat(screened.base().drop_reasons()).containsEntry("presupposition", 2);
+
+        // 검토가 경험 전제 점수를 낮게 줘도 빼지 않는다(전제 판정은 위 코드 검사가 한다)
+        QuestionReview.Ranking ranking = QuestionReview.parse("{\"reviews\":[" + review(1, 4, 5, 1, "경험 전제") + ","
+            + review(2, 4, 5, 2, "경험 전제") + "]}", 2);
+        assertThat(ranking.rejected(0)).isFalse();
+        assertThat(PostingAnalysisValidator.select(screened, plan, ranking).questions()).hasSize(2);
+    }
+
+    @Test
+    void refillsTypeQuotasFromReviewRejectedCandidatesSoNoTypeVanishes() {
+        QuestionPlan plan = QuestionPlan.of(List.of("intro", "job"), 2);
+        var screened = PostingAnalysisValidator.screen(new Raw("", List.of(), "", List.of(REQ), List.of(
+            new Question("짧게 자기소개를 해 주세요.", "", "", "", "intro"),
+            new Question("이 직무를 고른 계기를 말씀해 주세요.", "", "", "", "intro"),
+            new Question("API 설계 원칙을 설명해 주세요.", REQ, REQ, "", "job"),
+            new Question("API 설계에서 중요하게 보는 점은 무엇인가요?", REQ, REQ, "", "job"))),
+            "백엔드 개발자", "", POSTING, "", false, plan, "m", "v2");
+        // 직무 질문 둘 다 검토에서 빠짐: 하나는 예/아니오, 하나는 겹침
+        QuestionReview.Ranking ranking = QuestionReview.parse("{\"reviews\":[" + review(1, 4, 5, 5, "") + ","
+            + review(2, 5, 5, 5, "") + "," + review(3, 4, 1, 5, 5, "겹침") + "," + review(4, 3, 5, 2, 5, "닫힌 질문") + "]}", 4);
+
+        Result result = PostingAnalysisValidator.select(screened, plan, ranking);
+
+        // 직무는 검토가 뺀 것 중 겹침이 아닌 후보로 채운다
+        assertThat(result.questions()).extracting(Question::question)
+            .containsExactly("이 직무를 고른 계기를 말씀해 주세요.", "API 설계에서 중요하게 보는 점은 무엇인가요?");
+        assertThat(result.drop_reasons()).containsEntry("review_distinct", 1).containsEntry("over_quota", 1);
+
+        // 겹침 후보밖에 없으면 유형이 사라지지 않게 그것을 쓴다
+        QuestionReview.Ranking onlyOverlap = QuestionReview.parse("{\"reviews\":[" + review(1, 4, 5, 5, "") + ","
+            + review(2, 5, 5, 5, "") + "," + review(3, 4, 1, 5, 5, "겹침") + "," + review(4, 3, 1, 5, 5, "겹침") + "]}", 4);
+        assertThat(PostingAnalysisValidator.select(screened, plan, onlyOverlap).questions())
+            .extracting(Question::type).containsExactly("intro", "job");
+    }
+
+    @Test
+    void fillsTheRequestedCountFromOtherTypesAndLeavesAShortfallOtherwise() {
+        QuestionPlan plan = QuestionPlan.of(List.of("intro", "personality"), 4);
+        var screened = PostingAnalysisValidator.screen(new Raw("", List.of(), "", List.of(REQ), List.of(
+            new Question("짧게 자기소개를 해 주세요.", "", "", "", "intro"),
+            new Question("이 직무를 고른 계기를 말씀해 주세요.", "", "", "", "intro"),
+            new Question("실패에서 배운 점이 있다면 말씀해 주세요.", "", "", "", "personality"))),
+            "백엔드 개발자", "", POSTING, "", false, plan, "m", "v2");
+        QuestionReview.Ranking ranking = QuestionReview.parse("{\"reviews\":[" + review(1, 4, 5, 5, "") + ","
+            + review(2, 4, 5, 2, 5, "닫힌 질문") + "," + review(3, 4, 5, 5, "") + "]}", 3);
+
+        // 인성 몫(2)이 모자라 다른 유형(검토가 뺀 것 포함)으로 채우고, 그래도 4개가 안 되면 있는 만큼만 낸다
+        assertThat(PostingAnalysisValidator.select(screened, plan, ranking).questions()).hasSize(3);
     }
 
     /** 생성 응답과 검토 응답을 차례로 돌려주는 가짜 모델. */

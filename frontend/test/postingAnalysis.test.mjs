@@ -55,9 +55,9 @@ test('caps image requests at five and explains a shortfall', () => {
   assert.equal(plannedQuestionCount(8, false), 8)
   assert.equal(plannedQuestionCount(3, true), 3)
   assert.equal(questionShortfall(5, 5, 5), '')
-  assert.match(questionShortfall(5, 5, 2), /5개 중 검증을 통과한 2개만/)
-  assert.match(questionShortfall(8, 5, 5), /^공고 이미지를 AI로 읽을 때는 시간 제한 때문에 질문을 5개까지/)
-  assert.match(questionShortfall(8, 5, 4), /5개까지 만들어요\. 5개 중 검증을 통과한 4개만/)
+  assert.match(questionShortfall(5, 5, 2), /5개 중 2개만/)
+  assert.equal(questionShortfall(8, 5, 5), '이미지 공고는 5개까지 만들어요.')
+  assert.match(questionShortfall(8, 5, 4), /5개까지 만들어요\. 5개 중 4개만/)
 })
 
 test('review status is read and explained only when the review ran or failed', () => {

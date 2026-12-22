@@ -22,12 +22,17 @@ import tools.jackson.databind.json.JsonMapper;
  * 검토 전후와 무관하게 모든 최종 질문에 한다. 검토 응답도 믿지 않고 번호·점수 범위·형식을 확인한다.
  */
 public class QuestionReview {
-    public static final String PROMPT_VERSION = "question-review-v1";
+    public static final String PROMPT_VERSION = "question-review-v2";
     /** 기준 이름. 프롬프트의 JSON 키와 같다. */
     static final List<String> CRITERIA =
         List.of("realistic", "relevant", "specific", "distinct", "open", "no_presupposition", "respectful");
-    /** 이 기준이 2점 이하면 후보를 뺀다(겹침, 유도·폐쇄형, 경험 전제, 무례). 나머지는 순서만 정한다. */
-    static final Set<String> HARD = Set.of("distinct", "open", "no_presupposition", "respectful");
+    /**
+     * 이 기준이 2점 이하면 후보를 뺀다(겹침, 유도·폐쇄형, 무례). 나머지는 순서만 정한다.
+     * 경험 전제(no_presupposition)는 점수만 남기고 빼지 않는다. 실측(12-22)에서 「~한 경험이 있다면」 같은 조건형
+     * 질문까지 낮게 매겨 이력서 없는 요청의 직무·인성·압박 질문을 거의 다 뺐다. 전제는 코드
+     * ({@link PostingAnalysisValidator} 의 단정 표현 검사)가 판정한다.
+     */
+    static final Set<String> HARD = Set.of("distinct", "open", "respectful");
     static final int REJECT_AT = 2;
     /** 검토가 빠진 후보에 줄 중간 점수(realistic 3 × 2 + 3 + 3). */
     static final int NEUTRAL_SCORE = 12;

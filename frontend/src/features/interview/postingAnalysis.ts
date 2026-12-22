@@ -30,8 +30,8 @@ export function plannedQuestionCount(requested: number, hasImages: boolean) {
 /** 요청보다 적게 나왔을 때 화면에 보일 안내. 모자라지 않으면 빈 문자열. */
 export function questionShortfall(requested: number, planned: number, made: number) {
   const notes: string[] = []
-  if (planned < requested) notes.push(`공고 이미지를 AI로 읽을 때는 시간 제한 때문에 질문을 ${planned}개까지 만들어요.`)
-  if (made < planned) notes.push(`${planned}개 중 검증을 통과한 ${made}개만 만들었어요. 공고에 없는 내용이나 채용에서 묻지 않는 질문은 뺐어요.`)
+  if (planned < requested) notes.push(`이미지 공고는 ${planned}개까지 만들어요.`)
+  if (made < planned) notes.push(`${planned}개 중 ${made}개만 만들었어요(검사를 통과하지 못한 질문은 뺐어요).`)
   return notes.join(' ')
 }
 
@@ -40,9 +40,9 @@ export function questionShortfall(requested: number, planned: number, made: numb
  * OFF(검토하지 않는 요청)나 모르는 값은 안내하지 않는다.
  */
 export function reviewNotice(status: string | undefined) {
-  if (status === 'REVIEWED') return 'AI 면접 코치가 후보 중에서 실제 면접에 나올 법한 질문을 골랐어요.'
+  if (status === 'REVIEWED') return 'AI 면접 코치가 골랐어요.'
   if (status && ['SKIPPED', 'TIMEOUT', 'FAILED', 'INVALID'].includes(status)) {
-    return 'AI 면접 코치 검토를 마치지 못해 자동 검사만 거친 질문이에요.'
+    return '자동 검사만 거쳤어요(AI 코치 검토는 못 했어요).'
   }
   return ''
 }
