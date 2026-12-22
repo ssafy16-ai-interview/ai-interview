@@ -1,21 +1,65 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
+import { useRouter } from 'vue-router'
 import AppButton from '../components/AppButton.vue'
 import { usePreviewAuth } from '../features/auth/preview'
 import { interviewDate, interviewTitle, useInterviewHistory } from '../features/interview/history'
 import { sessionApi, type SessionSummary } from '../features/interview/sessionApi'
 
 const auth = usePreviewAuth()
+const router = useRouter()
 const isPreview = computed(() => auth.isPreview)
 const history = useInterviewHistory()
 const latest = computed(() => history.records[0])
 const totalQuestions = computed(() => history.records.reduce((total, record) => total + record.rounds.length, 0))
+const latestActive = ref<SessionSummary>()
+const activeLoadFailed = ref(false)
+const resuming = ref(false)
+const resumeFailed = ref(false)
 const latestSaved = ref<SessionSummary>()
 const loading = ref(!isPreview.value)
 const loadFailed = ref(false)
 
+async function loadActiveInterview() {
+  try {
+    const { items } = await sessionApi.list(new URLSearchParams({ status: 'ACTIVE', limit: '1' }))
+    latestActive.value = items[0]
+  } catch {
+    activeLoadFailed.value = true
+  }
+}
+
+async function resumeInterview() {
+  const active = latestActive.value
+  if (!active || resuming.value) return
+
+  const from = router.currentRoute.value
+  resuming.value = true
+  resumeFailed.value = false
+  try {
+    const session = await sessionApi.detail(active.id)
+    if (router.currentRoute.value !== from) return
+
+    // 세션의 라운드는 서버가 답변 순서대로 돌려준다. 취소한 꼬리질문·재답변은 건너뛴다.
+    const round = session.rounds.filter(item => item.status !== 'CANCELLED').at(-1)
+    const sessionId = session.id
+    if (session.status !== 'ACTIVE' || !round) {
+      await router.push({ name: 'history-session', params: { sessionId } })
+    } else if (round.status === 'CREATED' || round.status === 'RECORDING') {
+      await router.push({ name: 'practice-setup', query: { session: sessionId, round: round.id } })
+    } else {
+      await router.push({ name: 'history-round', params: { sessionId, roundNumber: round.sequence_no } })
+    }
+  } catch {
+    resumeFailed.value = true
+  } finally {
+    resuming.value = false
+  }
+}
+
 onMounted(async () => {
   if (isPreview.value) return
+  void loadActiveInterview()
   try {
     const { items } = await sessionApi.list(new URLSearchParams({ status: 'COMPLETED', limit: '1' }))
     latestSaved.value = items[0]
@@ -35,6 +79,21 @@ onMounted(async () => {
         <p>답하고 나면 영상과 피드백으로 돌아봐요.</p>
         <AppButton :to="{ name: 'practice-preparation' }">면접 연습 시작 <span aria-hidden="true">→</span></AppButton>
       </div>
+    </section>
+
+    <section v-if="latestActive || activeLoadFailed" class="home-history" aria-labelledby="active-title">
+      <header class="section-header"><h2 id="active-title">진행 중인 면접</h2></header>
+      <div v-if="latestActive" class="home-history-row">
+        <div>
+          <h3>{{ latestActive.title || '면접 연습' }}</h3>
+          <p class="muted">{{ interviewDate.format(new Date(latestActive.created_at)) }}</p>
+        </div>
+        <AppButton variant="secondary" :disabled="resuming" @click="resumeInterview">
+          {{ resuming ? '불러오는 중' : '이어가기' }}
+        </AppButton>
+      </div>
+      <p v-else class="home-history-row muted" role="status">진행 중인 면접을 불러오지 못했습니다.</p>
+      <p v-if="resumeFailed" class="form-error" role="alert">면접을 열지 못했습니다. 다시 시도해 주세요.</p>
     </section>
 
     <section class="home-history" aria-labelledby="recent-title">
