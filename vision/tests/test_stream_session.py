@@ -109,6 +109,17 @@ class StreamSessionTest(unittest.TestCase):
                 s.accept_header(text)
             self.assertEqual(cm.exception.code, "OUT_OF_ORDER")
 
+    def test_finish_logs_gaze_numbers_only(self):
+        s = self.session()
+        for i in range(40):
+            s.accept_header(header(i, i * 100))
+            s.accept_jpeg(b"jpeg")
+        with self.assertLogs("uvicorn.error.observe", "INFO") as logs:
+            s.finish()
+        self.assertEqual(len(logs.output), 1)
+        self.assertIn(f"gaze round={ROUND} frames=40 max_abs_h=0.0", logs.output[0])
+        self.assertIn("longest_off_s=0.0 far_excluded_frames=0 events=0", logs.output[0])
+
     def test_no_frames_still_sends_one_batch(self):
         self.assertEqual(self.session().finish(),
                          [{"schema_version": "1", "input_revision": 2, "stream_id": STREAM,

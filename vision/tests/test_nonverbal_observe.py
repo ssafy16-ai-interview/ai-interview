@@ -231,5 +231,25 @@ class ShorterMinimumTest(unittest.TestCase):
         self.assertEqual(self.kinds(self.rows(near=(40, 52), glasses=(40, 52))), [("HAND_NEAR_FACE", 4000, 5200)])
 
 
+class GazeDiagnosticsTest(unittest.TestCase):
+    """12-22 시연에서 눈만 옆으로 돌린 시선을 놓쳤는데 프레임 값이 없어 원인을 가릴 수 없었다(ai-02-behavior.md 11차).
+    요약에 최소 시간 전 가장 긴 이탈과, 각도는 넘었지만 고개·손 때문에 뺀 프레임 수를 남긴다."""
+
+    rows = staticmethod(ShorterMinimumTest.rows)
+
+    def test_short_glance_is_visible_in_summary_without_event(self):
+        out = observe(self.rows(look_lr=(40, 50)))  # 눈만 약 19.6°, 1.0초 → 1.2초 미만이라 이벤트 없음
+        self.assertEqual([e["type"] for e in out["events"]], [])
+        self.assertEqual(out["summary"]["gaze_off_longest_s"], 1.0)
+        self.assertEqual(out["summary"]["gaze_far_excluded_frames"], 0)
+
+    def test_hand_frames_inside_a_glance_are_counted_as_excluded(self):
+        # 2초 시선 가운데 0.6초 손이 얼굴 근처 → 시선이 0.7초 두 조각으로 갈려 이벤트 없음
+        out = observe(self.rows(look_lr=(60, 80), near=(67, 73)))
+        self.assertNotIn("GAZE_AWAY", [e["type"] for e in out["events"]])
+        self.assertEqual(out["summary"]["gaze_off_longest_s"], 0.7)
+        self.assertEqual(out["summary"]["gaze_far_excluded_frames"], 6)
+
+
 if __name__ == "__main__":
     unittest.main()
