@@ -1,11 +1,13 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref, useTemplateRef, watch } from 'vue'
-import { useRouter } from 'vue-router'
+import { onBeforeRouteLeave, useRouter } from 'vue-router'
 import AppButton from '../components/AppButton.vue'
+import AppDialog from '../components/AppDialog.vue'
 import CameraPreview from '../components/CameraPreview.vue'
 import { EmailAuthError } from '../features/auth/emailApi'
 import { createSilenceWatch, levelPercent, meterBars, watchAudioLevel } from '../features/interview/audioLevel'
 import { recordAnswer } from '../features/interview/capture'
+import { blocksUnload, leaveGuard, type RoomPhase } from '../features/interview/leaveGuard'
 import {
   COUNTDOWN_SECONDS, formatTime, inTimeWarning, remainingSeconds, useInterviewPractice,
 } from '../features/interview/practice'
@@ -20,7 +22,7 @@ const roundId = practice.serverRound?.roundId
 const captureTypes: CaptureMime[] = ['video/webm', 'video/mp4']
 const secondsLeft = ref(answerLimit)
 const hidePreview = ref(false)
-const phase = ref<'countdown' | 'starting' | 'recording' | 'ending' | 'uploading' | 'upload-error' | 'start-error' | 'end-error' | 'device-error'>('countdown')
+const phase = ref<RoomPhase>('countdown')
 const captureError = ref('')
 const visionWarning = ref(false)
 const visionEnabled = Boolean(roundId) && import.meta.env.VITE_MOCK_INTERVIEW !== 'true'
@@ -188,6 +190,7 @@ async function complete() {
         uploadController.signal, value => { uploadProgress.value = value })
       if (disposed) return
       pendingRecording = null
+      leaving = true
       void router.replace({
         name: 'history-round', params: { sessionId, roundNumber: practice.serverRound?.sequenceNumber ?? 1 },
         query: { media: media.media_id },
@@ -201,6 +204,7 @@ async function complete() {
   }
   if (!practice.completeAnswer(elapsedSeconds)) return
   practice.startAnalysis(pendingRecording)
+  leaving = true
   void router.replace({ name: 'practice-processing' })
 }
 
@@ -223,7 +227,7 @@ async function beginCapture() {
   }
   if (roundId && mimeType) {
     try {
-      await sessionApi.startCapture(roundId, mimeType)
+      await sessionApi.startCapture(roundId, mimeType, practice.serverRound?.restart)
       if (visionEnabled) {
         const ticket = await sessionApi.visionTicket(roundId, uploadController.signal)
         vision = await prepareVision(stream, ticket, uploadController.signal, () => {
@@ -264,6 +268,59 @@ function failDevice() {
   practice.stopDevices()
 }
 
+// 녹화 전·중·저장 중에 다른 화면으로 가려 하면(뒤로 가기, 머리글 링크) 먼저 묻는다. 가드는 이동을 바로 막고,
+// 「나가기」를 고르면 막았던 곳으로 다시 보낸다. 뒤로 가기였으면 history를 늘리지 않게 back()으로 간다.
+// 답변을 마쳐 보고서·처리 화면으로 가는 이동(complete)은 leaving을 먼저 세워 묻지 않는다.
+const leaveMode = computed(() => leaveGuard(phase.value))
+const leaveOpen = ref(false)
+let leaving = false
+let leaveTarget = ''
+let pausedCountdown = false
+onBeforeRouteLeave((to) => {
+  if (leaving || disposed || leaveMode.value === 'none') return true
+  leaveTarget = to.fullPath
+  // 묻는 동안 카운트다운이 끝나 녹화가 시작되지 않게 멈추고, 계속하면 처음부터 다시 센다.
+  if (phase.value === 'countdown' && countdownTimer !== undefined) {
+    clearCountdown()
+    countdownMessage.value = ''
+    pausedCountdown = true
+  }
+  leaveOpen.value = true
+  return false
+})
+watch(leaveOpen, (open) => {
+  if (open || !pausedCountdown || leaving || disposed) return
+  pausedCountdown = false
+  if (phase.value === 'countdown') void startCountdown()
+})
+// 묻는 사이 답변이 오류로 멈추면(나가도 잃을 것이 없는 단계) 창을 닫는다.
+watch(leaveMode, (mode) => { if (mode === 'none') leaveOpen.value = false })
+
+function leaveWithoutSaving() {
+  leaving = true
+  leaveOpen.value = false
+  if (router.options.history.state.back === leaveTarget) {
+    router.back()
+    return
+  }
+  void router.push(leaveTarget).then((failure) => { if (failure) leaving = false })
+}
+
+function saveAndLeave() {
+  leaveOpen.value = false
+  void complete()
+}
+
+// 탭 닫기·새로고침은 브라우저가 자체 확인 창을 띄운다(문구는 바꿀 수 없다).
+function warnBeforeUnload(event: BeforeUnloadEvent) {
+  event.preventDefault()
+  event.returnValue = ''
+}
+watch(() => blocksUnload(phase.value), (on) => {
+  if (on) window.addEventListener('beforeunload', warnBeforeUnload)
+  else window.removeEventListener('beforeunload', warnBeforeUnload)
+}, { immediate: true })
+
 onMounted(() => {
   watchLevel()
   void startCountdown()
@@ -271,6 +328,7 @@ onMounted(() => {
 
 onUnmounted(() => {
   disposed = true
+  window.removeEventListener('beforeunload', warnBeforeUnload)
   clearCountdown()
   uploadController.abort()
   vision?.abort()
@@ -352,6 +410,30 @@ onUnmounted(() => {
         </div>
       </aside>
     </div>
+    <AppDialog v-model="leaveOpen"
+      :title="leaveMode === 'recording' ? '녹화를 멈추고 나갈까요?' : leaveMode === 'saving' ? '답변을 저장하고 있어요' : '면접을 나갈까요?'">
+      <template v-if="leaveMode === 'recording'">
+        <p>지금까지 녹화한 답변을 저장하면 피드백을 받을 수 있어요.</p>
+        <p v-if="roundId" class="muted">저장하지 않으면 나중에 이 질문을 다시 녹화할 수 있어요.</p>
+      </template>
+      <p v-else-if="leaveMode === 'saving'">지금 나가면 저장이 멈추고 이 답변은 사라져요.</p>
+      <p v-else>아직 녹화 전이에요.</p>
+      <template #actions>
+        <template v-if="leaveMode === 'recording'">
+          <AppButton variant="secondary" autofocus @click="leaveOpen = false">계속 녹화</AppButton>
+          <AppButton variant="danger" @click="leaveWithoutSaving">저장하지 않고 나가기</AppButton>
+          <AppButton @click="saveAndLeave">지금까지 저장하고 나가기</AppButton>
+        </template>
+        <template v-else-if="leaveMode === 'saving'">
+          <AppButton variant="danger" @click="leaveWithoutSaving">나가기</AppButton>
+          <AppButton autofocus @click="leaveOpen = false">저장 기다리기</AppButton>
+        </template>
+        <template v-else>
+          <AppButton variant="secondary" @click="leaveWithoutSaving">나가기</AppButton>
+          <AppButton autofocus @click="leaveOpen = false">계속하기</AppButton>
+        </template>
+      </template>
+    </AppDialog>
   </div>
 </template>
 

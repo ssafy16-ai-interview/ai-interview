@@ -173,6 +173,23 @@ interface SessionMapper {
         """)
     void startRootCapture(@Param("id") String id, @Param("mimeType") String mimeType);
 
+    /** 녹화 중인 라운드를 새 시도로 바꾼다: 입력 버전 +1, 시작 시각·단계 상태를 새로. */
+    @Update("""
+        UPDATE rounds SET input_revision = input_revision + 1, started_at = UTC_TIMESTAMP(6), stage_status = JSON_OBJECT(),
+            capture_config = JSON_OBJECT('mode', 'LOCAL_PREVIEW', 'video', JSON_OBJECT('mime_type', #{mimeType}))
+        WHERE id = #{id} AND status = 'RECORDING'
+        """)
+    void restartRootCapture(@Param("id") String id, @Param("mimeType") String mimeType);
+
+    @Delete("""
+        DELETE s FROM transcript_spans s JOIN transcript_revisions t ON t.id = s.transcript_revision_id
+        WHERE t.round_id = #{id}
+        """)
+    void deleteTranscriptSpans(String id);
+
+    @Delete("DELETE FROM transcript_revisions WHERE round_id = #{id}")
+    void deleteTranscripts(String id);
+
     @Update("""
         UPDATE rounds SET status = 'FINALIZING', ended_at = GREATEST(started_at, UTC_TIMESTAMP(6))
         WHERE id = #{id} AND status = 'RECORDING'
