@@ -7,11 +7,11 @@ export const AI_ANALYSIS_WAITING = '질문을 만드는 중이에요(30초쯤).'
 
 /** 서버(ai-worker QuestionPlan.Type)와 같은 이름. 이 순서가 실제 면접 흐름이자 화면에 보여 주는 순서다. */
 export const QUESTION_TYPES = [
-  { code: 'intro', label: '자기소개', hint: '자기소개, 직무를 고른 계기, 강점' },
-  { code: 'company', label: '회사·지원동기', hint: '왜 이 회사·직무인지, 입사 후 목표' },
-  { code: 'job', label: '직무', hint: '공고 요건에 묶인 지식·경험·상황 질문' },
-  { code: 'personality', label: '인성', hint: '협업, 갈등, 실패와 배운 점' },
-  { code: 'pressure', label: '압박', hint: '반박·약점·곤란한 가정. 존댓말로 묻고 모욕하지 않아요' },
+  { code: 'intro', label: '자기소개' },
+  { code: 'company', label: '회사·지원동기' },
+  { code: 'job', label: '직무' },
+  { code: 'personality', label: '인성' },
+  { code: 'pressure', label: '압박' },
 ] as const
 export type QuestionType = typeof QUESTION_TYPES[number]['code']
 export const DEFAULT_QUESTION_TYPES: QuestionType[] = ['intro', 'company', 'job', 'personality']

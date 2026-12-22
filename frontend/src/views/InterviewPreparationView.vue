@@ -438,7 +438,7 @@ function proceed(role: string, question = '', hidden = false) {
             <div class="preparation-types">
               <label v-for="type in QUESTION_TYPES" :key="type.code" class="preparation-type">
                 <input v-model="practice.questionTypes" type="checkbox" :value="type.code" :disabled="busy">
-                <span><strong>{{ type.label }}</strong><span class="muted">{{ type.hint }}</span></span>
+                <strong>{{ type.label }}</strong>
               </label>
             </div>
             <label class="field preparation-count">
