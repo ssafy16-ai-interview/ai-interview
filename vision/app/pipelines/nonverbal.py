@@ -44,8 +44,9 @@ def behaviors(rows: list[dict], baseline_s: float, frame_s: float) -> tuple[dict
     # 머리+눈 결합 시선이 기준에서 가로·세로로 벗어남. 고개를 돌리거나 숙인 프레임은 그 행동 쪽이고,
     # 손이 얼굴 근처에 있거나 가린 프레임은 눈 랜드마크가 흔들려(p02 31~46초) 판정하지 않는다
     hand_on = [bool(r.get("near")) or bool(r.get("occlusion")) for r in rows]
-    gaze_off = [((h is not None and abs(h) >= br.GAZE_OFF_H_DEG) or (v is not None and abs(v) >= br.GAZE_OFF_V_DEG))
-                and not tu and not dn and not ho for (h, v), tu, dn, ho in zip(offsets, turn, down, hand_on)]
+    gaze_far = [(h is not None and abs(h) >= br.GAZE_OFF_H_DEG) or (v is not None and abs(v) >= br.GAZE_OFF_V_DEG)
+                for h, v in offsets]
+    gaze_off = [f and not tu and not dn and not ho for f, tu, dn, ho in zip(gaze_far, turn, down, hand_on)]
     hair = [bool(r.get("hair")) for r in rows]
     # 안경을 만지는 손가락도 얼굴 상자 안이라 프레임 단위 near 는 함께 켜진다.
     # GLASSES_NEAR_S(1초) 이상 이어진 near 구간 안의 프레임만 얼굴 쪽 손으로 보고 뺀다.
@@ -88,6 +89,10 @@ def behaviors(rows: list[dict], baseline_s: float, frame_s: float) -> tuple[dict
                                      for r in rows) / face_frames, 3),  # 참고값
         "gaze_away_per_min": round(len(segs["gaze_away"]) / minutes, 2),
         "gaze_shift_per_min": round(br.count_transitions(gaze_off) / minutes, 2),  # 짧은 이동 포함(참고값)
+        # 진단용: 시선을 놓쳤을 때 각도가 모자랐는지, 시간이 짧았는지, 고개·손 프레임으로 빠졌는지 가린다(11차)
+        "gaze_off_longest_s": round(max((s.duration_s for s in br.to_segments(t, gaze_off, frame_s, min_s=0)),
+                                        default=0.0), 2),
+        "gaze_far_excluded_frames": sum(f and not g for f, g in zip(gaze_far, gaze_off)),
         "glasses_per_5min": round(len(segs["glasses_touch"]) / minutes * 5, 2),
         "distributions": {"d_yaw": dist(d_yaw), "d_pitch": dist(d_pitch),
                           "gaze_h_deg": dist([h for h, _ in offsets]), "gaze_v_deg": dist([v for _, v in offsets]),
