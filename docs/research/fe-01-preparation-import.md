@@ -34,7 +34,7 @@
 
 ## AI 공고 분석 (2026-12-22)
 
-브라우저 Tesseract 전처리로는 표 열 섞임과 `AI`→`시` 오인식이 줄지 않아(위 표), 공고 읽기와 질문 생성을 서버 LLM 한 번 호출로 바꿨다. 설계 근거는 `DECISIONS.md` 2026-12-22, API 모양은 `spec/CHANGES.md` C-40.
+브라우저 Tesseract 전처리로는 표 열 섞임과 `AI`→`시` 오인식이 줄지 않아(위 표), 공고 읽기와 질문 생성을 서버 LLM 한 번 호출로 바꿨다. 설계 근거는 `DECISIONS.md` 2026-12-22, API 모양은 `spec/CHANGES.md` C-41.
 
 - 근거 문서: Claude vision 문서(platform.claude.com/docs/en/build-with-claude/vision, 12-21 확인). Haiku 4.5는 표준 해상도로 긴 변 1568px·28px 칸 1568개를 넘는 이미지를 통째로 줄인다. 그래서 ai-worker(`PostingImages`)가 폭을 1568px 이하로 맞추고 칸 수 한도 안의 높이로 위에서 아래로 자른다(이웃 조각 56px 겹침, 최대 8조각). 1425x1888 캡처는 1425x840 조각 3장, 699x774는 1장이다(`PostingAnalysisServiceTest`).
 - Spring AI 2.0.2 `AnthropicChatModel`은 `Media`(image/png)를 image 블록으로 보낸다(jar 클래스 확인).
