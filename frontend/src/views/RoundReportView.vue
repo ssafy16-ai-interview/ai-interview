@@ -75,7 +75,7 @@ function finish() {
       <p>{{ result.kind === 'retry' ? '다시 답변' : result.number === 1 ? '기본 질문' : '꼬리질문' }}
         · 연습 시간 {{ formatTime(result.durationSeconds) }}</p>
     </div>
-    <p class="preview-note report-notice"><strong>예시 데이터</strong> · 미리 준비한 답변과 피드백을 보여 드려요.</p>
+    <p class="preview-note report-notice"><strong>예시 데이터</strong> · 미리 준비한 피드백이에요.</p>
     <div class="report-stack">
       <nav class="feedback-nav" aria-label="피드백 화면">
         <AppButton :to="feedbackLink(false)" :variant="nonverbal ? 'secondary' : 'primary'">언어 피드백</AppButton>
@@ -89,7 +89,7 @@ function finish() {
               <p>{{ result.language.strength }}</p>
             </section>
             <section class="panel report-feedback">
-              <h2>다음 답변에서 보완할 점</h2>
+              <h2>보완할 점</h2>
               <p>{{ result.language.coaching }}</p>
             </section>
             <section class="panel report-feedback">
@@ -105,22 +105,22 @@ function finish() {
           <section v-else class="panel report-feedback" aria-live="polite">
             <template v-if="result.scenario === 'partial'">
               <h2>비언어 피드백을 확인할 수 없어요</h2>
-              <p class="muted">관측 정보가 부족한 상황의 예시입니다. 언어 피드백은 확인할 수 있어요.</p>
+              <p class="muted">관측 정보가 부족한 경우의 예시예요.</p>
             </template>
             <template v-else-if="nonverbalReady">
-              <h2>고개 방향 살펴보기</h2>
+              <h2>고개 방향</h2>
               <p>{{ result.nonverbal.observation }} {{ result.nonverbal.coaching }}</p>
               <p class="muted">{{ result.nonverbal.note }} 이번 연습 영상은 저장되지 않았어요.</p>
             </template>
             <template v-else>
               <h2>비언어 피드백 준비 중</h2>
-              <p class="muted">예시 결과가 준비되면 이 화면에 표시돼요. 기다리는 동안 언어 피드백을 볼 수 있어요.</p>
+              <p class="muted">그동안 언어 피드백을 볼 수 있어요.</p>
             </template>
           </section>
         </div>
         <aside class="review-media" aria-label="질문과 답변 영상">
           <section class="report-evidence">
-            <h2>이번 연습의 질문</h2>
+            <h2>질문</h2>
             <p class="report-question">{{ result.question }}</p>
             <template v-if="preparedQuestion">
               <p class="muted">준비한 질문 · {{ preparedTypeLabel }}</p>
@@ -145,7 +145,7 @@ function finish() {
           {{ practice.sessionFinished ? '완료 화면으로' : '면접 마무리' }}
         </AppButton>
       </div>
-      <p v-if="!inHistory && saveError" class="form-error" role="alert">면접 기록을 저장하지 못했어요. 브라우저 저장소를 확인한 뒤 다시 시도해 주세요.</p>
+      <p v-if="!inHistory && saveError" class="form-error" role="alert">기록을 저장하지 못했어요. 브라우저 저장 공간을 확인해 주세요.</p>
     </div>
 
     <AppDialog v-if="!inHistory" v-model="followupDialog" title="한 번 더 깊이 답해 볼까요?">

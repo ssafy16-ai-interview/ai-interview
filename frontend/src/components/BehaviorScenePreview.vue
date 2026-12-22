@@ -74,13 +74,13 @@ function stopAtEnd() {
         aria-hidden="true" referrerpolicy="no-referrer" @loadedmetadata="seekPreview" @seeked="ready = true"
         @play="playing = true" @pause="playing = false" @ended="playing = false" @timeupdate="stopAtEnd"
         @error="unavailable = true" />
-      <p v-if="unavailable" role="status">이 장면을 불러오지 못했어요. 아래에서 영상 재생 주소를 갱신해 주세요.</p>
-      <p v-else-if="!ready" role="status">감지 장면을 불러오는 중이에요.</p>
+      <p v-if="unavailable" role="status">장면을 불러오지 못했어요. 답변 영상 칸에서 다시 열어 주세요.</p>
+      <p v-else-if="!ready" role="status">장면을 불러오는 중이에요.</p>
     </div>
     <figcaption>
       <span>처음 감지 {{ timestamp }}</span>
       <AppButton type="button" variant="secondary" :disabled="!ready || unavailable"
-        @click="togglePlayback">{{ playing ? '일시 정지' : '해당 구간 재생' }}</AppButton>
+        @click="togglePlayback">{{ playing ? '일시 정지' : '장면 재생' }}</AppButton>
     </figcaption>
   </figure>
 </template>

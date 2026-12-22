@@ -47,8 +47,8 @@ function feedbackLink(toNonverbal: boolean) {
 <template>
   <div class="page sample-page">
     <div class="sample-banner" role="note">
-      <p><strong>샘플 보고서 · 합성한 예시 답변이에요</strong>
-        실제 사람의 답변이 아니에요. 합성한 답변과 관측값으로 보고서 화면을 채웠고, 영상은 없어요.</p>
+      <p><strong>샘플 보고서 · 합성한 답변이에요</strong>
+        실제 사람의 답변이 아니고 영상은 없어요.</p>
       <div class="actions">
         <AppButton :to="start">내 답변으로 해 보기</AppButton>
         <AppButton v-if="!auth.user" :to="{ name: 'login' }" variant="secondary">로그인</AppButton>
@@ -66,7 +66,6 @@ function feedbackLink(toNonverbal: boolean) {
           <template v-if="!nonverbal">
             <OverallScoreGauge v-if="report.overallScore" :result="report.overallScore" :previous="report.previousOverallScore"
               :nonverbal-note="sampleNonverbalNote" :nonverbal-to="feedbackLink(true)" />
-            <section class="panel"><h2>종합 피드백</h2><p>{{ report.summary }}</p></section>
             <section class="panel" aria-labelledby="improvements-heading">
               <h2 id="improvements-heading">고칠 점</h2>
               <div class="sample-improvement-list">
@@ -74,6 +73,7 @@ function feedbackLink(toNonverbal: boolean) {
                   @locate="answerTranscript?.reveal($event)" />
               </div>
             </section>
+            <section class="panel"><h2>요약</h2><p>{{ report.summary }}</p></section>
             <section class="panel">
               <h2>잘한 점</h2><ul><li v-for="strength in report.strengths" :key="strength">{{ strength }}</li></ul>
             </section>
@@ -85,12 +85,12 @@ function feedbackLink(toNonverbal: boolean) {
                 <div><dt>군말</dt><dd>{{ formatChangeValue(report.speech.filler_count, '회') }}</dd></div>
                 <div><dt>3초 이상 침묵</dt><dd>{{ formatChangeValue(report.speech.long_silence_count, '회') }}</dd></div>
               </dl>
-              <p class="muted">전사에서 인식한 발화 구간 기준이며, 침묵은 발화 사이에서 셉니다.</p>
+              <p class="muted">받아쓴 발화 기준 · 침묵은 발화 사이에서 세요.</p>
             </section>
             <section class="panel" aria-labelledby="previous-answer-heading">
               <h2 id="previous-answer-heading">이전 답변 비교</h2>
               <p v-if="speechChange" class="change-summary">{{ speechChange }}</p>
-              <p>지난 면접({{ answerDate.format(new Date(report.previousAnsweredAt)) }})에서 같은 질문에 처음 답한 기록과 비교했어요.</p>
+              <p>지난 면접({{ answerDate.format(new Date(report.previousAnsweredAt)) }})의 같은 질문 첫 답변과 비교했어요.</p>
               <div class="comparison-table">
                 <table>
                   <thead><tr><th scope="col">지표</th><th scope="col">이전</th><th scope="col">이번</th><th scope="col">차이</th></tr></thead>
@@ -116,7 +116,7 @@ function feedbackLink(toNonverbal: boolean) {
 
             <section class="panel" aria-labelledby="sample-coach-heading">
               <h2 id="sample-coach-heading">보고서에 질문하기</h2>
-              <p class="muted">저장된 보고서와 면접 가이드를 근거로 답해요. 답의 [번호]는 인용 근거 순서예요.</p>
+              <p class="muted">이 보고서와 면접 가이드로만 답해요. [번호]는 근거 번호예요.</p>
               <ol class="sample-chat">
                 <li><strong>내 질문</strong><p class="answer-transcript">{{ report.coach.question }}</p></li>
                 <li>
@@ -134,7 +134,7 @@ function feedbackLink(toNonverbal: boolean) {
               <form class="form sample-chat-form" @submit.prevent>
                 <label class="field">내 질문<textarea rows="2" disabled aria-describedby="sample-chat-note"></textarea></label>
                 <AppButton type="submit" disabled>질문 보내기</AppButton>
-                <p id="sample-chat-note" class="muted">샘플에서는 질문을 보낼 수 없어요. 가입하면 내 보고서로 물어볼 수 있어요.</p>
+                <p id="sample-chat-note" class="muted">샘플에서는 보낼 수 없어요. 가입하면 내 보고서로 물어볼 수 있어요.</p>
               </form>
             </section>
           </template>
@@ -145,11 +145,11 @@ function feedbackLink(toNonverbal: boolean) {
               <p><strong>{{ card.observation }}</strong></p><p>{{ card.explanation }}</p><p>{{ card.suggestion }}</p>
               <figure class="sample-scene">
                 <div class="sample-scene-frame">
-                  <p>샘플에는 영상이 없어요. 실제 보고서에서는 이 자리에 감지된 장면이 보여요.</p>
+                  <p>실제 보고서에선 여기에 감지된 장면이 보여요.</p>
                 </div>
                 <figcaption>
                   <span>처음 감지 {{ clock(card.scene.start_ms) }}</span>
-                  <AppButton variant="secondary" disabled>해당 구간 재생</AppButton>
+                  <AppButton variant="secondary" disabled>장면 재생</AppButton>
                 </figcaption>
               </figure>
             </div>
@@ -158,12 +158,12 @@ function feedbackLink(toNonverbal: boolean) {
 
         <aside class="review-media" aria-label="답변 영상">
           <section class="panel report-feedback sample-video">
-            <h2>저장된 답변 영상</h2>
+            <h2>답변 영상</h2>
             <div class="sample-video-frame">
               <p>샘플에는 영상이 없어요</p>
               <span aria-hidden="true">0:00 / {{ clock(report.answerMs) }}</span>
             </div>
-            <p class="muted">실제 보고서에서는 내 답변 영상을 30일 동안 다시 볼 수 있어요.</p>
+            <p class="muted">실제 보고서에선 30일 동안 다시 볼 수 있어요.</p>
           </section>
         </aside>
       </div>
@@ -175,7 +175,7 @@ function feedbackLink(toNonverbal: boolean) {
       </div>
       <AppDialog v-model="followupOpen" title="꼬리질문">
         <p>{{ report.followupPreview }}</p>
-        <p class="muted">실제 연습에서는 「답변 준비」를 눌러 이 질문에 이어서 답해요.</p>
+        <p class="muted">실제 연습에선 이 질문에 이어서 답해요.</p>
         <template #actions>
           <AppButton variant="secondary" @click="followupOpen = false">닫기</AppButton>
           <AppButton :to="start">내 답변으로 해 보기</AppButton>
