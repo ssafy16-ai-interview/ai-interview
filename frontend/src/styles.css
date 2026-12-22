@@ -190,6 +190,7 @@ button { cursor: pointer; }
 .preparation-reader { display: grid; gap: 8px; padding: 14px 16px; background: var(--mint); border: 1px solid var(--border); border-radius: var(--radius); }
 .preparation-reader p { margin: 0; }
 .preparation-preview-toggle { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: baseline; }
+.preparation-fill-failed { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: baseline; margin: 0; }
 .preparation-review ul { display: grid; gap: 10px; margin: 8px 0 0; padding-left: 18px; }
 .preparation-review li { display: grid; gap: 2px; }
 .preparation-reader-mode, .preparation-read-by { margin: 0; font-size: .875rem; }
