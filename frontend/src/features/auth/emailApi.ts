@@ -34,6 +34,18 @@ export async function withAuthLock<T>(action: () => Promise<T>): Promise<T> {
   return navigator.locks ? navigator.locks.request('interview-email-auth', action) : action()
 }
 
+interface SocialAccountChoice {
+  confirmation_id: string
+  provider: 'naver' | 'kakao'
+  display_name: string | null
+}
+
+export const socialConfirmationApi = {
+  get: () => apiRequest<SocialAccountChoice>('/auth/social/confirmation'),
+  decide: (id: string, confirmed: boolean) =>
+    post<{ location: string }>('social/confirmation', { confirmation_id: id, confirmed }),
+}
+
 export const emailApi = {
   signup: (name: string, email: string, password: string, termsAccepted: boolean, privacyAccepted: boolean) =>
     post<ApiUser>('signup', { display_name: name, email, password, terms_accepted: termsAccepted, privacy_accepted: privacyAccepted }),

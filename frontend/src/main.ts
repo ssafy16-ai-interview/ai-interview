@@ -11,8 +11,9 @@ import './styles.css'
 const pinia = createPinia()
 const auth = usePreviewAuth(pinia)
 const socialCallback = window.location.pathname === '/auth/complete'
-  && !new URLSearchParams(window.location.search).has('error')
-const authReady = auth.restoreSession(socialCallback)
+const callbackQuery = new URLSearchParams(window.location.search)
+const awaitingSocialConfirmation = socialCallback && callbackQuery.get('confirm') === '1' && !callbackQuery.has('error')
+const authReady = awaitingSocialConfirmation ? Promise.resolve() : auth.restoreSession(socialCallback && !callbackQuery.has('error'))
 const practice = useInterviewPractice(pinia)
 
 // Signing in loads that user's preparation draft for this tab; signing out or deleting the account

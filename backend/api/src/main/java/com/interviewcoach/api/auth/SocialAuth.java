@@ -44,6 +44,7 @@ class SocialAuth {
     private final SocialProviders providers;
     private final EmailAuthService accounts;
     private final AccessTokens tokens;
+    private final SocialAuthorizationRequests authorizationRequests = new SocialAuthorizationRequests();
     private final boolean secureCookie;
 
     SocialAuth(SocialProviders providers, EmailAuthService accounts, AccessTokens tokens,
@@ -55,6 +56,9 @@ class SocialAuth {
     }
 
     record Providers(List<String> providers) {}
+    record AccountChoice(String confirmation_id, String provider, String display_name) {}
+    record AccountDecision(String confirmation_id, Boolean confirmed) {}
+    record AccountDecisionResult(String location) {}
 
     @GetMapping(SocialProviders.AUTH + "/providers")
     ResponseEntity<ApiResponses.Success<Providers>> providers() {
@@ -92,10 +96,15 @@ class SocialAuth {
                 var authorization = OAuth2AuthorizationRequest.from(delegate.resolve(request, provider))
                     .attributes(attributes -> attributes.put(SocialAuthorizationRequests.NEXT,
                         next != null && DESTINATIONS.contains(next) ? next : "/home"));
+                boolean reauthenticate = "true".equals(request.getParameter("reauthenticate"));
                 if ("kakao".equals(provider)) {
                     authorization.authorizationRequestUri(uri -> uri
                         .replaceQueryParam("scope", "openid,profile_nickname")
-                        .replaceQueryParam("prompt", "login")
+                        .replaceQueryParam("prompt", reauthenticate ? "login" : "select_account")
+                        .build());
+                } else if ("naver".equals(provider) && reauthenticate) {
+                    authorization.authorizationRequestUri(uri -> uri
+                        .replaceQueryParam("auth_type", "reauthenticate")
                         .build());
                 }
                 return authorization.build();
@@ -110,7 +119,7 @@ class SocialAuth {
         http.oauth2Login(login -> login.clientRegistrationRepository(providers)
             .authorizedClientRepository(new LoginOnlyClients())
             .authorizationEndpoint(authorization -> authorization.authorizationRequestResolver(resolver)
-                .authorizationRequestRepository(new SocialAuthorizationRequests()))
+                .authorizationRequestRepository(authorizationRequests))
             .redirectionEndpoint(callback -> callback.baseUri(SocialProviders.AUTH + "/*/callback"))
             .userInfoEndpoint(userInfo -> userInfo.oidcUserService(request ->
                 "naver".equals(request.getClientRegistration().getRegistrationId())
@@ -142,18 +151,56 @@ class SocialAuth {
         var oauth = (OAuth2AuthenticationToken) authentication;
         String provider = oauth.getAuthorizedClientRegistrationId();
         var profile = oauth.getPrincipal();
-        var previous = WebUtils.getCookie(request, AuthController.REFRESH_COOKIE);
-        String existing = previous == null ? null : previous.getValue();
+        String name = displayName(profile.getAttributes());
         String next = (String) request.getAttribute(SocialAuthorizationRequests.NEXT);
+        if ("naver".equals(provider) || "kakao".equals(provider)) {
+            boolean pending = authorizationRequests.offerConfirmation(request, provider, profile.getName(), name, next);
+            redirect(response, COMPLETE + (pending ? "?confirm=1" : "?error=failed"));
+            return;
+        }
         clearTemporarySession(request, response);
         try {
-            String name = displayName(profile.getAttributes());
-            var grant = provision(provider.toUpperCase(Locale.ROOT), profile.getName(), name, existing);
-            AuthController.writeRefreshCookie(response, grant.refresh(), Duration.between(Instant.now(), grant.expires()), secureCookie);
-            redirect(response, COMPLETE + (next == null || "/home".equals(next) ? "" : "?next=" + next));
+            issueSession(request, response, provider, profile.getName(), name);
+            redirect(response, completion(next));
         } catch (AuthFailure failure) {
             redirect(response, COMPLETE + "?error=failed");
         }
+    }
+
+    AccountChoice accountChoice(HttpServletRequest request) {
+        var confirmation = authorizationRequests.confirmation(request);
+        if (confirmation == null) throw confirmationExpired();
+        return new AccountChoice(confirmation.id(), confirmation.provider(), confirmation.name());
+    }
+
+    AccountDecisionResult decide(HttpServletRequest request, HttpServletResponse response, AccountDecision decision) {
+        if (decision.confirmation_id() == null || decision.confirmed() == null) {
+            throw new AuthFailure(422, "INVALID_INPUT", "계정 확인 선택을 다시 확인해 주세요.");
+        }
+        var confirmation = authorizationRequests.consumeConfirmation(request, decision.confirmation_id());
+        if (confirmation == null) throw confirmationExpired();
+        if (!decision.confirmed()) {
+            return new AccountDecisionResult(SocialProviders.AUTH + "/" + confirmation.provider()
+                + "/login?reauthenticate=true&return_to=" + confirmation.next());
+        }
+        issueSession(request, response, confirmation.provider(), confirmation.subject(), confirmation.name());
+        return new AccountDecisionResult(completion(confirmation.next()));
+    }
+
+    private static AuthFailure confirmationExpired() {
+        return new AuthFailure(409, "SOCIAL_CONFIRMATION_EXPIRED", "계정 확인 시간이 만료되었습니다. 다시 로그인해 주세요.");
+    }
+
+    private void issueSession(HttpServletRequest request, HttpServletResponse response, String provider, String subject,
+            String name) {
+        var previous = WebUtils.getCookie(request, AuthController.REFRESH_COOKIE);
+        String existing = previous == null ? null : previous.getValue();
+        var grant = provision(provider.toUpperCase(Locale.ROOT), subject, name, existing);
+        AuthController.writeRefreshCookie(response, grant.refresh(), Duration.between(Instant.now(), grant.expires()), secureCookie);
+    }
+
+    private static String completion(String next) {
+        return COMPLETE + (next == null || "/home".equals(next) ? "" : "?next=" + next);
     }
 
     private EmailAuthService.Grant provision(String provider, String subject, String name, String previous) {
@@ -176,9 +223,7 @@ class SocialAuth {
     }
 
     private void clearTemporarySession(HttpServletRequest request, HttpServletResponse response) {
-        if (request.getAttribute(SocialAuthorizationRequests.NEXT) == null) return;
-        var session = request.getSession(false);
-        if (session != null) session.invalidate();
+        if (!authorizationRequests.closeExchange(request)) return;
         response.addHeader(HttpHeaders.SET_COOKIE, ResponseCookie.from(TEMP_COOKIE, "")
             .path(SocialProviders.AUTH).httpOnly(true).secure(secureCookie).sameSite("Lax")
             .maxAge(Duration.ZERO).build().toString());
