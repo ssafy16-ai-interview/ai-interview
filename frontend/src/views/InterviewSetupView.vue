@@ -8,6 +8,7 @@ import { EmailAuthError } from '../features/auth/emailApi'
 import { usePreviewAuth } from '../features/auth/preview'
 import { createMicCheck, levelPercent, watchAudioLevel, type MicCheck } from '../features/interview/audioLevel'
 import { previewScenarios } from '../features/interview/capture'
+import { faceFitMessages, type FaceFit } from '../features/interview/faceGuide'
 import { analyzeOriginal } from '../features/interview/liveVision'
 import { activeDeviceId, useDeviceList } from '../features/interview/mediaDevices'
 import { checkRecordedVideo, MAX_MP4_MIB } from '../features/interview/recordedVideo'
@@ -112,6 +113,9 @@ function selectedDevice(device: keyof typeof deviceLabels) {
 function chooseDevice(device: keyof typeof deviceLabels, event: Event) {
   void practice.chooseDevice(device, (event.target as HTMLSelectElement).value)
 }
+
+// 미리보기 얼굴 위치. 판정이 바뀔 때만 문장이 바뀌어 화면 읽기 도구가 자주 읽지 않는다.
+const faceFit = ref<FaceFit | null>(null)
 
 // 마이크 소리 크기와 점검 결과. 마이크를 바꾸면 처음부터 다시 듣는다.
 const micLevel = ref(0)
@@ -463,10 +467,13 @@ async function cancelPending() {
       </section>
       <section v-else class="panel setup-camera" aria-labelledby="device-check-heading">
         <h2 id="device-check-heading">카메라·마이크 점검</h2>
-        <CameraPreview :stream="practice.stream" guide>
+        <CameraPreview :stream="practice.stream" guide @fit="faceFit = $event">
           <template #title>연습 전 미리보기</template>
         </CameraPreview>
-        <p v-if="practice.stream" class="muted setup-framing">점선 안에 얼굴이, 화면 아래쪽에 양손이 보이게 앉아 주세요.</p>
+        <div v-if="practice.stream" class="setup-framing">
+          <p class="muted">점선 안에 얼굴이, 화면 아래쪽에 양손이 보이게 앉아 주세요.</p>
+          <p class="face-fit" :class="faceFit && (faceFit === 'inside' ? 'is-inside' : 'is-outside')" role="status">{{ faceFit ? faceFitMessages[faceFit] : '' }}</p>
+        </div>
         <p v-if="!recorderAvailable" class="form-error" role="alert">이 브라우저에서는 녹화를 지원하지 않아요.</p>
         <div v-for="(label, device) in deviceLabels" :key="device" class="setup-device">
           <div>
