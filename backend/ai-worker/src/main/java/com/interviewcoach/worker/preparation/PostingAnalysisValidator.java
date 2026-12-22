@@ -7,7 +7,9 @@ import com.interviewcoach.worker.preparation.PostingAnalysisMessages.Result;
 import com.interviewcoach.worker.preparation.QuestionPlan.Type;
 import java.text.Normalizer;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.EnumMap;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
@@ -49,7 +51,10 @@ final class PostingAnalysisValidator {
     /** 지원자 경험을 이미 아는 것처럼 묻는 말. "경험이 있다면"처럼 조건으로 묻는 말은 잡지 않는다. */
     private static final Pattern PRESUPPOSES = Pattern.compile(
         "셨(는데|다고|던|을\\s*때|던데|다면서)|(이력서|자기소개서|자소서|경력\\s*기술서|포트폴리오)(에|에서|를|의|상)"
-            + "|(말씀|언급|기재|작성)하신|적으신|쓰신|적어\\s*주신");
+            + "|(말씀|언급|기재|작성)하신|적으신|쓰신|적어\\s*주신"
+            // "~해결했다고 하는데", "~경험이 있다고 했는데"처럼 지원자의 경험을 들은 사실로 단정하는 말.
+            // "~한 경험이 있다면"처럼 조건으로 묻는 것은 전제가 아니다.
+            + "|[다라]고\\s*(하는데|했는데|하던데|들었|알고\\s*있|봤는데|나와\\s*있)");
     private static final Pattern CONTACT = Pattern.compile(
         "(?i)https?://|www\\.|[\\p{L}\\p{N}._%+-]+@[\\p{L}\\p{N}.-]+\\.[\\p{L}]{2,}|\\d{2,4}-\\d{3,4}-\\d{4}");
     private static final Pattern DIGITS = Pattern.compile("\\d+");
@@ -89,14 +94,23 @@ final class PostingAnalysisValidator {
 
     static Result validate(Raw raw, String requestedRole, String company, String postingInput, String resume,
                            boolean hasImages, QuestionPlan plan, String model, String promptVersion) {
-        if (raw == null) return Result.failed("EMPTY_RESPONSE");
+        return select(screen(raw, requestedRole, company, postingInput, resume, hasImages, plan, model, promptVersion),
+            plan, null);
+    }
+
+    /** 코드 검사만 한다(개수는 맞추지 않는다). 검토 단계가 이 후보를 받는다. */
+    static Screened screen(Raw raw, String requestedRole, String company, String postingInput, String resume,
+                           boolean hasImages, QuestionPlan plan, String model, String promptVersion) {
+        if (raw == null) return new Screened(Result.failed("EMPTY_RESPONSE"), List.of());
         String transcribed = hasImages ? clean(raw.posting_text()) : "";
-        if (hasImages && transcribed.isEmpty()) return Result.failed("EMPTY_POSTING");
+        if (hasImages && transcribed.isEmpty()) return new Screened(Result.failed("EMPTY_POSTING"), List.of());
         if (transcribed.length() > TEXT_LIMIT) transcribed = transcribed.substring(0, TEXT_LIMIT);
         String posting = normalize(Objects.requireNonNullElse(postingInput, "") + "\n" + transcribed);
         String requested = Objects.requireNonNullElse(requestedRole, "").strip();
         String companyName = Objects.requireNonNullElse(company, "").strip();
-        if (posting.isEmpty() && requested.isEmpty() && companyName.isEmpty()) return Result.failed("EMPTY_POSTING");
+        if (posting.isEmpty() && requested.isEmpty() && companyName.isEmpty()) {
+            return new Screened(Result.failed("EMPTY_POSTING"), List.of());
+        }
         String resumeText = Objects.requireNonNullElse(resume, "").strip();
         String resumeNormalized = normalize(resumeText);
 
@@ -130,12 +144,10 @@ final class PostingAnalysisValidator {
 
         Context context = new Context(posting, normalize(companyName), posting + resumeNormalized
             + normalize(companyName) + normalize(role), resumeText, resumeNormalized);
-        Map<Type, List<Question>> byType = new EnumMap<>(Type.class);
-        List<Question> spare = new ArrayList<>();
+        List<Question> candidates = new ArrayList<>();
         Map<String, Integer> reasons = new TreeMap<>();
         Set<String> asked = new LinkedHashSet<>();
         int droppedQuestions = 0;
-        int kept = 0;
         for (Question q : nonNull(raw.questions())) {
             Type type = typeOf(q, plan);
             Check check = type == null ? new Check(null, "type") : check(q, type, context);
@@ -146,27 +158,96 @@ final class PostingAnalysisValidator {
                 reasons.merge(reason, 1, Integer::sum);
                 continue;
             }
-            if (byType.getOrDefault(type, List.of()).size() >= plan.quota(type)) {
-                spare.add(check.question());
-                continue;
-            }
-            byType.computeIfAbsent(type, ignored -> new ArrayList<>()).add(check.question());
-            kept++;
+            candidates.add(check.question());
         }
-        // 어떤 유형이 검증에서 모자라면, 모델에 더 달라고 한 몫(다른 유형 포함)으로 요청한 개수까지 채운다
-        for (Question extra : spare) {
-            if (kept < plan.count()) {
-                byType.computeIfAbsent(Type.of(extra.type()), ignored -> new ArrayList<>()).add(extra);
-                kept++;
-            } else {
-                droppedQuestions++;
-                reasons.merge("over_quota", 1, Integer::sum);
+        return new Screened(new Result("OK", null, transcribed, List.copyOf(roles), role, requirements, List.of(),
+            droppedRequirements, droppedQuestions, model, promptVersion, Map.copyOf(reasons)), candidates);
+    }
+
+    /**
+     * 코드 검사를 통과한 후보와 나머지 결과. 아직 개수를 맞추지 않았다({@link #select}).
+     * failure 가 있으면 그 결과(FAILED)를 그대로 돌려준다.
+     */
+    record Screened(Result base, List<Question> candidates) {
+        boolean failed() {
+            return !"OK".equals(base.status());
+        }
+    }
+
+    /**
+     * 유형별 개수를 맞춰 고른다. ranking 이 있으면(LLM 검토) 점수가 높은 것부터, 없으면 모델이 준 순서대로.
+     * <ol>
+     * <li>검토를 통과한 후보로 유형별 몫을 채운다.</li>
+     * <li>몫이 모자란 유형은 검토가 뺐지만 코드 검사는 통과한 같은 유형 후보로 채운다. 겹침(distinct)으로 빠진 후보는
+     *     그 유형이 하나도 없을 때만 쓴다(유형이 통째로 사라지지 않게, 그러면서 중복은 되도록 피한다).</li>
+     * <li>그래도 요청 수보다 적으면 남은 후보(다른 유형 포함, 검토 통과 → 검토가 뺀 것 순)로 채운다.</li>
+     * </ol>
+     * 검토가 무례(respectful)로 뺀 후보는 다시 채우기에 쓰지 않는다. 유형이 비거나 개수가 모자라도 그대로 둔다.
+     * 끝내 모자라면 그대로 두고, 화면이 요청 수와 비교해 「N개 중 M개」로 알린다.
+     */
+    static Result select(Screened screened, QuestionPlan plan, QuestionReview.Ranking ranking) {
+        if (screened.failed()) return screened.base();
+        Result base = screened.base();
+        List<Question> all = screened.candidates();
+        List<Integer> passed = new ArrayList<>();
+        List<Integer> rejected = new ArrayList<>();
+        for (int i = 0; i < all.size(); i++) {
+            if (ranking == null || !ranking.rejected(i)) passed.add(i);
+            else if (!"respectful".equals(ranking.rejectReason(i))) rejected.add(i);
+        }
+        if (ranking != null) {
+            Comparator<Integer> byScore = (a, b) -> Integer.compare(ranking.score(b), ranking.score(a));
+            passed.sort(byScore);
+            // 겹침으로 빠진 후보는 맨 뒤
+            rejected.sort(Comparator.comparing((Integer i) -> overlap(ranking, i)).thenComparing(byScore));
+        }
+        Map<Type, List<Integer>> byType = new EnumMap<>(Type.class);
+        Set<Integer> used = new HashSet<>();
+        // 1. 검토 통과 후보로 유형별 몫
+        for (int i : passed) {
+            Type type = Type.of(all.get(i).type());
+            if (have(byType, type) < plan.quota(type)) take(byType, used, type, i);
+        }
+        // 2. 모자란 유형은 검토가 뺀 같은 유형 후보로
+        for (int i : rejected) {
+            Type type = Type.of(all.get(i).type());
+            if (have(byType, type) < plan.quota(type) && (!overlap(ranking, i) || have(byType, type) == 0)) {
+                take(byType, used, type, i);
             }
+        }
+        // 3. 요청 수까지 남은 후보로(검토 통과 → 검토가 뺀 것, 겹침은 빼고)
+        for (List<Integer> pool : List.of(passed, rejected)) {
+            for (int i : pool) {
+                if (used.size() >= plan.count()) break;
+                if (!used.contains(i) && !overlap(ranking, i)) take(byType, used, Type.of(all.get(i).type()), i);
+            }
+        }
+        Map<String, Integer> reasons = new TreeMap<>(base.drop_reasons());
+        int dropped = base.dropped_questions();
+        for (int i = 0; i < all.size(); i++) {
+            if (used.contains(i)) continue;
+            dropped++;
+            boolean byReview = ranking != null && ranking.rejected(i);
+            reasons.merge(byReview ? "review_" + ranking.rejectReason(i) : "over_quota", 1, Integer::sum);
         }
         List<Question> questions = new ArrayList<>();
-        byType.values().forEach(questions::addAll);
-        return new Result("OK", null, transcribed, List.copyOf(roles), role, requirements, questions,
-            droppedRequirements, droppedQuestions, model, promptVersion, Map.copyOf(reasons));
+        byType.values().forEach(list -> list.forEach(i -> questions.add(all.get(i))));
+        return new Result("OK", null, base.posting_text(), base.roles(), base.role(), base.requirements(), questions,
+            base.dropped_requirements(), dropped, base.model(), base.prompt_version(), Map.copyOf(reasons));
+    }
+
+    private static int have(Map<Type, List<Integer>> byType, Type type) {
+        return byType.getOrDefault(type, List.of()).size();
+    }
+
+    private static void take(Map<Type, List<Integer>> byType, Set<Integer> used, Type type, int i) {
+        byType.computeIfAbsent(type, ignored -> new ArrayList<>()).add(i);
+        used.add(i);
+    }
+
+    /** 검토가 다른 후보와 겹친다고 뺀 후보. */
+    private static boolean overlap(QuestionReview.Ranking ranking, int i) {
+        return ranking != null && ranking.rejected(i) && "distinct".equals(ranking.rejectReason(i));
     }
 
     /** 고른 유형이 하나뿐이면 유형 꼬리표가 없어도 그 유형으로 본다(v1 프롬프트 출력). 고르지 않은 유형은 null. */

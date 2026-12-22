@@ -12,7 +12,7 @@ import { pastedImage } from '../features/interview/pastedImage'
 import {
   AI_ANALYSIS_NOTICE, AI_ANALYSIS_WAITING, IMAGE_QUESTION_COUNT_MAX, QUESTION_COUNT_MAX, QUESTION_COUNT_MIN, QUESTION_TYPES,
   analysisFallbackReason, chooseRole, groupQuestions, mergePostingText, nextQuestionIndex, plannedQuestionCount,
-  drawQuestion, postingReader, questionShortfall, remainingQuestions, typeSummary, type PostingQuestion,
+  drawQuestion, postingReader, questionShortfall, remainingQuestions, reviewNotice, typeSummary, type PostingQuestion,
 } from '../features/interview/postingAnalysis'
 import { readLlmConsent, recordLlmConsent, type LlmConsent } from '../features/interview/llmConsent'
 import { useInterviewPractice } from '../features/interview/practice'
@@ -86,6 +86,7 @@ const shortfall = computed(() => analysis.value?.requested_count
   ? questionShortfall(analysis.value.requested_count, analysis.value.planned_count ?? analysis.value.requested_count,
     analysis.value.questions.length)
   : '')
+const reviewed = computed(() => reviewNotice(analysis.value?.review_status))
 const practiced = (question: PostingQuestion) => practice.practicedQuestions.includes(question.question)
 
 function clearInput() {
@@ -494,6 +495,7 @@ function proceed(role: string, question = '', hidden = false) {
         </div>
         <fieldset v-else-if="aiQuestions.length" class="preparation-questions">
           <legend><h3>질문 고르기</h3></legend>
+          <p v-if="reviewed" class="muted">{{ reviewed }}</p>
           <p v-if="shortfall" class="muted" role="status">{{ shortfall }}</p>
           <div v-for="group in questionGroups" :key="group.type" class="preparation-question-group" role="group"
             :aria-labelledby="`question-group-${group.type}`">
