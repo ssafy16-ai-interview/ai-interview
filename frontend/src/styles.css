@@ -119,26 +119,25 @@ button { cursor: pointer; }
 .setup-device p { margin-top: 0; }
 .device-recovery { display: grid; gap: 8px; padding: 14px 16px; border-left: 3px solid var(--brand); border-radius: 6px; background: var(--mint); }
 .device-recovery .actions { margin-top: 4px; }
-.setup-framing { display: grid; gap: 4px; font-size: .9rem; }
-.face-fit.is-inside { color: var(--brand); font-weight: 700; }
-.face-fit.is-inside::before { content: '✓ '; }
-.face-fit.is-outside { color: #8a4b00; font-weight: 700; }
+.setup-framing { display: grid; gap: 8px; justify-items: start; font-size: .9rem; }
+.face-fit:empty { display: none; }
 .setup-device-choice, .mic-check { grid-column: 1 / -1; }
 .setup-device-choice { gap: 4px; }
 .setup-device-choice span { font-size: .9rem; }
-.mic-check { display: grid; gap: 6px; }
-.mic-meter { block-size: 10px; overflow: hidden; border-radius: 5px; background: var(--soft); box-shadow: inset 0 0 0 1px var(--border); }
-.mic-meter span { display: block; block-size: 100%; inline-size: 0; background: var(--brand); transition: inline-size 90ms linear; }
-.mic-check-state { font-size: .9rem; color: var(--muted); }
-.mic-check-state.is-heard { color: var(--brand); font-weight: 700; }
-.mic-check-state.is-heard::before { content: '✓ '; }
-.mic-check-state.is-silent { color: #8a4b00; font-weight: 700; }
-.setup-permission-hint.is-on, .silence-warning.is-on { padding: 10px 14px; border-left: 3px solid #b26b00; border-radius: 6px; background: #fff4e0; color: #5c3600; font-weight: 600; }
+.mic-check { display: grid; gap: 8px; }
+.mic-check-state:empty { display: none; }
+/* 소리 크기 막대. 세로 금(--speech-at)을 넘으면 말소리로 세고 막대가 초록이 된다. */
+.mic-meter { position: relative; block-size: 14px; overflow: hidden; border-radius: 7px; background: var(--soft); box-shadow: inset 0 0 0 1px var(--border); }
+.mic-meter span { display: block; block-size: 100%; inline-size: 0; background: #a3aca2; transition: inline-size 90ms linear, background-color 90ms linear; }
+.mic-meter.is-speech span { background: #2f7a4f; }
+.mic-meter::after { content: ''; position: absolute; inset-block: 2px; inset-inline-start: var(--speech-at, 42%); inline-size: 2px; border-radius: 1px; background: var(--ink); opacity: .35; }
+.setup-permission-hint.is-on { padding: 10px 14px; border-left: 3px solid #b26b00; border-radius: 6px; background: #fff4e0; color: #5c3600; font-weight: 600; }
 .camera-guide { position: absolute; inset: 0; display: grid; justify-items: center; pointer-events: none; }
 .camera-guide span { margin-top: 6%; inline-size: 18%; block-size: 62%; border: 2px dashed rgb(255 255 255 / .75); border-radius: 50%; filter: drop-shadow(0 0 2px rgb(0 0 0 / .55)); transition: border-color .2s; }
-/* 얼굴 위치 판정. 색은 보조이고 같은 내용을 .face-fit 문장으로 준다. */
-.camera-guide.is-inside span { border: 3px dashed rgb(110 231 150); }
-.camera-guide.is-outside span { border: 3px dashed rgb(255 92 92); }
+/* 얼굴 위치 판정. 색은 보조이고 같은 내용을 .face-fit 상태 표시(아이콘·문장)로 준다. */
+.camera-guide.is-good span { border: 3px dashed rgb(110 231 150); }
+.camera-guide.is-fix span { border: 3px dashed rgb(255 190 80); }
+.camera-guide.is-bad span { border: 3px dashed rgb(255 92 92); }
 @media (prefers-reduced-motion: reduce) {
   .mic-meter span, .camera-guide span { transition: none; }
 }

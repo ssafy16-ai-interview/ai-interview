@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref, useTemplateRef, watch } from 'vue'
 import type { FaceFinder } from '../features/interview/faceDetector'
-import { createSettledFit, DETECT_INTERVAL_MS, faceToView, judgeFace, type FaceFit } from '../features/interview/faceGuide'
+import { createSettledFit, DETECT_INTERVAL_MS, faceFitTones, faceToView, judgeFace, type FaceFit } from '../features/interview/faceGuide'
 
 const props = defineProps<{ stream: MediaStream | null; hidden?: boolean; guide?: boolean }>()
 // 점선 안내가 있을 때만 얼굴 위치 판정을 알린다. null이면 판정 전이거나 검출을 쓸 수 없다.
@@ -71,7 +71,7 @@ watch(() => props.guide ? video.value : null, (element, _, onCleanup) => {
   <div class="camera-preview">
     <video v-if="stream && !hidden" ref="video" autoplay muted playsinline aria-label="웹캠 미리보기"></video>
     <!-- 자리 잡기 안내선. 얼굴 위치 판정은 색으로만 보이고, 같은 내용을 화면 밖 문장(fit 이벤트)으로 따로 준다. -->
-    <div v-if="guide && stream && !hidden" class="camera-guide" :class="fit && (fit === 'inside' ? 'is-inside' : 'is-outside')" aria-hidden="true">
+    <div v-if="guide && stream && !hidden" class="camera-guide" :class="fit && `is-${faceFitTones[fit]}`" aria-hidden="true">
       <span ref="guideShape"></span>
     </div>
     <div v-if="!stream || hidden" class="camera-preview-copy">

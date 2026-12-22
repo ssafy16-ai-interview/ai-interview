@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
-  CENTER_LIMIT, FIT_HOLD_MS, HEAD_LIFT, MAX_FACE_RATIO, MIN_FACE_RATIO, createSettledFit, faceFitMessages, faceToView, judgeFace,
+  CENTER_LIMIT, FIT_HOLD_MS, HEAD_LIFT, MAX_FACE_RATIO, MIN_FACE_RATIO, createSettledFit, faceFitMessages, faceFitTones, faceToView, judgeFace,
 } from '../src/features/interview/faceGuide.ts'
 
 // 설정 화면 미리보기(가로:세로 2.08)에 styles.css의 점선 타원(가로 18%, 세로 62%, 위 여백은 폭의 6%)을 놓은 모양
@@ -97,6 +97,13 @@ test('every judgement has its own sentence so the state is not told by color alo
   const sentences = Object.values(faceFitMessages)
   assert.equal(sentences.length, 5)
   assert.equal(new Set(sentences).size, 5)
-  assert.match(faceFitMessages.inside, /점선 안/)
+  assert.match(faceFitMessages.inside, /유지해 주세요/)
   assert.match(faceFitMessages.missing, /보이지 않/)
+})
+
+test('the guide is green only inside, amber when a small move fixes it and red when no face is seen', () => {
+  assert.deepEqual(Object.keys(faceFitTones).sort(), Object.keys(faceFitMessages).sort())
+  assert.equal(faceFitTones.inside, 'good')
+  for (const fit of ['off-center', 'too-far', 'too-close']) assert.equal(faceFitTones[fit], 'fix')
+  assert.equal(faceFitTones.missing, 'bad')
 })
