@@ -103,7 +103,9 @@ HAND_METRICS = {"HAND_NEAR_FACE", "HAIR_TOUCH", "GLASSES_TOUCH"}
 
 
 def _valid_intervals(t: list[float], valid: list[bool], frame_s: float) -> list[list[int]]:
-    # 한 프레임짜리 틈은 잇는다(관측 구간을 잘게 쪼개지 않게)
+    # 한 프레임짜리 틈은 잇는다(관측 구간을 잘게 쪼개지 않게). 프레임이 오지 않은 1초 이하 틈도 잇는다
+    # (행동 구간과 같은 기준). 대신 유효 fps 가 실제 도착 fps 로 내려가 LOW_FPS 가 붙는다
+    # 얼굴을 못 찾은 행은 관측 못 함이라 잇지 않는다.
     return [[to_ms(s.start_s), to_ms(s.end_s)]
             for s in br.to_segments(t, valid, frame_s, gap_s=frame_s * 1.5, min_s=0.0)]
 

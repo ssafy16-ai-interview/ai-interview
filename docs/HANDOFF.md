@@ -64,6 +64,7 @@ bash scripts/check.sh
 
 ## 알려진 약점과 위험
 
+- 실시간 촬영 프레임 누락(12-21 리허설 라운드 a251b8ac): 브라우저는 JPEG 인코딩 중이거나 WebSocket 버퍼가 512KB를 넘으면 프레임을 건너뛰어, 16초 뒤부터 약 2fps로만 왔다. 원인(vision 처리 지연인지)은 미확인. 비언어 규칙은 1초 이하 빈 틈을 잇게 고쳤지만(ai-02-behavior.md 9차) 고개 젓기·몸 흔들림은 2fps로 잡기 어렵다
 - MEDIA-02 프레임 빠짐(12-22): 12-21 리허설에서 녹화 16초 뒤 분석 프레임이 약 2fps로 줄었다. 바쁜 메인 스레드의 `toBlob` 지연은 로컬에서 재현하고 워커로 고쳤지만, 리허설 PC의 실제 원인(메인 스레드 부하·네트워크·서버)은 미확인이다. 다음 리허설에서 라운드 품질의 유효 fps와 `FRAME_DROPPED`를 다시 보고, 그래도 빠지면 vision에 프레임별 처리 시간·도착 지연 로그를 더한다
 - ENV-01의 실행 증거와 미확인 항목은 `docs/research/env-01-versions.md`에 기록한다. 인증과 10개 화면 연결은 각각 AUTH-01과 FE-01 범위다.
 - 일반 이메일 계정은 MySQL에 저장하며 새로고침 후 refresh 쿠키로 복구한다. 실험용 계정은 Vite 개발 모드에서 연결하는 별도 미리보기다. 실제 소셜 로그인, 비밀번호 재설정 및 서버 면접 기록은 후속이다.
@@ -107,7 +108,8 @@ bash scripts/check.sh
    - 7차: 실시간 JPEG 경로로 녹화 후 남는 비전 처리 0.012초
    - 남은 것: 실제 5분 답변으로 LLM 시간 재기, MEDIA-02에서 실제 브라우저로 다시 확인
 5. vision-api(12-07): `vision/app/main.py` FastAPI + `vision/Dockerfile`. 녹화 중 프레임 WebSocket 수신 → 실시간 MediaPipe 추론 → 종료 시 ObservationBatch 를 api `POST /internal/v1/rounds/{id}/observations` 로 전송. 입장권 형식(HMAC, `app/service/ticket.py`), 내부 API Bearer 토큰, rotation_deg 방향은 12-07 `DECISIONS.md`에 결정으로 올렸다. 음성은 같은 WebSocket의 PCM으로 받아 20초 조각 전사 후 `POST /internal/v1/rounds/{id}/transcripts`로 보낸다(12-21 갱신). 저장 MP4 경로는 `app/service/recorded.py`·`progressive.py`
-5-1. AI-02: 기록은 `docs/research/ai-02-behavior.md` 1~5차. 규칙은 서비스 코드 `vision/app/`으로 옮겼다(`observe()` → ObservationBatch events·quality).
+5-1. AI-02: 기록은 `docs/research/ai-02-behavior.md` 1~5차·9차. 규칙은 서비스 코드 `vision/app/`으로 옮겼다(`observe()` → ObservationBatch events·quality).
+   - 12-21 9차: 실시간 촬영에서 프레임이 빠지면(리허설은 16초 뒤 약 2fps) 행동 구간이 안 만들어지던 것을 고쳤다. 행이 없는 1초 [임시] 이하 틈은 잇는다(`rules.DROPPED_GAP_S`). 연속 입력 결과는 같다. 프레임이 왜 빠졌는지(vision 처리 지연 또는 브라우저)는 미확인이다
    - 남은 것:
      - 대본 촬영 2종(머리·안경 만지기, 몸 흔들림). 공개 데이터를 찾았지만 없다(5차). 촬영 안내와 평가 도구 `label_eval.py` 는 준비됨(7차)
      - `review.csv` 사람 검수
