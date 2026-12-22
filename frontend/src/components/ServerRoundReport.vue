@@ -7,11 +7,13 @@ import AnswerTranscript from './AnswerTranscript.vue'
 import AppDialog from './AppDialog.vue'
 import BehaviorScenePreview from './BehaviorScenePreview.vue'
 import LanguageImprovementCard from './LanguageImprovementCard.vue'
+import OverallScoreGauge from './OverallScoreGauge.vue'
 import ReportChat from './ReportChat.vue'
 import { STATUS_POLL_LIMIT_MS } from '../features/interview/analysisProgress'
 import { describeChange, formatChangeDifference, formatChangeValue, nonverbalChangeRow, secondsOf, type ChangeRow } from '../features/interview/changeSummary'
 import { openPlayback, sessionApi, type FollowupStatus, type NewRoundInput, type PreviousAnswerComparison, type RoundStatus, type ReportItem, type ServerReport, type SpeechMetrics, type TranscriptSpan } from '../features/interview/sessionApi'
 import { behaviorSceneOf, citedSpanIds, replayStartSeconds, transcriptEvidenceOf } from '../features/report/languageEvidence'
+import { comparablePreviousScore, nonverbalNote, overallScoreOf } from '../features/report/overallScore'
 
 const props = defineProps<{ nonverbal?: boolean }>()
 const route = useRoute()
@@ -22,6 +24,8 @@ const status = ref<RoundStatus>()
 const transcriptSpans = ref<TranscriptSpan[]>([])
 const speechMetrics = ref<SpeechMetrics | null>(null)
 const previousAnswer = ref<PreviousAnswerComparison | null>(null)
+// 전사(말하기 지표) 응답을 받은 뒤에만 종합 점수를 그린다. 먼저 그리면 전달력이 빠진 점수가 잠깐 보인다.
+const transcriptSettled = ref(false)
 const speechNumber = new Intl.NumberFormat('ko-KR', { maximumFractionDigits: 1 })
 const answerDate = new Intl.DateTimeFormat('ko-KR', { dateStyle: 'medium' })
 const comparisonRows = computed((): ChangeRow[] => {
@@ -58,6 +62,12 @@ const nonverbalItems = computed(() => report.value?.items.filter(item =>
 // 언어 고칠 점은 저장 순서(priority) 그대로 보인다. 프롬프트가 중요도 내림차순을 보장하지 않아 순위를 붙이지 않는다.
 const verbalItems = computed(() => report.value?.items.filter(item => item.category === 'VERBAL') ?? [])
 const citedSpans = computed(() => citedSpanIds(verbalItems.value))
+// 종합 점수(C-47): 서버가 검증해 저장한 항목별 판정 + 전사 말하기 지표. 판정이 없는 옛 보고서는 숨긴다.
+const overallScore = computed(() => mockReport.value || !transcriptSettled.value ? null
+  : overallScoreOf(report.value?.rubric_verdicts, speechMetrics.value))
+const previousOverallScore = computed(() =>
+  comparablePreviousScore(report.value?.versions?.rubric, overallScore.value, previousAnswer.value))
+const overallNonverbalNote = computed(() => nonverbalNote(report.value?.items ?? []))
 const answerTranscript = ref<InstanceType<typeof AnswerTranscript>>()
 const mediaPanel = ref<HTMLElement>()
 const fullPlayer = ref<HTMLVideoElement>()
@@ -247,6 +257,7 @@ watch(() => [route.params.sessionId, route.params.roundNumber, refresh.value], a
   transcriptSpans.value = []
   speechMetrics.value = null
   previousAnswer.value = null
+  transcriptSettled.value = false
   followupStatus.value = undefined
   activeSession.value = false
   actionError.value = ''
@@ -288,6 +299,7 @@ watch(() => [route.params.sessionId, route.params.roundNumber, refresh.value], a
                 previousAnswer.value = null
               }
             }
+            if (active) transcriptSettled.value = true
           }
           // 지표 비교는 READY 뒤에 ai-worker 가 붙인다. 아직 없으면 한 번만 다시 받는다.
           if (snapshot.status === 'READY' && !mockReport.value && !comparisonRefetched
@@ -346,6 +358,8 @@ watch(() => [route.params.sessionId, route.params.roundNumber, refresh.value], a
           </section>
           <template v-else-if="!props.nonverbal">
             <p v-if="mockReport" class="preview-note">모의 분석 결과입니다. 실제 답변을 전사하거나 평가한 결과는 아니에요.</p>
+            <OverallScoreGauge v-if="overallScore" :result="overallScore" :previous="previousOverallScore"
+              :nonverbal-note="overallNonverbalNote" :nonverbal-to="feedbackLink(true)" />
             <section class="panel"><h2>종합 피드백</h2><p>{{ report.summary }}</p></section>
             <section v-if="verbalItems.length" class="panel" aria-labelledby="improvements-heading">
               <h2 id="improvements-heading">고칠 점</h2>
