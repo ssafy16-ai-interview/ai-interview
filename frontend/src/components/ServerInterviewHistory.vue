@@ -67,7 +67,7 @@ async function load(append = false) {
     entries.value = append ? [...entries.value, ...page.items] : page.items
     cursor.value = page.next_cursor
   } catch {
-    if (request === generation) error.value = '면접 기록을 불러오지 못했어요.'
+    if (request === generation) error.value = '기록을 불러오지 못했어요. 새로고침해 주세요.'
   } finally {
     if (request === generation) busy.value = false
   }
@@ -145,7 +145,7 @@ function change(key: 'from' | 'to' | 'status', event: Event) {
   <div class="page">
     <div class="page-heading"><h1>{{ sessionId ? '면접 기록 상세' : '내 면접 기록' }}</h1></div>
     <div v-if="detail?.status === 'COMPLETED' && route.query.completed === '1'" class="preview-note completion-note">
-      <p>면접을 마쳤어요. 저장한 답변과 피드백을 다시 확인할 수 있어요.</p>
+      <p>면접을 마쳤어요.</p>
       <AppButton :to="{ name: 'practice-preparation' }">새 면접 시작</AppButton>
     </div>
     <section v-if="!sessionId" class="panel history-filters" aria-label="면접 기록 필터">
@@ -159,7 +159,7 @@ function change(key: 'from' | 'to' | 'status', event: Event) {
       </label>
     </section>
     <p v-if="error" class="form-error" role="alert">{{ error }}</p>
-    <p v-if="busy" class="muted" role="status">기록을 불러오는 중이에요.</p>
+    <p v-if="busy" class="muted" role="status">불러오는 중이에요.</p>
     <section v-if="detail" class="panel history-session">
       <div v-if="!editing" class="history-session-heading">
         <div>
@@ -172,14 +172,14 @@ function change(key: 'from' | 'to' | 'status', event: Event) {
         </div>
       </div>
       <form v-else class="form interview-notes-form" @submit.prevent="saveNotes">
-        <label class="field"><span>면접 연습 제목 (선택)</span>
+        <label class="field"><span>제목 (선택)</span>
           <input v-model="title" :maxlength="INTERVIEW_TITLE_LIMIT" :placeholder="detail.rounds[0]?.question_text" />
         </label>
         <label class="field"><span>메모 (선택)</span>
           <textarea v-model="memo" :maxlength="INTERVIEW_MEMO_LIMIT" rows="4"></textarea>
         </label>
         <div class="actions">
-          <AppButton type="submit" :disabled="saving">제목·메모 저장</AppButton>
+          <AppButton type="submit" :disabled="saving">저장</AppButton>
           <AppButton :disabled="saving" variant="secondary" @click="editing = false">취소</AppButton>
         </div>
         <p v-if="notesError" class="form-error" role="alert">{{ notesError }}</p>
@@ -204,9 +204,9 @@ function change(key: 'from' | 'to' | 'status', event: Event) {
         <p class="muted">이전 연습 {{ interviewDate.format(new Date(detail.answer_duration_comparison.previous_ended_at)) }}</p>
       </div>
       <AppButton :to="{ name: 'history-session', params: { sessionId: detail.answer_duration_comparison.previous_session_id }, query: route.query }"
-        variant="secondary">이전 연습 확인</AppButton>
+        variant="secondary">이전 연습 보기</AppButton>
     </section>
-    <AppButton v-if="sessionId" :to="{ name: 'history', query: route.query }" variant="secondary">내 면접 기록으로</AppButton>
+    <AppButton v-if="sessionId" :to="{ name: 'history', query: route.query }" variant="secondary">목록으로</AppButton>
     <div v-else class="report-stack history-rows">
       <section v-for="item in entries" :key="item.id" class="panel history-session history-session-heading">
         <div>
@@ -219,18 +219,18 @@ function change(key: 'from' | 'to' | 'status', event: Event) {
           <AppButton variant="danger" @click="askToDelete(item.id)">삭제</AppButton>
         </div>
       </section>
-      <p v-if="!entries.length && !busy && !error" class="muted">조회할 면접 기록이 없어요.</p>
+      <p v-if="!entries.length && !busy && !error" class="muted">{{ from || to || status ? '조건에 맞는 기록이 없어요.' : '아직 기록이 없어요.' }}</p>
       <div class="actions">
         <AppButton v-if="cursor" :disabled="busy" variant="secondary" @click="load(true)">더 보기</AppButton>
         <AppButton v-if="devPreview" :to="{ name: 'history', query: { source: 'preview' } }" variant="secondary">이 브라우저의 미리보기 기록</AppButton>
       </div>
     </div>
     <AppDialog v-model="deleteOpen" title="이 면접 기록을 삭제할까요?">
-      <p>접수 즉시 기록을 볼 수 없게 되고, 저장된 영상과 피드백은 삭제 대상으로 등록돼요.</p>
+      <p>바로 목록에서 사라지고, 영상과 피드백은 차례로 삭제돼요.</p>
       <p v-if="deleteError" class="form-error" role="alert">{{ deleteError }}</p>
       <template #actions>
         <AppButton variant="secondary" :disabled="deleteBusy" @click="deleteOpen = false">취소</AppButton>
-        <AppButton variant="danger" :disabled="deleteBusy" @click="deleteRecord">삭제 요청</AppButton>
+        <AppButton variant="danger" :disabled="deleteBusy" @click="deleteRecord">삭제</AppButton>
       </template>
     </AppDialog>
   </div>

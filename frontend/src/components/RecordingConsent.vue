@@ -13,15 +13,25 @@ const emit = defineEmits<{ change: [event: Event] }>()
 <template>
   <div class="setup-consent">
     <h3>촬영·처리 동의</h3>
-    <p v-if="storesVideo && mockVideo" class="muted">답변 영상과 음성은 개발 서버에 저장됩니다. 분석에는 합성 답변과 모의 피드백을 사용합니다.</p>
-    <p v-else-if="uploadingFile" class="muted">선택한 영상과 음성을 피드백을 위해 분석해요. 언어 평가를 위해 질문, 답변 전사, 말하기 지표를 외부 AI 제공자에 전송해요. 원본은 비공개 Google Cloud Storage에 저장되며 30일 동안 재생할 수 있어요.</p>
-    <p v-else-if="storesVideo" class="muted">답변 영상과 음성은 비공개 Google Cloud Storage에 전송됩니다.
-      촬영 중에는 서비스 분석 서버에서 영상과 음성을 처리해요. 언어 평가를 위해 질문, 답변 전사, 말하기 지표를 외부 AI 제공자에 전송해요.
-      저장한 영상은 30일 동안 재생할 수 있어요.</p>
-    <p v-else class="muted">미리보기 영상과 음성은 현재 탭에서만 재생됩니다.</p>
+    <p v-if="storesVideo && mockVideo" class="muted">영상·음성은 개발 서버에 저장돼요. 분석은 합성 답변과 모의 피드백으로 해요.</p>
+    <ul v-else-if="uploadingFile" class="consent-facts muted">
+      <li>선택한 영상·음성은 피드백용으로 분석</li>
+      <li>원본은 비공개 Google Cloud Storage에 저장, 30일간 재생</li>
+      <li>언어 평가용 질문·답변 전사·말하기 지표는 외부 AI 제공자에 전송</li>
+    </ul>
+    <ul v-else-if="storesVideo" class="consent-facts muted">
+      <li>영상·음성은 비공개 Google Cloud Storage에 저장, 30일간 재생</li>
+      <li>촬영 중 영상·음성은 서비스 분석 서버에서 처리</li>
+      <li>언어 평가용 질문·답변 전사·말하기 지표는 외부 AI 제공자에 전송</li>
+    </ul>
+    <p v-else class="muted">미리보기 영상·음성은 이 탭에서만 재생돼요.</p>
     <label class="consent-choice"><input :checked="checked" type="checkbox" :disabled="disabled" @change="emit('change', $event)">
-      {{ uploadingFile ? '선택한 영상의 저장과 분석에 동의합니다.' : storesVideo
-        ? '답변을 녹화하고 위와 같이 처리하는 데 동의합니다.'
-        : '카메라와 마이크로 답변을 녹화하는 데 동의합니다.' }}</label>
+      {{ uploadingFile ? '영상 저장·분석에 동의해요' : storesVideo
+        ? '위 내용대로 녹화·처리에 동의해요'
+        : '카메라·마이크 녹화에 동의해요' }}</label>
   </div>
 </template>
+
+<style scoped>
+.consent-facts { display: grid; gap: 2px; margin: 0; padding-inline-start: 1.2em; }
+</style>

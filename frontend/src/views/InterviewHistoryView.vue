@@ -94,7 +94,7 @@ async function closeEditor(saved: boolean) {
               <time :datetime="new Date(selected.finishedAt).toISOString()">{{ interviewDate.format(selected.finishedAt) }}</time>
               · 답변 {{ selected.rounds.length }}개 · {{ formatTime(selected.totalSeconds) }}
             </p>
-            <p v-if="notesSaved" class="muted" role="status">제목과 메모를 저장했어요.</p>
+            <p v-if="notesSaved" class="muted" role="status">저장했어요.</p>
           </div>
           <button v-if="!editing" ref="editButton" type="button" class="button button--secondary" @click="editNotes">
             제목·메모 수정
@@ -114,14 +114,14 @@ async function closeEditor(saved: boolean) {
       <p v-else class="muted">이 면접 기록을 찾을 수 없어요.</p>
       <InterviewAnalysis v-if="selected" :session="selected" />
       <div class="actions completion-actions">
-        <AppButton :to="{ name: 'history', query: route.query }" variant="secondary">내 면접 기록으로</AppButton>
-        <AppButton v-if="selected" variant="danger" @click="askToRemove(selected)">이 면접 기록 삭제</AppButton>
+        <AppButton :to="{ name: 'history', query: route.query }" variant="secondary">목록으로</AppButton>
+        <AppButton v-if="selected" variant="danger" @click="askToRemove(selected)">기록 삭제</AppButton>
       </div>
     </template>
     <template v-else>
       <div class="page-heading">
         <h1>내 면접 기록</h1>
-        <p>이 브라우저에 저장한 연습의 질문과 피드백을 다시 볼 수 있어요.</p>
+        <p>이 브라우저에 저장된 연습이에요.</p>
         <AppButton v-if="!isPreview" :to="{ name: 'history' }" variant="secondary">서버 면접 기록</AppButton>
       </div>
       <p v-if="history.unavailable" class="form-error" role="alert">이 브라우저에서 면접 기록을 불러올 수 없어요.</p>
@@ -135,7 +135,7 @@ async function closeEditor(saved: boolean) {
           <AppButton v-if="fromDate || toDate || state" :to="{ name: 'history' }" variant="secondary">필터 초기화</AppButton>
         </section>
         <p v-if="dateError" role="alert" class="form-error">종료 날짜가 시작 날짜보다 앞서 있어요.</p>
-        <p v-else-if="!filteredRecords.length" class="muted">조건과 일치하는 면접 기록이 없어요.</p>
+        <p v-else-if="!filteredRecords.length" class="muted">조건에 맞는 기록이 없어요.</p>
         <section v-for="session in filteredRecords" :key="session.id" class="panel history-session history-list-item">
           <div>
             <h2>{{ interviewTitle(session) }}</h2>
@@ -151,14 +151,13 @@ async function closeEditor(saved: boolean) {
         </section>
       </div>
       <section v-else class="panel">
-        <h2>저장한 면접이 없어요</h2>
-        <p class="muted">첫 면접 연습을 마무리하면 이곳에서 확인할 수 있어요.</p>
+        <h2>아직 기록이 없어요</h2>
         <div class="actions completion-actions"><AppButton :to="{ name: 'practice-preparation' }">면접 연습 시작</AppButton></div>
       </section>
     </template>
     <AppDialog v-model="confirmDelete" title="이 면접 기록을 삭제할까요?">
       <p v-if="deleteTarget"><strong>{{ interviewTitle(deleteTarget) }}</strong></p>
-      <p>이 브라우저에 저장된 이 면접 기록의 모든 답변과 제목·메모가 삭제됩니다.</p>
+      <p>답변과 제목·메모가 모두 지워져요.</p>
       <p v-if="deleteError" role="alert" class="form-error">기록을 삭제하지 못했어요. 다시 시도해 주세요.</p>
       <template #actions>
         <AppButton variant="secondary" @click="confirmDelete = false">취소</AppButton>
