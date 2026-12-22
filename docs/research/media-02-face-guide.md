@@ -19,7 +19,7 @@
 
 | 후보 | 확인한 것 | 판단 |
 | --- | --- | --- |
-| `@mediapipe/tasks-vision` 1.5.0 FaceDetector(BlazeFace short range) | Apache-2.0. JS 166 kB(gzip 50 kB) + wasm 로더 345 kB + wasm 13.8 MB(gzip 3.9 MB) + 모델 230 kB. 운영 CSP(`script-src 'self' 'wasm-unsafe-eval'`, `connect-src 'self'`) 그대로 위반 0건. 로더는 같은 출처 `<script>`를 붙이고 `eval`·`new Function`은 없음 | **채택.** vision 서버 FaceLandmarker의 얼굴 찾기 단계와 같은 BlazeFace 계열이라, 여기서 못 찾는 얼굴은 서버도 놓칠 가능성이 크다 |
+| `@mediapipe/tasks-vision` 1.5.0 FaceDetector(BlazeFace short range) | 패키지 Apache-2.0(모델 파일 라이선스는 모델 카드 미확인). JS 166 kB(gzip 50 kB) + wasm 로더 345 kB + wasm 13.8 MB(gzip 3.9 MB) + 모델 230 kB. 운영 CSP(`script-src 'self' 'wasm-unsafe-eval'`, `connect-src 'self'`) 그대로 위반 0건. 로더는 같은 출처 `<script>`를 붙이고 `eval`·`new Function`은 없음 | **채택.** vision 서버 FaceLandmarker의 얼굴 찾기 단계와 같은 BlazeFace 계열이라, 여기서 못 찾는 얼굴은 서버도 놓칠 가능성이 크다 |
 | Chrome `FaceDetector`(Shape Detection API) | Windows Chrome 158 헤드리스에서 `typeof FaceDetector === 'undefined'`(기본 꺼짐) | 대부분 사용자에게 없음 |
 | vision 서버로 프레임 전송 | 입장권이 `RECORDING` 라운드에만 나오고(`VisionTickets.java`), WebSocket은 `ready`·`error`·`done`만 돌려줌 | 녹화 전에는 못 씀. 서버 API·부하를 바꿔야 함 |
 
