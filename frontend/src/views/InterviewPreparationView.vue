@@ -12,8 +12,9 @@ import { pastedImage } from '../features/interview/pastedImage'
 import {
   AI_ANALYSIS_NOTICE, AI_ANALYSIS_WAITING, IMAGE_QUESTION_COUNT_MAX, QUESTION_COUNT_MAX, QUESTION_COUNT_MIN, QUESTION_TYPES,
   analysisFallbackReason, chooseRole, groupQuestions, mergePostingText, nextQuestionIndex, plannedQuestionCount,
-  questionShortfall, type PostingQuestion,
+  postingReader, questionShortfall, type PostingQuestion,
 } from '../features/interview/postingAnalysis'
+import { readLlmConsent, recordLlmConsent, type LlmConsent } from '../features/interview/llmConsent'
 import { useInterviewPractice } from '../features/interview/practice'
 
 const router = useRouter()
@@ -29,8 +30,16 @@ const fileError = ref('')
 const fileStatus = ref('')
 const readingFile = ref(false)
 const analyzing = ref(false)
-/** 고르기를 기다리는 공고 이미지·PDF. AI 로 보낼지 브라우저에서 읽을지 사용자가 누를 때까지 아무 데도 보내지 않는다. */
-const pendingPosting = ref<{ file: File; append: boolean } | null>(null)
+type PostingSource = { file: File; append: boolean }
+/**
+ * 외부 AI 전송 동의를 기다리는 동작. 동의하기 전에는 아무 데도 보내지 않는다.
+ * source: 공고 이미지·PDF(없으면 지금 글로 질문 만들기), analyze: 동의한 뒤 바로 분석할지(「AI로 읽기 켜기」는 false).
+ */
+const pendingAi = ref<{ source: PostingSource | null; analyze: boolean } | null>(null)
+/** 지금 공고 글을 어떻게 옮겼는지. 화면에 작게 보이고 원본 확인 안내를 붙인다. */
+const readBy = ref<'' | 'ai' | 'browser'>('')
+const llmConsent = ref<LlmConsent | null>(null)
+const consentPending = ref(false)
 const analysis = computed({
   get: () => practice.preparedAnalysis,
   set: value => { practice.preparedAnalysis = value },
@@ -45,6 +54,11 @@ onBeforeUnmount(() => importController.abort())
 const busy = computed(() => readingFile.value || analyzing.value)
 /** 실험용(미리보기) 계정은 서버로 보내지 않는다. */
 const canUseAi = computed(() => Boolean(auth.user && !auth.isPreview))
+/** 외부 언어 분석 동의 기록. 서버가 분석 전에 같은 기록을 다시 검사한다. 못 읽으면 동의하지 않은 것으로 본다. */
+const consentLoad = canUseAi.value
+  ? readLlmConsent().then(value => { llmConsent.value = value }, () => { llmConsent.value = null })
+  : Promise.resolve()
+const reader = computed(() => postingReader(canUseAi.value, llmConsent.value, practice.postingAiDeclined))
 /** 공고가 없어도 회사 이름이나 지원 직무가 있으면 질문을 만들 수 있다. */
 const canAskAi = computed(() => practice.questionTypes.length > 0
   && [practice.preparation.posting, practice.preparation.role, practice.preparation.company].some(value => value.trim()))
@@ -76,7 +90,8 @@ const practiced = (question: PostingQuestion) => practice.practicedQuestions.inc
 
 function clearInput() {
   practice.preparation = emptyPreparationDraft()
-  pendingPosting.value = null
+  pendingAi.value = null
+  readBy.value = ''
   fileStatus.value = ''
   fileError.value = ''
 }
@@ -114,21 +129,73 @@ function pastePosting(event: ClipboardEvent) {
   choosePostingReader(image, true)
 }
 
-/** 로그인한 계정이면 AI 로 읽을지 먼저 묻고, 아니면 지금처럼 브라우저에서 읽는다. */
-function choosePostingReader(file: File, append: boolean) {
+/**
+ * 공고 이미지·PDF 를 읽는 쪽을 고른다. 외부 언어 분석에 동의한 계정은 AI 로 읽고(실패하면 브라우저로 돌아감),
+ * 아직 동의하지 않았으면 한 번 묻고, 이 탭에서 거절했거나 서버 계정이 아니면 브라우저에서 읽는다.
+ * AI 가 표 공고를 더 잘 옮겼다(#78 실측 F1 0.880·0.927, Tesseract 0.781·0.872).
+ */
+async function choosePostingReader(file: File, append: boolean) {
   fileError.value = ''
-  if (!canUseAi.value) {
+  await consentLoad
+  if (reader.value === 'ai') {
+    void analyzeWithAi({ file, append })
+  } else if (reader.value === 'ask') {
+    pendingAi.value = { source: { file, append }, analyze: true }
+    fileStatus.value = ''
+  } else {
     void readFile(file, 'posting', append)
-    return
   }
-  pendingPosting.value = { file, append }
-  fileStatus.value = ''
 }
 
-function readPendingInBrowser() {
-  const pending = pendingPosting.value
-  pendingPosting.value = null
-  if (pending) void readFile(pending.file, 'posting', pending.append)
+/** 「AI로 면접 질문 만들기」: 동의했으면 바로, 아니면 먼저 묻는다(이 탭에서 거절했어도 직접 누르면 다시 묻는다). */
+async function askAi() {
+  await consentLoad
+  if (llmConsent.value?.accepted) void analyzeWithAi(null)
+  else pendingAi.value = { source: null, analyze: true }
+}
+
+async function acceptAi() {
+  const pending = pendingAi.value
+  if (!pending || consentPending.value) return
+  consentPending.value = true
+  fileError.value = ''
+  try {
+    const current = llmConsent.value ?? await readLlmConsent()
+    if (!current) throw new Error('동의 항목을 불러오지 못했어요.')
+    llmConsent.value = await recordLlmConsent(current, true)
+    if (!llmConsent.value?.accepted) throw new Error('동의를 기록하지 못했어요.')
+    practice.postingAiDeclined = false
+    pendingAi.value = null
+    if (pending.analyze) void analyzeWithAi(pending.source)
+  } catch {
+    fileError.value = '외부 AI 전송 동의를 기록하지 못해 AI로 보내지 않았어요. 잠시 뒤 다시 시도해 주세요.'
+    pendingAi.value = null
+    if (pending.source) void readFile(pending.source.file, 'posting', pending.source.append, '브라우저에서 읽어요. ')
+  } finally {
+    consentPending.value = false
+  }
+}
+
+function declineAi() {
+  const pending = pendingAi.value
+  pendingAi.value = null
+  practice.postingAiDeclined = true
+  if (pending?.source) void readFile(pending.source.file, 'posting', pending.source.append)
+}
+
+/** 「브라우저에서만 읽기」로 바꾸면 동의를 철회한 기록을 남긴다(마이페이지 처리 동의와 같은 기록). */
+async function turnOffAi() {
+  if (!llmConsent.value || consentPending.value) return
+  consentPending.value = true
+  fileError.value = ''
+  try {
+    llmConsent.value = await recordLlmConsent(llmConsent.value, false)
+    practice.postingAiDeclined = true
+  } catch {
+    fileError.value = '동의 철회를 기록하지 못했어요. 마이페이지 처리 동의에서 다시 시도해 주세요.'
+  } finally {
+    consentPending.value = false
+  }
 }
 
 /** append: 붙여넣기처럼 이미 쓴 본문 뒤에 이어 붙인다. 파일 선택은 지금처럼 바꿔 넣는다. */
@@ -154,6 +221,7 @@ async function readFile(file: File, target: PreparationFileTarget, append: boole
       return
     }
     practice.preparation[target] = next
+    if (target === 'posting') readBy.value = 'browser'
     fileStatus.value = prefix + '텍스트를 불러왔어요. 면접에 반영할 내용을 확인해 주세요.'
   } catch (error) {
     if (importController.signal.aborted) return
@@ -177,7 +245,7 @@ async function analyzeWithAi(source: { file: File; append: boolean } | null) {
     formError.value = '질문 유형을 하나 이상 골라 주세요.'
     return
   }
-  pendingPosting.value = null
+  pendingAi.value = null
   analyzing.value = true
   fileError.value = ''
   formError.value = ''
@@ -222,9 +290,8 @@ async function analyzeWithAi(source: { file: File; append: boolean } | null) {
       planned_count: plannedQuestionCount(practice.questionCount, images.length > 0),
     }
     chosenQuestion.value = nextQuestionIndex(result.questions, [])
-    fileStatus.value = images.length
-      ? 'AI가 공고를 읽고 면접 질문을 만들었어요. 옮긴 공고 글이 원본과 같은지 확인해 주세요.'
-      : 'AI가 면접 질문을 만들었어요.'
+    if (images.length) readBy.value = 'ai'
+    fileStatus.value = images.length ? 'AI가 공고를 읽고 면접 질문을 만들었어요.' : 'AI가 면접 질문을 만들었어요.'
     if (!role.trim()) formError.value = '지원 직무를 입력해 주세요.'
     await nextTick()
     summaryHeading.value?.focus()
@@ -234,6 +301,7 @@ async function analyzeWithAi(source: { file: File; append: boolean } | null) {
     const code = error instanceof EmailAuthError ? error.code : error instanceof DOMException ? error.name : undefined
     const message = error instanceof Error && !(error instanceof EmailAuthError) && /[가-힣]/u.test(error.message)
       ? error.message : ''
+    if (code === 'CONSENT_REQUIRED' && llmConsent.value) llmConsent.value = { ...llmConsent.value, accepted: false }
     const reason = message || `${analysisFallbackReason(code, status)} 브라우저에서 처리했어요.`
     analyzing.value = false
     if (source) {
@@ -291,18 +359,31 @@ function proceed(role: string, question = '') {
                   placeholder="공고를 붙여넣으면 지원 직무와 주요 요건을 채워요. 공고 캡처 이미지도 여기에 붙여넣을 수 있어요(Ctrl+V)."
                   :readonly="analyzing" @paste="pastePosting"></textarea>
               </label>
+              <p v-if="readBy && practice.preparation.posting.trim()" class="muted preparation-read-by">
+                {{ readBy === 'ai' ? 'AI가 옮긴 글이에요.' : '브라우저가 옮긴 글이에요.' }} 원본과 다르면 고쳐 주세요.
+              </p>
               <label class="field preparation-file">
                 <span>채용공고 사진·PDF 불러오기</span>
                 <input type="file" accept=".jpg,.jpeg,.png,.webp,.pdf" :disabled="busy"
                   @change="importFile($event, 'posting')">
               </label>
-              <div v-if="pendingPosting" class="preparation-reader" role="group" aria-labelledby="posting-reader-title">
-                <p id="posting-reader-title"><strong>공고 {{ pendingPosting.file.name.endsWith('.pdf') ? 'PDF' : '이미지' }}를 어떻게 읽을까요?</strong></p>
-                <p class="muted">AI로 읽으면 표 형태 공고도 칸을 섞지 않고 옮기고, 아래에서 고른 유형의 면접 질문을 함께 만들어요. 이 파일과 입력한 이력서·자기소개서 글이 외부 AI 제공자로 전송돼요. 브라우저에서 읽으면 어디에도 보내지 않아요.</p>
+              <p v-if="canUseAi && !pendingAi" class="muted preparation-reader-mode">
+                {{ reader === 'ai' ? '사진·캡처는 AI로 읽어요.' : '사진·캡처는 이 브라우저에서 읽어요.' }}
+                <AppButton v-if="reader === 'ai'" variant="text" :disabled="busy || consentPending" @click="turnOffAi">브라우저에서만 읽기</AppButton>
+                <AppButton v-else variant="text" :disabled="busy || consentPending"
+                  @click="pendingAi = { source: null, analyze: false }">AI로 읽기 켜기</AppButton>
+              </p>
+              <div v-if="pendingAi" class="preparation-reader" role="group" aria-labelledby="posting-reader-title">
+                <p id="posting-reader-title"><strong>외부 AI로 읽을까요?</strong></p>
+                <p class="muted">공고(이미지·글)·회사·직무·이력서 글을 외부 AI 제공자에 보내요. 서버에는 저장하지 않아요.</p>
+                <details class="preparation-details">
+                  <summary>자세히</summary>
+                  <p class="muted">표 형태 공고도 칸을 섞지 않고 옮기고, 고른 유형의 면접 질문을 함께 만들어요. 동의는 계정에 기록하고 다음부터 묻지 않아요. 마이페이지 처리 동의(외부 언어 분석)에서 언제든 철회할 수 있어요.</p>
+                </details>
                 <div class="actions">
-                  <AppButton @click="analyzeWithAi(pendingPosting)">AI로 읽기</AppButton>
-                  <AppButton variant="secondary" @click="readPendingInBrowser">브라우저에서 읽기</AppButton>
-                  <AppButton variant="text" @click="pendingPosting = null">취소</AppButton>
+                  <AppButton :disabled="consentPending" @click="acceptAi">{{ pendingAi.analyze ? '동의하고 AI로 읽기' : '동의하기' }}</AppButton>
+                  <AppButton v-if="pendingAi.source" variant="secondary" :disabled="consentPending" @click="declineAi">브라우저에서만 읽기</AppButton>
+                  <AppButton variant="text" :disabled="consentPending" @click="pendingAi = null">취소</AppButton>
                 </div>
               </div>
               <label v-if="practice.preparation.posting.trim()" class="field">
@@ -340,15 +421,19 @@ function proceed(role: string, question = '') {
             <p class="muted">이미지 공고는 {{ IMAGE_QUESTION_COUNT_MAX }}개까지 만들어요.</p>
             <p v-if="!practice.questionTypes.length" class="form-error" role="alert">질문 유형을 하나 이상 골라 주세요.</p>
           </fieldset>
-          <p class="muted">「브라우저에서 읽기」와 「핵심 내용 확인」은 이 브라우저 안에서만 처리해요. 입력한 내용은 이 브라우저 탭에만 임시로 저장되고, 로그아웃하면 지워져요. 면접을 시작하면 확인한 직무와 질문이 기록돼요.</p>
-          <p v-if="canUseAi" class="muted">{{ AI_ANALYSIS_NOTICE }}</p>
+          <p v-if="canUseAi" class="muted">AI 기능은 입력한 글을 외부 AI 제공자에 보내요(동의한 계정만).</p>
+          <details class="preparation-details">
+            <summary>자세히</summary>
+            <p class="muted">브라우저 글자 인식과 「핵심 내용 확인」은 이 브라우저 안에서만 처리해요. 입력한 내용은 이 브라우저 탭에만 임시로 저장되고, 로그아웃하면 지워져요. 면접을 시작하면 확인한 직무와 질문이 기록돼요.</p>
+            <p v-if="canUseAi" class="muted">{{ AI_ANALYSIS_NOTICE }}</p>
+          </details>
           <p v-if="fileStatus" class="muted" role="status" :aria-busy="analyzing">{{ fileStatus }}</p>
           <p v-if="fileError" class="form-error" role="alert">{{ fileError }}</p>
           <p v-if="formError" class="form-error" role="alert">{{ formError }}</p>
           <div class="actions">
             <AppButton type="submit" :disabled="busy">핵심 내용 확인</AppButton>
             <AppButton v-if="canUseAi" variant="secondary" :disabled="busy || !canAskAi"
-              @click="analyzeWithAi(null)">{{ analyzing ? 'AI 분석 중' : 'AI로 면접 질문 만들기' }}</AppButton>
+              @click="askAi">{{ analyzing ? 'AI 분석 중' : 'AI로 면접 질문 만들기' }}</AppButton>
             <AppButton variant="text" @click="proceed('')">사전정보 없이 연습</AppButton>
             <AppButton v-if="hasInput" variant="text" :disabled="busy" @click="clearInput">입력 내용 지우기</AppButton>
           </div>

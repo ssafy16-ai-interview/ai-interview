@@ -1,12 +1,14 @@
 package com.interviewcoach.api.preparation;
 
 import com.interviewcoach.api.ApiResponses;
+import com.interviewcoach.api.auth.ConsentVersions;
 import jakarta.servlet.http.HttpServletRequest;
 import java.io.IOException;
 import java.time.Clock;
 import java.util.Base64;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Predicate;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
@@ -15,6 +17,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.CacheControl;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -29,7 +32,8 @@ import tools.jackson.databind.json.JsonMapper;
  * 사용자가 고른 유형(자기소개·회사·직무·인성·압박)·개수(1~8)의 면접 질문을 받는다. 유형·개수를 보내지 않으면
  * 예전처럼 직무 질문 3개다.
  * <p>
- * 사용자가 화면에서 외부 AI 전송 안내를 보고 동작을 눌렀을 때만 불린다. 이미지·글은 RabbitMQ 메시지로만 넘기고
+ * 외부 언어 분석(EXTERNAL_LLM, {@link ConsentVersions#EXTERNAL_LLM}) 동의가 있는 계정만 쓴다. 화면은 공고를 처음
+ * AI 로 읽기 전에 한 번 묻고 그 동의를 이 기록으로 남긴다(마이페이지에서 철회). 이미지·글은 RabbitMQ 메시지로만 넘기고
  * DB·파일·로그에 남기지 않는다. 요건·근거 문장이 공고에 있는지는 ai-worker 가 검증한 결과를 그대로 전한다.
  * 기능이 꺼져 있거나 worker 가 늦으면 503 을 돌려주고, 화면은 브라우저 OCR·규칙 추출로 돌아간다.
  */
@@ -52,22 +56,26 @@ class PostingAnalysis {
 
     private final PostingAnalysisGateway gateway;
     private final PostingAnalysisLimits limits;
+    /** user → 지금 정책 버전의 외부 언어 분석 동의가 최신 기록인지. */
+    private final Predicate<String> consented;
     private final long timeoutMs;
     private final Clock clock;
     private final JsonMapper json = JsonMapper.builder()
         .disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES).build();
 
     @Autowired
-    PostingAnalysis(ObjectProvider<PostingAnalysisGateway> gateway,
+    PostingAnalysis(ObjectProvider<PostingAnalysisGateway> gateway, JdbcTemplate db,
                     @Value("${preparation.analysis.reply-timeout-ms:35000}") long timeoutMs,
                     @Value("${preparation.analysis.per-user-hourly:20}") int perUserHourly,
                     @Value("${preparation.analysis.max-concurrent:3}") int maxConcurrent) {
         this(gateway.getIfAvailable(), new PostingAnalysisLimits(perUserHourly, maxConcurrent, Clock.systemUTC()),
-            timeoutMs, Clock.systemUTC());
+            user -> consented(db, user), timeoutMs, Clock.systemUTC());
     }
 
-    PostingAnalysis(PostingAnalysisGateway gateway, PostingAnalysisLimits limits, long timeoutMs, Clock clock) {
+    PostingAnalysis(PostingAnalysisGateway gateway, PostingAnalysisLimits limits, Predicate<String> consented,
+                    long timeoutMs, Clock clock) {
         this.gateway = gateway;
+        this.consented = consented;
         this.limits = limits;
         this.timeoutMs = timeoutMs;
         this.clock = clock;
@@ -107,6 +115,9 @@ class PostingAnalysis {
         Input input = read(request);
         WorkerRequest checked = validate(input);
         String user = jwt.getSubject();
+        if (!consented.test(user)) {
+            throw new Failure(422, "CONSENT_REQUIRED", "외부 AI로 공고를 읽으려면 외부 언어 분석에 동의해 주세요.");
+        }
         var denial = limits.acquire(user);
         if (denial != null) {
             throw switch (denial) {
@@ -147,6 +158,14 @@ class PostingAnalysis {
         return ApiResponses.success(200, new Analysis(nullToEmpty(result.posting_text()), list(result.roles()),
             nullToEmpty(result.role()), list(result.requirements()), list(result.questions()), result.model(),
             result.prompt_version()));
+    }
+
+    private static boolean consented(JdbcTemplate db, String user) {
+        var latest = db.queryForList("""
+            SELECT accepted AND policy_version=? FROM consent_records WHERE user_id=? AND purpose='EXTERNAL_LLM'
+            ORDER BY recorded_at DESC,id DESC LIMIT 1
+            """, Boolean.class, ConsentVersions.EXTERNAL_LLM, user);
+        return !latest.isEmpty() && Boolean.TRUE.equals(latest.getFirst());
     }
 
     private Input read(HttpServletRequest request) throws IOException {

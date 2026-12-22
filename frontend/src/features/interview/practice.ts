@@ -119,6 +119,8 @@ export const useInterviewPractice = defineStore('interview-practice', () => {
   const practicedQuestions = ref<string[]>([])
   const questionTypes = ref<QuestionType[]>([...DEFAULT_QUESTION_TYPES])
   const questionCount = ref(DEFAULT_QUESTION_COUNT)
+  /** 이 탭에서 공고 AI 읽기 동의를 「브라우저에서만 읽기」로 거절했다. 새로고침하면 다시 한 번 묻는다. */
+  const postingAiDeclined = ref(false)
   // 로그인·로그아웃·「입력 내용 지우기」처럼 초안을 통째로 바꾸면 그 초안으로 만든 질문도 버린다.
   watch(preparation, () => {
     preparedAnalysis.value = null
@@ -374,7 +376,7 @@ export const useInterviewPractice = defineStore('interview-practice', () => {
   }
 
   return { stream, devices, devicesReady, requesting, deviceErrors, chosenDevices, chooseDevice, recordingStream, question, answerLimit, serverRound, result, rounds, sessionFinished, savedSessionId,
-    preparation, preparationConfirmed, practiceRole, preparedQuestion, preparedAnalysis, practicedQuestions, questionTypes, questionCount, recordingConsent, scenario, kind, recordingUrl, analysisReady,
+    preparation, preparationConfirmed, practiceRole, preparedQuestion, preparedAnalysis, practicedQuestions, questionTypes, questionCount, postingAiDeclined, recordingConsent, scenario, kind, recordingUrl, analysisReady,
     followupsUsed, totalSeconds, pendingFollowup, nextFollowup, startDevice, stopDevice, stopDevices, begin,
     completeAnswer, prepareFollowup, cancelFollowupPreview, startFollowup, cancelAnswer, finishSession, reset,
     pendingRetry, canRetry, prepareRetry, startRetry, startAnalysis, analysisPhase, retryAnalysis, openAnalysis, resetRecording }

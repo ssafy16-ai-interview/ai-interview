@@ -189,6 +189,8 @@ button { cursor: pointer; }
 .preparation-role { font-weight: 700; color: var(--brand); }
 .preparation-reader { display: grid; gap: 8px; padding: 14px 16px; background: var(--mint); border: 1px solid var(--border); border-radius: var(--radius); }
 .preparation-reader p { margin: 0; }
+.preparation-reader-mode, .preparation-read-by { margin: 0; font-size: .875rem; }
+.preparation-reader-mode .button { padding-inline: 4px; }
 .preparation-questions { display: grid; gap: 10px; margin: 0; padding: 0; border: 0; min-width: 0; }
 .preparation-questions legend { padding: 0; margin-bottom: 6px; }
 .preparation-questions legend h3 { margin: 0; }
@@ -403,3 +405,5 @@ input[type="file"]::file-selector-button { padding: 4px 9px; border: 1px solid v
   .practice-room-heading { grid-template-columns: minmax(0, 1fr); }
   .timer-panel { text-align: start; }
 }
+.preparation-details summary { cursor: pointer; color: var(--muted); font-size: .9rem; }
+.preparation-details p { margin: 6px 0 0; }
