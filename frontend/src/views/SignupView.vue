@@ -52,7 +52,7 @@ async function submit() {
     passphrase.value = ''
     confirmation.value = ''
     registered.value = true
-    showNotice('회원가입을 완료했어요', '가입한 이메일과 비밀번호로 로그인해 주세요.')
+    showNotice('가입을 마쳤어요', '이메일과 비밀번호로 로그인해 주세요.')
   } catch (cause) {
     error.value = authErrorMessage(cause)
   } finally {
@@ -64,38 +64,37 @@ async function submit() {
 <template>
   <div class="page">
     <div class="page-heading">
-      <h1>면뽀 회원가입</h1>
-      <p>이메일로 가입하거나 사용 중인 소셜 계정으로 시작할 수 있어요.</p>
+      <h1>회원가입</h1>
     </div>
     <div class="signup-grid">
       <section class="panel">
-        <h2>계정 정보</h2>
+        <h2>이메일로 가입</h2>
         <form class="form" @submit.prevent="submit" @input="error = ''">
-          <AppField v-model="name" label="이름" autocomplete="name" placeholder="이름을 입력해 주세요" :maxlength="100" />
+          <AppField v-model="name" label="이름" autocomplete="name" :maxlength="100" />
           <AppField v-model="email" type="email" label="이메일" autocomplete="email" placeholder="you@example.com" :maxlength="254" />
           <AppField v-model="passphrase" type="password" label="비밀번호" autocomplete="new-password" placeholder="영문·숫자 포함 8자 이상" :maxlength="128" />
-          <AppField v-model="confirmation" type="password" label="비밀번호 확인" autocomplete="new-password" placeholder="비밀번호를 다시 입력해 주세요" :maxlength="128" />
+          <AppField v-model="confirmation" type="password" label="비밀번호 확인" autocomplete="new-password" placeholder="한 번 더 입력" :maxlength="128" />
           <fieldset class="consents">
             <legend class="sr-only">필수 동의 항목</legend>
-            <label><input v-model="terms" type="checkbox"> 필수 · 서비스 이용약관에 동의합니다.</label>
+            <label><input v-model="terms" type="checkbox"> (필수) 이용약관 동의</label>
             <div class="privacy-consent">
-              <label><input v-model="privacy" type="checkbox"> 필수 · 개인정보 수집·이용에 동의합니다.</label>
+              <label><input v-model="privacy" type="checkbox"> (필수) 개인정보 수집·이용 동의</label>
               <RouterLink class="privacy-consent-link" :to="{ name: 'privacy' }"><span class="sr-only">개인정보 </span>처리 안내</RouterLink>
             </div>
           </fieldset>
           <p v-if="error" class="form-error" role="alert">{{ error }}</p>
           <div class="actions">
             <AppButton type="submit" :disabled="registered || pending">{{ pending ? '가입 중' : '가입하기' }}</AppButton>
-            <AppButton :to="{ name: 'login' }" variant="secondary">로그인으로 돌아가기</AppButton>
+            <AppButton :to="{ name: 'login' }" variant="secondary">로그인으로</AppButton>
           </div>
         </form>
       </section>
 
       <aside class="signup-aside">
         <section class="panel">
-          <h2>소셜 계정으로 간편하게</h2>
+          <h2>소셜 계정으로 가입</h2>
           <SocialButtons />
-          <p class="muted social-hint">처음이라면 인증 후 필수 약관을 확인해 주세요.</p>
+          <p class="muted social-hint">처음이면 인증 뒤 약관 동의가 필요해요.</p>
         </section>
       </aside>
     </div>

@@ -37,9 +37,8 @@ function checkExcerpt() {
 <template>
   <section class="panel report-feedback">
     <h2>연습 영상</h2>
-    <p v-if="!src && !expired" class="muted">이 화면에서 재생할 녹화가 없어요. 미리보기 영상은 현재 답변의 결과 화면에서만 재생할 수 있어요.</p>
+    <p v-if="!src && !expired" class="muted">재생할 녹화가 없어요. 미리보기 영상은 방금 답한 결과에서만 볼 수 있어요.</p>
     <template v-else>
-      <p class="muted">답변 첫 구간을 재생해 피드백에서 근거를 여는 흐름을 확인할 수 있어요.</p>
       <video v-if="src && !expired" ref="video" class="report-video" :src="src" controls playsinline preload="metadata"
         @timeupdate="checkExcerpt" @pause="playingExcerpt = false" @error="playbackError = true"></video>
       <p v-if="playbackError" class="form-error" role="alert">이 브라우저에서 녹화를 재생할 수 없어요.</p>
@@ -48,7 +47,7 @@ function checkExcerpt() {
       </div>
     </template>
     <AppDialog v-model="showExpired" title="영상 근거가 만료됐어요">
-      <p>만료 상태 예시입니다. 저장된 텍스트 피드백은 계속 볼 수 있어요.</p>
+      <p>만료 예시예요. 글 피드백은 계속 볼 수 있어요.</p>
     </AppDialog>
   </section>
 </template>

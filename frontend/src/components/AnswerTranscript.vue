@@ -27,7 +27,7 @@ defineExpose({ reveal })
 </script>
 
 <template>
-  <p v-if="cited.size" class="answer-legend muted"><mark class="answer-cited">표시한 문장</mark>은 고칠 점의 근거로 쓰인 발화예요.</p>
+  <p v-if="cited.size" class="answer-legend muted"><mark class="answer-cited">표시한 문장</mark>은 고칠 점의 근거예요.</p>
   <p class="answer-transcript">
     <span v-for="span in spans" :key="span.span_id" class="answer-line"><mark v-if="cited.has(span.span_id)"
       :id="anchor(span.span_id)" tabindex="-1" class="answer-cited"
