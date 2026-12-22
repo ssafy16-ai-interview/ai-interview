@@ -108,3 +108,15 @@ test('sample language evidence has the API shape and quotes whole transcript spa
   assert.deepEqual(sampleReport.improvements[0].evidence.map(source => clock(source.start_ms)), ['1:01'])
   assert.match(sampleReport.improvements[0].evidence[0].text, /0\.3초/)
 })
+
+test('sample overall score uses the same rule as the real report and both pages place the gauge first', async () => {
+  const { overallScoreOf } = await import('../src/features/report/overallScore.ts')
+  const sample = sampleReport.overallScore
+  assert.equal(sample.score, 88)
+  assert.equal(sample.factors.find(factor => factor.key === 'DELIVERY').score, overallScoreOf({ STRUCTURE: 'MET' }, sampleReport.speech).factors.at(-1).score)
+  assert.equal(sampleReport.previousOverallScore, 60)
+  for (const page of ['../src/views/SampleReportView.vue', '../src/components/ServerRoundReport.vue']) {
+    const view = readFileSync(new URL(page, import.meta.url), 'utf8')
+    assert.ok(view.indexOf('<OverallScoreGauge') < view.indexOf('<h2>종합 피드백</h2>'), page)
+  }
+})

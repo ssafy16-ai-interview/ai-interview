@@ -57,6 +57,8 @@
 
 - AUTH-01 계정 확인(C-42): 네이버·카카오는 OAuth 인증 뒤 면뽀에서 제공사와 제공된 표시명을 확인한다. 표시명이 없으면 제공사만 표시한다. 확인하면 기존 가입·로그인 로직이 세션을 발급하고, 다른 계정을 고르면 제공사 재인증으로 돌아간다. 5분 만료, 중복 확인 차단, 기존 로그인 보존, 구글·이메일 회귀를 로컬에서 검증했다. 실제 제공사 계정과 카카오톡 인앱 흐름은 운영 검증이 남아 있다.
 
+- AI-03 종합 점수 (12-22, C-47): 언어 피드백 맨 위에 0~100 반원 게이지(`OverallScoreGauge.vue`), 항목 막대 5개, 이전 답변 점수 표시, 「다음엔 이렇게 말해 보세요」 한 줄. 계산은 `frontend/src/features/report/overallScore.ts`(샘플도 같은 함수). api는 언어 평가 저장 때 판정을 검사해 `input_snapshot.rubric_verdicts`에 두고 보고서·전사 API로 넘긴다.
+
 ## 실행 방법
 
 로컬 실행은 루트 `README.md` 「로컬에서 실행하기」에 있다: 화면 미리보기, Compose 전체 스택(http://127.0.0.1:18088), 접은 절의 PowerShell 개발 실행(데이터 서비스만 Compose, API·Worker는 Gradle, API 기동 때 Flyway 적용). AI 없이 분석 흐름을 보려면 `research/mock-interview.md`, 운영 배포는 `deploy-gce.md`.
@@ -105,6 +107,8 @@ bash scripts/check.sh
 - 12-21 5차 운영 배포: `ecf4280`에서 main `3385e4a`(#71 언어 평가 프롬프트 v5, 카드 「관련 발화」 라벨)로 올렸다. 진행 중 라운드 0건 확인 뒤 DB를 `db-20261221T065530Z.sql.gz`로 백업했고, 바뀐 것이 `backend/ai-worker`·`frontend/`뿐이라 `up -d --build --no-deps --wait ai-worker gateway`로 올렸다(약 2분). 뒤에 두 컨테이너 healthy, ai-worker jar 안 `prompts/language-feedback-v5.md`, `/healthz` UP, 운영 `/sample`의 「관련 발화」 라벨과 두 카드 인용을 확인했다. v5로 만든 실제 보고서는 아직 없다. 되돌릴 때는 `ecf4280`을 checkout하고 같은 명령으로 ai-worker·gateway를 다시 올린다.
 - 12-21 FE-04 개인정보·처리 안내(`PrivacyView.vue`): 미리보기 기준 문구("현재 탭에만", "서버나 외부 분석 업체에 보내지 않습니다")를 실제 동작으로 고쳤다. 분석 서버의 영상·음성 처리, GCS 원본 30일, 외부 AI에는 질문·전사·말하기 지표(코치 채팅은 보고서 요약·피드백)만 전송, 사전정보 원문은 브라우저 안에서만 처리, 기록 365일 자동 삭제, 소셜 로그인은 식별값·이름만 저장, 삭제 후 GCS Soft Delete 최대 7일, 저장 동의 철회는 기존 영상을 지우지 않음을 적었다. 실계정에서는 탭만 비우던 "촬영 동의 철회" 버튼 대신 마이페이지 동의 관리로 안내한다(실험용 계정은 그대로). **승규에게 알릴 것(frontend·backend/api 담당)**: 서버가 `EXTERNAL_LLM`·`EXTERNAL_STT` 동의를 어디서도 검사하지 않고, 전사는 vision의 faster-whisper로 자체 처리하는데 마이페이지 이름은 「외부 전사 처리」다. `RECORDING_STORAGE` 철회는 새 업로드만 막고 기존 영상 재생·보관은 그대로다. 기록 삭제 대화상자 문구가 서버 기록에도 「이 브라우저의 해당 세션」이라고 한다. `deletion_jobs`·`deletion_tombstones`·`processed_events`는 정리 작업이 없다.
 - 12-21 AUTH-01 로그아웃 상태 콘솔 401: 로그아웃·탈퇴·refresh 401 뒤에는 localStorage 표시(`sessionHint.ts`)로 다음 페이지 로드의 refresh 호출을 건너뛴다. 처음 방문한 브라우저와 refresh 쿠키가 만료된 브라우저는 401이 한 번 남는다(이후 조용함). 표시만 지우거나 다른 경로로 쿠키가 생기면 다음 로그인 전까지 자동 복구가 한 번 빠질 수 있다. 완전히 없애려면 API가 쿠키 없음에 401 대신 204를 주는 계약 변경이 필요하다(승규 판단). **승규에게 알릴 것**: `frontend/src/features/auth/preview.ts` 변경.
+
+- AI-03 종합 점수(C-47): 비중·구간·전달력 기준이 모두 [임시]이고 사람 채점과 대조하지 않았다. 이 기능 배포 전에 저장된 보고서에는 판정이 없어 점수가 보이지 않는다(다시 평가하지 않음). 「다음엔 이렇게 말해 보세요」는 항목별 고정 문장이다.
 
 ## 다음 할 일
 

@@ -3,6 +3,7 @@
 // 언어 카드의 근거 발화도 실제 API 처럼 전사 구간을 id 로 골라 그 구간의 글과 시각을 그대로 쓴다.
 import type { TranscriptEvidence } from '../interview/sessionApi.ts'
 import { clock } from '../report/languageEvidence.ts'
+import { comparablePreviousScore, overallScoreOf } from '../report/overallScore.ts'
 
 export { clock }
 
@@ -171,6 +172,22 @@ export const FOLLOWUP_GUIDE = {
 
 const coachQuestion = '측정 수치를 정확히 기억 못 하면 꼬리질문에 어떻게 답하죠?'
 
+/** 합성 답변에 붙인 항목별 판정(평가 기준 A-1). 실제 서비스에서는 AI가 판정하고 서버가 검사해 저장한다. */
+const RUBRIC_VERSION = 'experience-v1'
+const rubricVerdicts = {
+  STRUCTURE: 'MET', SITUATION_TASK: 'MET', OWN_ACTION: 'MET',
+  // 결과 수치는 말했지만 어떻게 쟀는지가 빠져 부분 충족
+  RESULT: 'PARTIAL', LEARNING: 'MET', RELEVANCE: 'MET',
+} as const
+/** 이전 답변: 본인 역할·결과가 흐리고, 배운 점은 말하지 않아 근거가 없으니 판정 못 함(0점이 아님). */
+const previousRubricVerdicts = {
+  STRUCTURE: 'PARTIAL', SITUATION_TASK: 'PARTIAL', OWN_ACTION: 'PARTIAL',
+  RESULT: 'PARTIAL', LEARNING: 'UNDETERMINED', RELEVANCE: 'MET',
+} as const
+const speech = speechMetricsOf(spans)
+const previousSpeech = speechMetricsOf(previousSpans)
+const overallScore = overallScoreOf(rubricVerdicts, speech)
+
 export const sampleReport = {
   jobRole: '백엔드 개발자 신입',
   question: '프로젝트에서 직접 해결한 기술적인 문제 하나를 소개해 주세요.',
@@ -187,8 +204,12 @@ export const sampleReport = {
   /** 실제 화면처럼 전사 구간을 줄바꿈으로 이어 붙인 답변 전문. */
   transcript: spans.map(span => span.text).join('\n'),
   improvements,
-  speech: speechMetricsOf(spans),
-  previousSpeech: speechMetricsOf(previousSpans),
+  speech,
+  previousSpeech,
+  /** 종합 점수도 실제 보고서와 같은 함수로 계산한다. */
+  overallScore,
+  previousOverallScore: comparablePreviousScore(RUBRIC_VERSION, overallScore,
+    { rubric_version: RUBRIC_VERSION, rubric_verdicts: previousRubricVerdicts, speech_metrics: previousSpeech }),
   nonverbal: nonverbalCardsOf(behaviorEvents),
   /** 실제 화면의 꼬리질문 확인 대화상자는 질문 미리보기만 보여 준다. */
   followupPreview: '응답 시간이 0.3초 정도로 줄었다고 하셨는데, 어떤 도구로 어떤 조건에서 측정하셨나요?',
