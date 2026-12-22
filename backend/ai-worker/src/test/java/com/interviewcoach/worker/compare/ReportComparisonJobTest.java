@@ -135,7 +135,41 @@ class ReportComparisonJobTest {
         assertThat(job.pending()).doesNotContain(thirdReport);
     }
 
+    /** nonverbal-v2(12-22): 최소 지속 시간을 줄인 규칙의 답변과 이전 규칙의 답변은 비언어 수치를 비교하지 않는다. */
+    @Test
+    void doesNotCompareNonverbalMetricsAcrossRuleVersions() {
+        readyRound(firstRound, session, 1, 3, "음 저는 배포 오류를 맡았습니다. 어 로그를 정리했습니다.", "nonverbal-v1");
+        job.run();
+        String secondReport = readyRound(secondRound, laterSession, 2, 1, "저는 배포 직전 로그인 오류를 맡아 로그로 원인을 찾았습니다.",
+            "nonverbal-v2");
+
+        job.run();
+
+        var results = sql.queryForList("""
+            SELECT d.metric_key, c.result, c.comparable, c.reason_codes, b.baseline_value, b.status FROM feedback_comparisons c
+            JOIN feedback_baselines b ON b.id=c.baseline_id JOIN metric_definitions d ON d.id=c.metric_id
+            WHERE c.report_id=? ORDER BY d.metric_key
+            """, secondReport);
+        assertThat(results).hasSize(5);
+        // 손·미소(미소는 이벤트가 없어도 답변 규칙을 따른다): 이전 값을 남기지 않고 비교 불가
+        assertThat(results).filteredOn(r -> List.of("HAND_NEAR_FACE", "SMILE").contains(r.get("metric_key"))).hasSize(2)
+            .allSatisfy(r -> {
+                assertThat(r.get("result")).isEqualTo("NOT_COMPARABLE");
+                assertThat(r.get("baseline_value")).isNull();
+                assertThat(r.get("reason_codes").toString()).contains("DEFINITION_CHANGED");
+            });
+        // 말하기 지표는 그대로 비교한다
+        assertThat(results).filteredOn(r -> "FILLER_RATE".equals(r.get("metric_key"))).singleElement()
+            .satisfies(r -> assertThat(r.get("baseline_value")).isNotNull());
+        // 현재 지표 값은 그대로 저장한다
+        assertThat(metricCount(secondReport)).isEqualTo(5);
+    }
+
     private String readyRound(String round, String inSession, int sequence, int handEvents, String text) {
+        return readyRound(round, inSession, sequence, handEvents, text, "nonverbal-v1");
+    }
+
+    private String readyRound(String round, String inSession, int sequence, int handEvents, String text, String rules) {
         sql.update("""
             INSERT INTO rounds (id, session_id, user_id, sequence_no, kind, status, question_snapshot, question_category,
                                 rubric_snapshot, capture_config, stage_status, started_at, ended_at)
@@ -160,9 +194,9 @@ class ReportComparisonJobTest {
             sql.update("""
                 INSERT INTO behavior_events (id, round_id, metric_id, event_key, observation_revision, start_ms, end_ms,
                                              verification, measurements, model_version)
-                SELECT ?, ?, id, ?, 1, ?, ?, 'CANDIDATE', '{}', 'nonverbal-v1' FROM metric_definitions
+                SELECT ?, ?, id, ?, 1, ?, ?, 'CANDIDATE', '{}', ? FROM metric_definitions
                 WHERE metric_key='HAND_NEAR_FACE' AND definition_version='nonverbal-v1'
-                """, id(), round, "k" + i, i * 10000, i * 10000 + 800);
+                """, id(), round, "k" + i, i * 10000, i * 10000 + 800, rules);
         }
         String report = id();
         sql.update("""

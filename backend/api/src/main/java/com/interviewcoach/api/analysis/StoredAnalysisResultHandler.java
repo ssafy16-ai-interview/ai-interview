@@ -2,6 +2,8 @@ package com.interviewcoach.api.analysis;
 
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
@@ -12,6 +14,11 @@ import tools.jackson.databind.json.JsonMapper;
 
 @Service
 class StoredAnalysisResultHandler implements AnalysisResultHandler {
+    /** 계약 analysis-result 의 rubric.key·verdict 값(평가 기준 A-1 experience-v1). */
+    static final Set<String> RUBRIC_KEYS = Set.of("OWN_ACTION", "RESULT", "SITUATION_TASK", "LEARNING", "STRUCTURE",
+        "RELEVANCE");
+    static final Set<String> VERDICTS = Set.of("MET", "PARTIAL", "UNMET", "UNDETERMINED");
+
     private final AnalysisResultMapper store;
     private final JsonMapper json;
 
@@ -88,6 +95,12 @@ class StoredAnalysisResultHandler implements AnalysisResultHandler {
             var sourceIds = cardSources.putArray(cardId);
             validatedSources(card.path("source_span_ids"), transcriptSpans).stream().sorted().forEach(sourceIds::add);
         }
+        // 종합 점수(화면 overallScore.ts)의 재료. 모양이 계약과 다르면 저장하지 않고 점수만 못 보인다(보고서는 그대로).
+        var verdicts = rubricVerdicts(feedback.path("rubric"));
+        if (verdicts != null) {
+            var stored = sourceSnapshot.putObject("rubric_verdicts");
+            verdicts.forEach(stored::put);
+        }
         store.insertReport(new AnalysisResultMapper.Report(reportId, roundId, transcriptId,
             store.nextReportVersion(roundId), revision, requiredText(feedback.path("summary"), 4000),
             json.writeValueAsString(strengths), json.writeValueAsString(sourceSnapshot),
@@ -109,6 +122,27 @@ class StoredAnalysisResultHandler implements AnalysisResultHandler {
             sources.forEach(span -> store.insertCandidateSource(id, span));
         }
         return reportId;
+    }
+
+    /**
+     * LLM 판정을 저장 전에 다시 검사한다: 알려진 항목·판정값만, 항목마다 한 번만. 하나라도 어긋나면 null.
+     * 근거 발화 검사는 ai-worker(FeedbackValidator)가 한다(근거 없는 판정은 이미 UNDETERMINED).
+     */
+    static Map<String, String> rubricVerdicts(JsonNode rubric) {
+        if (!rubric.isArray() || rubric.isEmpty()) {
+            return null;
+        }
+        Map<String, String> verdicts = new LinkedHashMap<>();
+        for (JsonNode item : rubric) {
+            String key = item.path("key").isString() ? item.path("key").asString() : null;
+            String verdict = item.path("verdict").isString() ? item.path("verdict").asString() : null;
+            // Set.of 는 null 을 contains 하면 예외라 먼저 거른다.
+            if (key == null || verdict == null || !RUBRIC_KEYS.contains(key) || !VERDICTS.contains(verdict)
+                || verdicts.putIfAbsent(key, verdict) != null) {
+                return null;
+            }
+        }
+        return verdicts;
     }
 
     private static Set<String> validatedSources(JsonNode sources, Set<String> transcriptSpans) {

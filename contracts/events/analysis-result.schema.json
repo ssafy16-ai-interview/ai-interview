@@ -74,7 +74,7 @@
         },
         "rubric": {
           "type": "array",
-          "description": "[제안] 평가 기준 항목별 판정(docs/spec/evaluation-criteria.md A). 저장 위치 미정: report_metrics(unit=RUBRIC) 또는 별도 표",
+          "description": "[제안] 평가 기준 항목별 판정(docs/spec/evaluation-criteria.md A). api 가 key·verdict 를 다시 검사해 보고서 input_snapshot.rubric_verdicts 에 저장한다(종합 점수 F, C-47)",
           "items": {
             "type": "object",
             "required": ["key", "verdict", "source_span_ids"],

@@ -145,3 +145,14 @@ test('the report keeps the speech summary but writes no nonverbal headline until
   assert.match(view, /같은 질문에 바로 전에 답한 기록\(다시 답변 포함\)과 비교했어요/)
   assert.match(view, /formatChangeDifference\(nonverbalChangeRows\[index\]\)/)
 })
+
+test('a nonverbal metric counted under changed rules shows the rule change instead of a missing value', () => {
+  const view = readFileSync(new URL('../src/components/ServerRoundReport.vue', import.meta.url), 'utf8')
+  assert.match(view, /row\.definition_changed \? '기준 바뀜' : metricValue\(row\.baseline_value, row\.unit\)/)
+  assert.match(view, /v-if="nonverbalRulesChanged"/)
+  // 비교하지 않은 줄은 차이를 계산하지 않는다
+  const changed = nonverbalChangeRow({ metric_key: 'GAZE_AWAY', label: '시선 이탈', unit: 'COUNT_PER_MIN', value: 2,
+    baseline_value: null, result: 'NOT_COMPARABLE', definition_changed: true })
+  assert.equal(changed.previous, null)
+  assert.equal(formatChangeDifference(changed), '비교할 수 없음')
+})
