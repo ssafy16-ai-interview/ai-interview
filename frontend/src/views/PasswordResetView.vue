@@ -26,7 +26,7 @@ function submit() {
     return
   }
   if (!auth.resetPassphrase(email.value, candidate.value)) {
-    error.value = '이 미리보기에서 비밀번호를 사용하는 계정의 이메일을 확인해 주세요.'
+    error.value = '미리보기 계정의 이메일을 확인해 주세요.'
     return
   }
   candidate.value = ''
@@ -40,37 +40,36 @@ function submit() {
   <div v-if="!auth.enabled" class="page">
     <div class="page-heading">
       <h1>비밀번호 재설정</h1>
-      <p>비밀번호 재설정 메일 기능은 준비 중이에요. 지금은 아래 방법으로 계속 이용할 수 있어요.</p>
+      <p>재설정 메일은 아직 준비 중이에요.</p>
     </div>
     <section class="panel narrow-panel report-stack reset-help">
       <div>
         <h2>소셜 계정으로 가입했다면</h2>
-        <p class="muted">Google·네이버·카카오 계정에는 면뽀 비밀번호가 없어요. 로그인 화면에서 가입할 때 쓴 소셜 로그인 버튼을 눌러 주세요.</p>
+        <p class="muted">비밀번호가 없어요. 가입할 때 쓴 소셜 버튼으로 로그인해 주세요.</p>
       </div>
       <div>
         <h2>이메일로 가입했다면</h2>
-        <p v-if="auth.user" class="muted">마이페이지에서 현재 비밀번호를 확인한 뒤 새 비밀번호로 바꿀 수 있어요.</p>
-        <p v-else class="muted">아직 이메일로 비밀번호를 다시 설정할 수 없어요. 브라우저나 비밀번호 관리자에 저장된 비밀번호가 있는지 확인해 주세요. 로그인한 뒤에는 마이페이지에서 비밀번호를 바꿀 수 있어요.</p>
+        <p v-if="auth.user" class="muted">마이페이지에서 바꿀 수 있어요.</p>
+        <p v-else class="muted">브라우저·비밀번호 관리자에 저장된 비밀번호를 확인해 주세요. 로그인하면 마이페이지에서 바꿀 수 있어요.</p>
       </div>
       <div class="actions">
         <AppButton v-if="auth.user" :to="{ name: 'account' }">마이페이지에서 변경</AppButton>
         <template v-else>
-          <AppButton :to="{ name: 'login' }">로그인 화면으로</AppButton>
+          <AppButton :to="{ name: 'login' }">로그인</AppButton>
           <AppButton :to="{ name: 'signup' }" variant="secondary">회원가입</AppButton>
         </template>
       </div>
     </section>
   </div>
   <div v-else class="page">
-    <div class="page-heading"><h1>비밀번호 재설정</h1><p>이 미리보기에서는 실제 이메일을 보내지 않아요.</p></div>
+    <div class="page-heading"><h1>비밀번호 재설정</h1><p>미리보기라 메일은 보내지 않아요.</p></div>
     <section class="panel narrow-panel">
       <div v-if="step === 'email'" class="report-stack">
         <h2>재설정 메일 예시</h2>
-        <p>메일에서 재설정 링크를 열었을 때의 화면을 확인할 수 있어요.</p>
         <div class="actions"><AppButton @click="step = 'change'">예시 재설정 링크 열기</AppButton><AppButton variant="secondary" @click="step = 'request'">이메일 다시 입력</AppButton></div>
       </div>
       <div v-else-if="step === 'done'" class="report-stack">
-        <h2>비밀번호를 변경했어요</h2><p>이 미리보기에서는 변경이 현재 앱 실행 중에만 유지돼요.</p>
+        <h2>비밀번호를 바꿨어요</h2><p>미리보기라 지금 실행 중에만 유지돼요.</p>
         <div class="actions"><AppButton :to="{ name: auth.user ? 'account' : 'login' }">{{ auth.user ? '마이페이지로' : '로그인 화면으로' }}</AppButton></div>
       </div>
       <form v-else class="form" @submit.prevent="submit">
