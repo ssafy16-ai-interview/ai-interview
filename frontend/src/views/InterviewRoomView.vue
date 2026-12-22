@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, onUnmounted, ref, useTemplateRef, watch } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef, useTemplateRef, watch } from 'vue'
 import { onBeforeRouteLeave, useRouter } from 'vue-router'
 import AppButton from '../components/AppButton.vue'
 import AppDialog from '../components/AppDialog.vue'
@@ -11,6 +11,7 @@ import { blocksUnload, leaveGuard, type RoomPhase } from '../features/interview/
 import {
   COUNTDOWN_SECONDS, formatTime, inTimeWarning, remainingSeconds, useInterviewPractice,
 } from '../features/interview/practice'
+import { isNetworkError, withRetry } from '../features/interview/retry'
 import { sessionApi, type CaptureMime } from '../features/interview/sessionApi'
 import { uploadAnswerVideo } from '../features/interview/videoUpload'
 import { prepareVision } from '../features/interview/visionCapture'
@@ -42,7 +43,8 @@ let stopRecording: ReturnType<typeof recordAnswer> | undefined
 let elapsedSeconds = 0
 let capturedDuration = 0
 let selectedMime: CaptureMime | undefined
-let pendingRecording: Blob | null = null
+// 서버에 아직 저장하지 못한 녹화. 저장이 실패해도 이 화면에 남아 다시 저장할 수 있다(나가기 확인에 쓰므로 반응형).
+const pendingRecording = shallowRef<Blob | null>(null)
 let captureEnded = false
 const uploadController = new AbortController()
 let vision: Awaited<ReturnType<typeof prepareVision>> | undefined
@@ -142,6 +144,26 @@ function stopClock() {
   interval = undefined
 }
 
+// 인터넷이 끊겨 저장하지 못했으면 원문 오류(「Failed to fetch」) 대신 녹화가 남아 있다고 알리고,
+// 연결이 돌아오면 「다시 시도」와 같은 경로(complete)를 한 번 자동으로 부른다.
+const NETWORK_SAVE_ERROR = '인터넷 연결을 확인해 주세요. 녹화한 답변은 아직 이 화면에 있어요.'
+let networkFailed = false
+function networkErrorMessage(error: unknown) {
+  networkFailed = isNetworkError(error, uploadController.signal)
+  return networkFailed ? NETWORK_SAVE_ERROR : null
+}
+const online = ref(navigator.onLine !== false)
+const uploadRetrying = ref(false)
+const offlineWarning = computed(() => !online.value && (phase.value === 'ending' || phase.value === 'uploading'))
+function onOnline() {
+  online.value = true
+  if (!networkFailed || disposed) return
+  if (phase.value === 'end-error' || (phase.value === 'upload-error' && pendingRecording.value)) void complete()
+}
+function onOffline() {
+  online.value = false
+}
+
 async function complete() {
   if (phase.value !== 'recording' && phase.value !== 'end-error' && phase.value !== 'upload-error') return
   if (phase.value === 'recording') {
@@ -156,21 +178,24 @@ async function complete() {
   endSilenceWatch()
   const stoppedVision = vision?.stopSampling()
   if (stopRecording) {
-    pendingRecording = await stopRecording()
+    pendingRecording.value = await stopRecording()
     stopRecording = undefined
   }
   await stoppedVision
   if (disposed) return
   practice.stopDevices()
+  networkFailed = false
   try {
     if (roundId && !captureEnded) {
-      await sessionApi.endCapture(roundId)
+      // 서버는 이미 FINALIZING 인 라운드의 종료를 다시 받아 주므로 응답만 놓친 경우에도 다시 보내도 된다.
+      await withRetry(() => sessionApi.endCapture(roundId), { signal: uploadController.signal })
       captureEnded = true
     }
     vision?.finish()
   } catch (error) {
     if (disposed) return
-    captureError.value = error instanceof EmailAuthError ? error.message : '답변 종료를 저장하지 못했어요. 다시 시도해 주세요.'
+    captureError.value = networkErrorMessage(error)
+      ?? (error instanceof EmailAuthError ? error.message : '답변 종료를 저장하지 못했어요. 다시 시도해 주세요.')
     phase.value = 'end-error'
     return
   }
@@ -179,17 +204,21 @@ async function complete() {
   if (disposed) return
   const sessionId = practice.serverRound?.sessionId
   if (roundId && sessionId) {
-    if (!pendingRecording || !selectedMime) {
+    if (!pendingRecording.value || !selectedMime) {
       phase.value = 'upload-error'
       captureError.value = '녹화 파일을 만들지 못했어요. 다시 준비해 주세요.'
       return
     }
     phase.value = 'uploading'
+    uploadRetrying.value = false
     try {
-      const media = await uploadAnswerVideo(roundId, pendingRecording, selectedMime, capturedDuration,
-        uploadController.signal, value => { uploadProgress.value = value })
+      const media = await uploadAnswerVideo(roundId, pendingRecording.value, selectedMime, capturedDuration,
+        uploadController.signal, value => {
+          uploadProgress.value = value
+          uploadRetrying.value = false
+        }, 1, undefined, () => { uploadRetrying.value = true })
       if (disposed) return
-      pendingRecording = null
+      pendingRecording.value = null
       leaving = true
       void router.replace({
         name: 'history-round', params: { sessionId, roundNumber: practice.serverRound?.sequenceNumber ?? 1 },
@@ -198,12 +227,13 @@ async function complete() {
     } catch (error) {
       if (disposed) return
       phase.value = 'upload-error'
-      captureError.value = error instanceof Error ? error.message : '영상을 저장하지 못했어요. 다시 시도해 주세요.'
+      captureError.value = networkErrorMessage(error)
+        ?? (error instanceof Error ? error.message : '영상을 저장하지 못했어요. 다시 시도해 주세요.')
     }
     return
   }
   if (!practice.completeAnswer(elapsedSeconds)) return
-  practice.startAnalysis(pendingRecording)
+  practice.startAnalysis(pendingRecording.value)
   leaving = true
   void router.replace({ name: 'practice-processing' })
 }
@@ -271,7 +301,7 @@ function failDevice() {
 // 녹화 전·중·저장 중에 다른 화면으로 가려 하면(뒤로 가기, 머리글 링크) 먼저 묻는다. 가드는 이동을 바로 막고,
 // 「나가기」를 고르면 막았던 곳으로 다시 보낸다. 뒤로 가기였으면 history를 늘리지 않게 back()으로 간다.
 // 답변을 마쳐 보고서·처리 화면으로 가는 이동(complete)은 leaving을 먼저 세워 묻지 않는다.
-const leaveMode = computed(() => leaveGuard(phase.value))
+const leaveMode = computed(() => leaveGuard(phase.value, Boolean(pendingRecording.value)))
 const leaveOpen = ref(false)
 let leaving = false
 let leaveTarget = ''
@@ -316,12 +346,14 @@ function warnBeforeUnload(event: BeforeUnloadEvent) {
   event.preventDefault()
   event.returnValue = ''
 }
-watch(() => blocksUnload(phase.value), (on) => {
+watch(() => blocksUnload(phase.value, Boolean(pendingRecording.value)), (on) => {
   if (on) window.addEventListener('beforeunload', warnBeforeUnload)
   else window.removeEventListener('beforeunload', warnBeforeUnload)
 }, { immediate: true })
 
 onMounted(() => {
+  window.addEventListener('online', onOnline)
+  window.addEventListener('offline', onOffline)
   watchLevel()
   void startCountdown()
 })
@@ -329,6 +361,8 @@ onMounted(() => {
 onUnmounted(() => {
   disposed = true
   window.removeEventListener('beforeunload', warnBeforeUnload)
+  window.removeEventListener('online', onOnline)
+  window.removeEventListener('offline', onOffline)
   clearCountdown()
   uploadController.abort()
   vision?.abort()
@@ -369,6 +403,12 @@ onUnmounted(() => {
               </svg>
               <p><strong>현재 소리가 입력되지 않고 있어요</strong><span>마이크를 확인해 주세요</span></p>
             </div>
+            <div v-else-if="offlineWarning" class="sound-alert">
+              <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                <path d="M2 8.8a15 15 0 0 1 4.2-2.6M10.4 5.1A15 15 0 0 1 22 8.8M5 12.6a10 10 0 0 1 4.4-2.4M15.3 10.6A10 10 0 0 1 19 12.6M8.5 16.1a5 5 0 0 1 7 0M12 20h.01M3 3l18 18" />
+              </svg>
+              <p><strong>인터넷 연결이 끊겼어요</strong><span>연결되면 이어서 저장해요</span></p>
+            </div>
           </div>
           <span v-if="showMicLevel" class="room-mic" :class="{ 'is-unknown': micUnreadable, 'is-quiet': silenceWarning }">
             <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21" /></svg>
@@ -395,6 +435,7 @@ onUnmounted(() => {
         <p v-if="captureError" class="form-error" role="alert">{{ captureError }}</p>
         <p v-if="visionWarning" class="muted" role="status">실시간 분석 일부가 빠졌어요. 영상은 그대로 저장할 수 있어요.</p>
         <progress v-if="phase === 'uploading'" :value="uploadProgress" max="100" aria-label="영상 조각 전송 진행률"></progress>
+        <p v-if="phase === 'uploading' && online && uploadRetrying" class="muted" role="status">연결이 불안정해 다시 보내고 있어요.</p>
         <p v-else-if="!practice.devicesReady && phase === 'recording'" class="form-error" role="alert">카메라나 마이크 연결이 끊겼어요.</p>
       </section>
       <aside class="panel practice-tip">
@@ -411,18 +452,24 @@ onUnmounted(() => {
       </aside>
     </div>
     <AppDialog v-model="leaveOpen"
-      :title="leaveMode === 'recording' ? '녹화를 멈추고 나갈까요?' : leaveMode === 'saving' ? '답변을 저장하고 있어요' : '면접을 나갈까요?'">
+      :title="leaveMode === 'recording' ? '녹화를 멈추고 나갈까요?' : leaveMode === 'saving' ? '답변을 저장하고 있어요'
+        : leaveMode === 'unsaved' ? '저장하지 않은 답변이 있어요' : '면접을 나갈까요?'">
       <template v-if="leaveMode === 'recording'">
         <p>지금까지 녹화한 답변을 저장하면 피드백을 받을 수 있어요.</p>
         <p v-if="roundId" class="muted">저장하지 않으면 나중에 이 질문을 다시 녹화할 수 있어요.</p>
       </template>
       <p v-else-if="leaveMode === 'saving'">지금 나가면 저장이 멈추고 이 답변은 사라져요.</p>
+      <p v-else-if="leaveMode === 'unsaved'">녹화한 답변을 아직 저장하지 못했어요. 지금 나가면 이 답변은 사라져요.</p>
       <p v-else>아직 녹화 전이에요.</p>
       <template #actions>
         <template v-if="leaveMode === 'recording'">
           <AppButton variant="secondary" autofocus @click="leaveOpen = false">계속 녹화</AppButton>
           <AppButton variant="danger" @click="leaveWithoutSaving">저장하지 않고 나가기</AppButton>
           <AppButton @click="saveAndLeave">지금까지 저장하고 나가기</AppButton>
+        </template>
+        <template v-else-if="leaveMode === 'unsaved'">
+          <AppButton variant="danger" @click="leaveWithoutSaving">저장하지 않고 나가기</AppButton>
+          <AppButton autofocus @click="saveAndLeave">다시 저장하기</AppButton>
         </template>
         <template v-else-if="leaveMode === 'saving'">
           <AppButton variant="danger" @click="leaveWithoutSaving">나가기</AppButton>
