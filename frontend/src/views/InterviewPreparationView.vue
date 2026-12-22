@@ -434,7 +434,7 @@ function proceed(role: string, question = '', hidden = false) {
             <p class="muted">이미지 공고는 {{ IMAGE_QUESTION_COUNT_MAX }}개까지 만들어요.</p>
             <p v-if="!practice.questionTypes.length" class="form-error" role="alert">질문 유형을 하나 이상 골라 주세요.</p>
           </fieldset>
-          <p v-if="canUseAi" class="muted">AI 기능은 입력한 글을 외부 AI에 보내요(동의한 계정만, 서버 저장 없음).</p>
+          <p v-if="canUseAi" class="muted">AI 기능은 입력한 공고(이미지·글)·이력서를 외부 AI에 보내요(동의한 계정만, 서버 저장 없음).</p>
           <details class="preparation-details">
             <summary>자세히</summary>
             <p class="muted">브라우저 글자 인식과 「핵심 내용 확인」은 이 브라우저에서만 처리해요. 입력 내용은 이 탭에만 잠시 두고 로그아웃하면 지워요. 면접을 시작하면 확인한 직무와 질문이 기록돼요.</p>
