@@ -5,10 +5,12 @@ import AnswerTranscript from '../components/AnswerTranscript.vue'
 import AppButton from '../components/AppButton.vue'
 import AppDialog from '../components/AppDialog.vue'
 import LanguageImprovementCard from '../components/LanguageImprovementCard.vue'
+import NonverbalBars from '../components/NonverbalBars.vue'
 import OverallScoreGauge from '../components/OverallScoreGauge.vue'
 import { usePreviewAuth } from '../features/auth/preview'
 import { describeChange, formatChangeDifference, formatChangeValue, secondsOf, type ChangeRow } from '../features/interview/changeSummary'
 import { citedSpanIds } from '../features/report/languageEvidence'
+import { nonverbalBarsOf } from '../features/report/nonverbalBars'
 import { nonverbalNote } from '../features/report/overallScore'
 import { clock, sampleReport as report, type SampleImprovement } from '../features/sample/sampleReport'
 
@@ -23,6 +25,7 @@ const sourcesOpen = ref(false)
 const followupOpen = ref(false)
 const citedSpans = citedSpanIds(report.improvements)
 const sampleNonverbalNote = nonverbalNote(report.nonverbal.map(card => ({ ...card, category: 'NONVERBAL', metric_key: card.id })))
+const nonverbalBars = nonverbalBarsOf(report.nonverbalMetrics, report.nonverbalComparisons)
 const answerTranscript = ref<InstanceType<typeof AnswerTranscript>>()
 
 // 실제 보고서와 같은 카드. 샘플에는 영상이 없어 「이 부분 다시 보기」는 눌리지 않는다.
@@ -141,6 +144,7 @@ function feedbackLink(toNonverbal: boolean) {
 
           <section v-else class="panel">
             <h2>비언어 피드백</h2>
+            <NonverbalBars v-if="nonverbalBars" :bars="nonverbalBars" />
             <div v-for="card in report.nonverbal" :key="card.id" class="sample-nonverbal-card">
               <p><strong>{{ card.observation }}</strong></p><p>{{ card.explanation }}</p><p>{{ card.suggestion }}</p>
               <figure class="sample-scene">
@@ -217,6 +221,7 @@ function feedbackLink(toNonverbal: boolean) {
 .sample-chat-form .button { justify-self: start; }
 .sample-chat-form .muted { font-size: .88rem; }
 
+.behavior-bars + .sample-nonverbal-card { margin-top: 1.5rem; padding-top: 1.25rem; border-top: 1px solid var(--border); }
 .sample-nonverbal-card + .sample-nonverbal-card { margin-top: 1.25rem; padding-top: 1.25rem; border-top: 1px solid var(--border); }
 .sample-nonverbal-card p + p { margin-top: 6px; }
 .sample-scene { max-width: 28rem; margin-top: 1rem; }

@@ -23,6 +23,12 @@ interface ReportMapper {
     /** definition_changed: 지표 정의나 비언어 판정 규칙이 달라 비교하지 않았다(reason_codes 의 DEFINITION_CHANGED, C-44). */
     record MetricComparison(String metric_key, String label, String unit, java.math.BigDecimal value,
                             java.math.BigDecimal baseline_value, String result, boolean definition_changed) {}
+    /**
+     * 보고서에 남은 지표 줄(report_metrics, COMPARE-01). eventCount 는 횟수 지표(COUNT_PER_MIN)의 분자, 다른 단위는 null.
+     * coverage 는 비언어 지표의 관측 비율(observation_quality.coverage_ratio), 말하기 지표는 null.
+     */
+    record Metric(String metricKey, String label, String unit, String status, java.math.BigDecimal value,
+                  java.math.BigDecimal eventCount, int validMs, java.math.BigDecimal coverage) {}
     record PreviousAnswer(String sessionId, int sequence, LocalDateTime endedAt, String transcriptId,
                           String rubricVersion, String snapshot) {}
 
@@ -67,6 +73,16 @@ interface ReportMapper {
         WHERE c.report_id = #{report} ORDER BY d.definition_version, d.metric_key
         """)
     List<MetricComparison> comparisons(String report);
+
+    /** 이번 보고서의 지표 값. ai-worker 가 READY 뒤에 붙이므로 아직 없으면 빈 목록이다. */
+    @Select("""
+        SELECT d.metric_key, d.label, d.unit, m.measurement_status, m.value,
+               CASE WHEN d.unit = 'COUNT_PER_MIN' THEN m.numerator END, m.valid_duration_ms, q.coverage_ratio
+        FROM report_metrics m JOIN metric_definitions d ON d.id = m.metric_id
+        LEFT JOIN observation_quality q ON q.id = m.observation_quality_id
+        WHERE m.report_id = #{report} ORDER BY d.metric_key
+        """)
+    List<Metric> metrics(String report);
 
     @Select("""
         SELECT t.id, t.revision_no
