@@ -1,7 +1,8 @@
 import { PREPARATION_TEXT_LIMIT, ROLE_LIMIT } from './preparation.ts'
 
 // Posting and résumé text the user typed or imported stays in this tab's sessionStorage so a page
-// change or reload does not lose it. It never leaves the browser (the privacy page promises that),
+// change or reload does not lose it. The draft itself never leaves the browser (the privacy page promises
+// that; only an explicit 「AI로 읽기」·「AI로 면접 질문 만들기」 click sends posting/résumé text for analysis),
 // is tagged with the signed-in user's id so another account in the same tab cannot read it, and is
 // removed when every field is empty or the user signs out.
 const draftKey = 'interview-preparation-draft'

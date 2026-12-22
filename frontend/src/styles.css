@@ -164,6 +164,17 @@ button { cursor: pointer; }
 .preparation-summary > h2 + p { margin-top: 0; }
 .preparation-summary li + li { margin-top: 8px; }
 .preparation-role { font-weight: 700; color: var(--brand); }
+.preparation-reader { display: grid; gap: 8px; padding: 14px 16px; background: var(--mint); border: 1px solid var(--border); border-radius: var(--radius); }
+.preparation-reader p { margin: 0; }
+.preparation-questions { display: grid; gap: 10px; margin: 0; padding: 0; border: 0; min-width: 0; }
+.preparation-questions legend { padding: 0; margin-bottom: 6px; }
+.preparation-questions legend h3 { margin: 0; }
+.preparation-question { display: flex; gap: 10px; align-items: flex-start; padding: 12px 14px; border: 1px solid var(--border); border-radius: var(--radius); cursor: pointer; }
+.preparation-question:has(input:checked) { border-color: var(--brand); background: var(--mint); }
+.preparation-question input { width: 18px; height: 18px; margin-top: 3px; accent-color: var(--brand); flex: 0 0 auto; }
+.preparation-question > span { display: grid; gap: 4px; min-width: 0; }
+.preparation-question .muted { font-size: .875rem; }
+.preparation-question-text { font-weight: 600; }
 .history-rounds { display: grid; gap: 12px; padding: 0; margin: 20px 0 0; list-style: none; }
 .history-session-heading, .history-rounds li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px 24px; }
 .history-session-heading { align-items: start; }

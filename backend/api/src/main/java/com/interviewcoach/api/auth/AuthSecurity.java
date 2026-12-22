@@ -67,6 +67,7 @@ class AuthSecurity {
         var updateConsent = routes.matcher(HttpMethod.POST, "/api/v1/consents");
         var createConversation = routes.matcher(HttpMethod.POST, "/api/v1/chat/conversations");
         var sendMessage = routes.matcher(HttpMethod.POST, "/api/v1/chat/conversations/{id}/messages");
+        var analyzePosting = routes.matcher(HttpMethod.POST, "/api/v1/preparation/posting-analysis");
         AuthenticationEntryPoint authenticationRequired = (request, response, ex) -> {
             bearerEntryPoint.commence(request, response, ex);
             ApiResponses.writeError(response, 401, "AUTH_REQUIRED", "다시 로그인해 주세요.");
@@ -80,7 +81,7 @@ class AuthSecurity {
                 routes.matcher(HttpMethod.POST, "/api/v1/sessions"),
                 routes.matcher(HttpMethod.POST, "/api/v1/rounds/{roundId}/cancel"), startCapture, endCapture,
                 visionTicket, beginUpload, uploadChunk, completeUpload, addRound, finishSession, saveNotes, deleteSession,
-                updateProfile, deleteAccount, updateConsent, createConversation, sendMessage))
+                updateProfile, deleteAccount, updateConsent, createConversation, sendMessage, analyzePosting))
             .exceptionHandling(config -> config
                 .authenticationEntryPoint(authenticationRequired)
                 .accessDeniedHandler((request, response, ex) -> {
@@ -98,6 +99,7 @@ class AuthSecurity {
                     routes.matcher(HttpMethod.GET, "/api/v1/auth/{provider}/callback")).permitAll()
                 .requestMatchers("/api/v1/me", "/api/v1/consents/current").authenticated()
                 .requestMatchers(updateConsent).authenticated()
+                .requestMatchers(analyzePosting).authenticated()
                 .requestMatchers(createConversation, sendMessage,
                     routes.matcher(HttpMethod.GET, "/api/v1/chat/conversations"),
                     routes.matcher(HttpMethod.GET, "/api/v1/chat/conversations/{id}/messages"),

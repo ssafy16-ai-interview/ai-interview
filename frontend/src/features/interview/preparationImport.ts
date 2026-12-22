@@ -85,6 +85,89 @@ async function pdfText(file: File, recognize: (canvas: HTMLCanvasElement) => Pro
   }
 }
 
+// AI 분석용 이미지. 서버(ai-worker)가 폭 1568px 조각으로 다시 자르므로 그보다 크게 보낼 필요가 없다.
+// 요청 상한(이미지 4장, 본문 12 MiB) 안에 들도록 PNG 가 2 MiB 를 넘으면 JPEG 로 보낸다.
+const MAX_ANALYSIS_IMAGES = 4
+const ANALYSIS_MAX_WIDTH = 1600
+const ANALYSIS_MAX_HEIGHT = 10000
+const MAX_PNG_BYTES = 2 * 1024 * 1024
+
+function canvasBlob(canvas: HTMLCanvasElement, type: string, quality?: number) {
+  return new Promise<Blob>((resolve, reject) => canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error('이미지를 만들지 못했어요.')), type, quality))
+}
+
+async function base64(blob: Blob) {
+  const bytes = new Uint8Array(await blob.arrayBuffer())
+  let binary = ''
+  for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000))
+  return btoa(binary)
+}
+
+async function analysisImage(source: HTMLCanvasElement) {
+  const scale = Math.min(1, ANALYSIS_MAX_WIDTH / source.width, ANALYSIS_MAX_HEIGHT / source.height)
+  let canvas = source
+  if (scale < 1) {
+    canvas = canvasFor(source.width * scale, source.height * scale)
+    const context = canvas.getContext('2d')
+    if (!context) throw new Error('이미지를 열지 못했어요.')
+    context.imageSmoothingQuality = 'high'
+    context.drawImage(source, 0, 0, canvas.width, canvas.height)
+  }
+  try {
+    let blob = await canvasBlob(canvas, 'image/png')
+    if (blob.size > MAX_PNG_BYTES) blob = await canvasBlob(canvas, 'image/jpeg', 0.92)
+    return await base64(blob)
+  } finally {
+    if (canvas !== source) canvas.width = canvas.height = 0
+  }
+}
+
+async function originalCanvas(file: File) {
+  const bitmap = await createImageBitmap(file)
+  try {
+    const canvas = canvasFor(bitmap.width, bitmap.height)
+    const context = canvas.getContext('2d')
+    if (!context) throw new Error('이미지를 열지 못했어요.')
+    context.fillStyle = '#fff'
+    context.fillRect(0, 0, canvas.width, canvas.height)
+    context.drawImage(bitmap, 0, 0)
+    return canvas
+  } finally {
+    bitmap.close()
+  }
+}
+
+/**
+ * AI 공고 분석에 보낼 내용을 만든다. 사진·캡처는 PNG(크면 JPEG) base64, PDF 는 글자 층이 있는 쪽은 글로,
+ * 스캔한 쪽은 이미지로 보낸다. 브라우저 OCR 은 쓰지 않는다.
+ */
+export async function preparePostingForAnalysis(file: File, signal: AbortSignal) {
+  if (!file.size || file.size > MAX_FILE_BYTES) throw new Error('내용이 있는 15 MiB 이하의 파일을 선택해 주세요.')
+  const images: string[] = []
+  async function keep(canvas: HTMLCanvasElement) {
+    signal.throwIfAborted()
+    if (images.length >= MAX_ANALYSIS_IMAGES) throw new Error('AI로 읽을 수 있는 스캔 페이지는 4쪽까지예요.')
+    try {
+      images.push(await analysisImage(canvas))
+    } finally {
+      canvas.width = canvas.height = 0
+    }
+    return ''
+  }
+  let text = ''
+  if (/\.pdf$/iu.test(file.name)) {
+    text = (await pdfText(file, keep, signal)).trim()
+  } else if (SUPPORTED_IMAGES.test(file.name)) {
+    await keep(await originalCanvas(file))
+  } else {
+    throw new Error('공고 PDF 또는 JPG·PNG·WebP 이미지를 선택해 주세요.')
+  }
+  signal.throwIfAborted()
+  if (text.length > PREPARATION_TEXT_LIMIT) throw new Error('추출한 글이 16,000자를 넘어요. 필요한 부분만 복사해 붙여넣어 주세요.')
+  if (!text && !images.length) throw new Error('읽을 수 있는 내용이 없어요. 본문을 복사해 붙여넣어 주세요.')
+  return { text, images }
+}
+
 export async function importPreparationFile(file: File, target: PreparationFileTarget, signal: AbortSignal) {
   if (!file.size || file.size > MAX_FILE_BYTES) throw new Error('내용이 있는 15 MiB 이하의 파일을 선택해 주세요.')
   signal = AbortSignal.any([signal, AbortSignal.timeout(150_000)])
