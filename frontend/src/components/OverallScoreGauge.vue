@@ -21,8 +21,10 @@ const CY = 132
 const R = 100
 // 구간을 잇는 2px 틈(점수 단위). 끝끼리 붙으면 경계가 안 보인다.
 const GAP = 0.7
-// 한 색의 밝기 단계(브랜드 초록). 순서형 구간이라 낮은 점수를 빨강으로 칠하지 않는다.
-const BAND_COLORS = ['#d3ddcb', '#a9c0a2', '#6e967a', '#28533e']
+// 보완 필요는 옅은 붉은색, 보통은 옅은 황색, 좋음부터 브랜드 초록(진영 요청 12-22). 경고가 아니라 구간이 한눈에 보이게 채도를 낮췄다.
+// 글자색은 배경(--paper) 위에서 4.5:1 이상인 짙은 색을 따로 둔다.
+const BAND_COLORS = ['#e7b2a5', '#ecd39b', '#8fb197', '#28533e']
+const BAND_TEXT: Record<string, string> = { NEEDS_WORK: '#a3392a', FAIR: '#7a5200', GOOD: '#2f6447', VERY_GOOD: '#28533e' }
 
 function point(score: number, radius: number) {
   const theta = Math.PI * (1 - score / 100)
@@ -77,7 +79,7 @@ const { rate, fillersPerMin, longSilences, minSpeakingMs } = DELIVERY_RULES
           <template v-if="available"><strong>{{ result.score }}</strong><span>/100</span></template>
           <strong v-else>–</strong>
         </p>
-        <p v-if="available && result.band" class="overall-score__band">{{ result.band.label }}</p>
+        <p v-if="available && result.band" class="overall-score__band" :style="{ color: BAND_TEXT[result.band.key] }">{{ result.band.label }}</p>
         <p v-else class="overall-score__band overall-score__band--none">판정 항목 부족</p>
         <p v-if="previousMarker && difference !== null" class="overall-score__previous">
           <span class="previous-key" aria-hidden="true"></span>이전 {{ previous }}점 ·
