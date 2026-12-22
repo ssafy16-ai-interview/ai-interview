@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 
 import com.interviewcoach.api.vision.NonverbalEvidence;
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -76,6 +77,36 @@ class ReportVerbalEvidenceTest {
         assertThat(previous.speech_metrics().speaking_ms()).isEqualTo(2_000);
     }
 
+    @Test
+    void servesThisAnswerMetricsAndHidesValuesItCouldNotObserve() {
+        var store = new FakeStore("{}", "[]");
+        store.metrics = List.of(
+            new ReportMapper.Metric("GAZE_AWAY", "시선 이탈", "COUNT_PER_MIN", "MEASURED", new BigDecimal("1.600000"),
+                new BigDecimal("2.000000"), 75_000, new BigDecimal("0.9500")),
+            // 관측 비율이 카드 기준(0.5) 미만이면 카드처럼 세지 않는다: 몇 초 본 분당 횟수를 값으로 내지 않는다.
+            new ReportMapper.Metric("HEAD_TURN", "고개 돌림", "COUNT_PER_MIN", "MEASURED", new BigDecimal("12.000000"),
+                new BigDecimal("1.000000"), 5_000, new BigDecimal("0.0700")),
+            new ReportMapper.Metric("BODY_SWAY", "몸 흔들림", "COUNT_PER_MIN", "NOT_MEASURABLE", null, null, 0, null),
+            new ReportMapper.Metric("SPEECH_RATE", "말 속도", "COUNT_PER_MIN", "MEASURED", new BigDecimal("240.000000"),
+                new BigDecimal("300.000000"), 75_000, null));
+        var metrics = new ReportController(store, json, mock(NonverbalEvidence.class))
+            .report(jwt(), ROUND, null).getBody().data().metrics();
+
+        assertThat(metrics).containsExactly(
+            new ReportController.Metric("GAZE_AWAY", "시선 이탈", "COUNT_PER_MIN", "MEASURED", new BigDecimal("1.600000"), 2, 75_000),
+            new ReportController.Metric("HEAD_TURN", "고개 돌림", "COUNT_PER_MIN", "NOT_MEASURABLE", null, null, 5_000),
+            new ReportController.Metric("BODY_SWAY", "몸 흔들림", "COUNT_PER_MIN", "NOT_MEASURABLE", null, null, 0),
+            new ReportController.Metric("SPEECH_RATE", "말 속도", "COUNT_PER_MIN", "MEASURED", new BigDecimal("240.000000"), 300, 75_000));
+        assertThat(store.askedMetrics).isEqualTo("report-1");
+    }
+
+    @Test
+    void reportsWithoutMetricRowsServeAnEmptyList() {
+        var report = new ReportController(new FakeStore("{}", "[]"), json, mock(NonverbalEvidence.class))
+            .report(jwt(), ROUND, null).getBody().data();
+        assertThat(report.metrics()).isEmpty();
+    }
+
     private static Jwt jwt() {
         return Jwt.withTokenValue("token").header("alg", "none").subject(OWNER).build();
     }
@@ -86,6 +117,8 @@ class ReportVerbalEvidenceTest {
         String askedRound;
         String askedTranscript;
         PreviousAnswer previous;
+        List<Metric> metrics = List.of();
+        String askedMetrics;
 
         FakeStore(String snapshot, String limitations) {
             this.snapshot = snapshot;
@@ -109,6 +142,10 @@ class ReportVerbalEvidenceTest {
         }
 
         @Override public List<MetricComparison> comparisons(String report) { return List.of(); }
+        @Override public List<Metric> metrics(String report) {
+            askedMetrics = report;
+            return metrics;
+        }
         @Override public Transcript reportTranscript(String round, String report) {
             return new Transcript("transcript-1", 1);
         }

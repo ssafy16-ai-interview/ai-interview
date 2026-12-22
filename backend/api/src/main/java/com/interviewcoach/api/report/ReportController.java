@@ -46,7 +46,22 @@ class ReportController {
     /** rubric_verdicts: 저장 때 검증한 항목별 판정({STRUCTURE: MET, ...}). 옛 보고서·비언어만 보고서는 null(C-47). */
     record Report(String report_id, String round_id, int version, int input_revision, String status,
                   String summary, JsonNode strengths, List<Card> items, JsonNode limitations, Versions versions,
-                  List<ReportMapper.MetricComparison> metric_comparisons, JsonNode rubric_verdicts) {}
+                  List<ReportMapper.MetricComparison> metric_comparisons, JsonNode rubric_verdicts, List<Metric> metrics) {}
+    /**
+     * metrics: 이번 답변의 지표 값(C-52). status 는 MEASURED / NOT_MEASURABLE / FAILED 이고, 측정하지 못한 줄은
+     * value·event_count 가 null 이다(관측 못 함 ≠ 0). 비언어 지표는 카드와 같은 관측 비율 기준
+     * (NonverbalEvidence.observedEnough)에 못 미치면 NOT_MEASURABLE 로 내린다. 점수나 판정은 없다.
+     */
+    record Metric(String metric_key, String label, String unit, String status, java.math.BigDecimal value,
+                  Integer event_count, int valid_duration_ms) {
+        static Metric from(ReportMapper.Metric row) {
+            boolean measured = "MEASURED".equals(row.status())
+                && (row.coverage() == null || NonverbalEvidence.observedEnough(row.coverage().doubleValue()));
+            String status = measured || !"MEASURED".equals(row.status()) ? row.status() : "NOT_MEASURABLE";
+            return new Metric(row.metricKey(), row.label(), row.unit(), status, measured ? row.value() : null,
+                measured && row.eventCount() != null ? row.eventCount().intValue() : null, row.validMs());
+        }
+    }
     /**
      * evidence: 비언어 카드는 감지 장면(BEHAVIOR), 언어 카드는 저장 때 검증한 근거 발화(TRANSCRIPT).
      * metric_key: 비언어 카드의 지표(GAZE_AWAY 등). 언어 카드·모르는 카드는 null.
@@ -112,7 +127,7 @@ class ReportController {
         return ApiResponses.success(200, new Report(report.id(), id, report.version(), report.revision(),
             report.status(), report.summary(), json.readTree(report.strengths()), cards,
             limitations, new Versions(report.model(), report.prompt(), report.rubric()), store.comparisons(report.id()),
-            rubricVerdicts(report.snapshot())));
+            rubricVerdicts(report.snapshot()), store.metrics(report.id()).stream().map(Metric::from).toList()));
     }
 
     private JsonNode rubricVerdicts(String snapshot) {

@@ -64,6 +64,8 @@ export interface ServerReport {
   items: ReportItem[]
   versions?: { model: string; prompt?: string; rubric?: string }
   metric_comparisons?: MetricComparison[]
+  /** 이번 답변의 지표 값(C-52). ai-worker 가 READY 뒤에 붙이므로 처음엔 비어 있을 수 있다. 옛 서버는 보내지 않는다. */
+  metrics?: ReportMetric[]
   /** 옛 보고서·비언어만 보고서·모의 분석은 null 이고, 화면은 종합 점수를 숨긴다. */
   rubric_verdicts?: RubricVerdicts | null
 }
@@ -77,6 +79,17 @@ export interface MetricComparison {
   result: 'IMPROVED' | 'SIMILAR' | 'NEEDS_PRACTICE' | 'NOT_COMPARABLE' | 'PENDING_CRITERIA'
   /** 측정 기준(비언어 판정 규칙 등)이 바뀌어 비교하지 않았다. 이때 baseline_value 는 비어 있다(C-44). */
   definition_changed?: boolean
+}
+/** 보고서 지표 한 줄. 측정하지 못한 줄은 value·event_count 가 null 이다(관측 못 함 ≠ 0). */
+export interface ReportMetric {
+  metric_key: string
+  label: string
+  unit: 'COUNT_PER_MIN' | 'RATIO' | 'RUBRIC'
+  status: 'MEASURED' | 'NOT_MEASURABLE' | 'FAILED'
+  value: number | null
+  /** 횟수 지표(COUNT_PER_MIN)의 이번 답변 횟수. 다른 단위는 null. */
+  event_count: number | null
+  valid_duration_ms: number
 }
 /** 발화가 없으면 API(ReportController.SpeechSummary)는 이 객체 전체를 null 로 보낸다. 값이 비면 화면은 0이 아니라 「측정 못 함」을 보인다. */
 export interface SpeechMetrics {

@@ -7,6 +7,7 @@ import AnswerTranscript from './AnswerTranscript.vue'
 import AppDialog from './AppDialog.vue'
 import BehaviorScenePreview from './BehaviorScenePreview.vue'
 import LanguageImprovementCard from './LanguageImprovementCard.vue'
+import NonverbalBars from './NonverbalBars.vue'
 import OverallScoreGauge from './OverallScoreGauge.vue'
 import ReportChat from './ReportChat.vue'
 import { STATUS_POLL_LIMIT_MS } from '../features/interview/analysisProgress'
@@ -14,6 +15,7 @@ import { describeChange, formatChangeDifference, formatChangeValue, nonverbalCha
 import { openPlayback, sessionApi, type FollowupStatus, type NewRoundInput, type PreparedQuestionInfo, type PreviousAnswerComparison, type RoundStatus, type ReportItem, type ServerReport, type SpeechMetrics, type TranscriptSpan } from '../features/interview/sessionApi'
 import { QUESTION_TYPES } from '../features/interview/postingAnalysis'
 import { behaviorSceneOf, citedSpanIds, replayStartSeconds, transcriptEvidenceOf } from '../features/report/languageEvidence'
+import { nonverbalBarsOf } from '../features/report/nonverbalBars'
 import { comparablePreviousScore, nonverbalNote, overallScoreOf } from '../features/report/overallScore'
 
 const props = defineProps<{ nonverbal?: boolean }>()
@@ -97,6 +99,9 @@ const nonverbalComparisons = computed(() => (report.value?.metric_comparisons ??
 // 한 줄 요약은 두지 않는다: 최소 관측 시간이 정해지지 않아 몇 초 관측한 분당 횟수도 단정하게 된다(DECISIONS).
 const nonverbalChangeRows = computed(() => nonverbalComparisons.value.map(nonverbalChangeRow))
 const nonverbalRulesChanged = computed(() => nonverbalComparisons.value.some(row => row.definition_changed))
+// 행동 횟수 막대(C-52): 점수 없이 이번 답변의 분당 횟수, 직전 답변 값은 표식으로만.
+const nonverbalBars = computed(() => mockReport.value ? null
+  : nonverbalBarsOf(report.value?.metrics, nonverbalComparisons.value))
 const nonverbalSkipped = computed(() => nonverbalChangeRows.value.some(row => row.previous == null || row.current == null))
 function metricValue(value: number | null, unit: string) {
   if (value === null) return '측정 못 함'
@@ -308,9 +313,9 @@ watch(() => [route.params.sessionId, route.params.roundNumber, refresh.value], a
             }
             if (active) transcriptSettled.value = true
           }
-          // 지표 비교는 READY 뒤에 ai-worker 가 붙인다. 아직 없으면 한 번만 다시 받는다.
+          // 지표 값·비교는 READY 뒤에 ai-worker 가 한 번에 붙인다. 둘 다 아직 없으면 한 번만 다시 받는다.
           if (snapshot.status === 'READY' && !mockReport.value && !comparisonRefetched
-            && !report.value?.metric_comparisons?.length) {
+            && !report.value?.metrics?.length && !report.value?.metric_comparisons?.length) {
             comparisonRefetched = true
             timer = window.setTimeout(async () => {
               const again = await sessionApi.report(roundId).catch(() => undefined)
@@ -426,6 +431,7 @@ watch(() => [route.params.sessionId, route.params.roundNumber, refresh.value], a
           </template>
           <section v-else class="panel">
             <h2>비언어 피드백</h2>
+            <NonverbalBars v-if="nonverbalBars" :bars="nonverbalBars" />
             <p v-if="mockReport">모의 면접에는 비언어 관측이 없어요.</p>
             <template v-else-if="nonverbalItems.length">
               <div v-for="card in nonverbalItems" :key="card.id" class="nonverbal-card">
@@ -435,8 +441,11 @@ watch(() => [route.params.sessionId, route.params.roundNumber, refresh.value], a
               </div>
             </template>
             <template v-else-if="nonverbalUnavailable || report.status === 'READY'">
-              <p>표시할 수 있는 비언어 피드백이 없어요.</p>
-              <p class="muted">얼굴이 잘 안 보였거나 관측 시간이 짧으면 만들지 않아요. 얼굴과 어깨가 가운데에 밝게 보이게 찍어 보세요.</p>
+              <p v-if="nonverbalBars" class="muted">따로 짚을 장면은 없어요.</p>
+              <template v-else>
+                <p>표시할 수 있는 비언어 피드백이 없어요.</p>
+                <p class="muted">얼굴이 잘 안 보였거나 관측 시간이 짧으면 만들지 않아요. 얼굴과 어깨가 가운데에 밝게 보이게 찍어 보세요.</p>
+              </template>
             </template>
             <AnalysisProgress v-else :status="status" :too-long="waitingTooLong" :language-link="feedbackLink(false)"
               @refresh="refresh++" />
@@ -497,6 +506,8 @@ watch(() => [route.params.sessionId, route.params.roundNumber, refresh.value], a
 </template>
 <style scoped>
 .improvement-list { display: grid; gap: 16px; }
+
+.behavior-bars + * { margin-top: 1.5rem; padding-top: 1.25rem; border-top: 1px solid #dce5e1; }
 
 .nonverbal-card + .nonverbal-card {
   margin-top: 1.25rem;
