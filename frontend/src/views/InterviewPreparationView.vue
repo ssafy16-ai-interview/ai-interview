@@ -376,14 +376,14 @@ function proceed(role: string, question = '', hidden = false) {
       <section class="panel">
         <h2>지원 정보</h2>
         <form class="form" @submit.prevent="review">
-          <AppField v-model="practice.preparation.role" label="지원 직무" :maxlength="ROLE_LIMIT"
+          <AppField v-model="practice.preparation.role" label="지원 직무" mark="required" :maxlength="ROLE_LIMIT"
             placeholder="예: 백엔드 개발자" />
-          <AppField v-model="practice.preparation.company" label="지원 회사 (선택)" :maxlength="COMPANY_LIMIT"
+          <AppField v-model="practice.preparation.company" label="지원 회사" mark="optional" :maxlength="COMPANY_LIMIT"
             placeholder="예: 면뽀" />
           <div class="preparation-sources">
             <div class="preparation-introduction">
               <label class="field">
-                <span>채용공고 (선택)</span>
+                <span>채용공고 <span class="field-optional">(선택)</span></span>
                 <textarea v-model="practice.preparation.posting" rows="6" :maxlength="PREPARATION_TEXT_LIMIT"
                   placeholder="공고 글이나 캡처 이미지를 붙여넣어 주세요(Ctrl+V)."
                   :readonly="analyzing" @paste="pastePosting"></textarea>
@@ -423,7 +423,7 @@ function proceed(role: string, question = '', hidden = false) {
             </div>
             <div class="preparation-introduction">
               <label class="field">
-                <span>이력서·자기소개서 (선택)</span>
+                <span>이력서·자기소개서 <span class="field-optional">(선택)</span></span>
                 <textarea v-model="practice.preparation.introduction" rows="8" :maxlength="PREPARATION_TEXT_LIMIT"
                   :readonly="analyzing" placeholder="내용을 붙여넣어 주세요."></textarea>
               </label>
