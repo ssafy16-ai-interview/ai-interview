@@ -50,6 +50,8 @@ services:
       ANALYSIS_RABBIT_RESULTSLISTENERENABLED: 'true'
       # CHAT-01: true 면 보고서 질문 답을 ai-worker 가 만든다(ai 프로필 필요). false 면 단어 검색 답
       CHAT_ANSWER_WORKER: ${CHAT_ANSWER_WORKER:-false}
+      # 면접 사전정보 공고 분석을 ai-worker(WORKER_PREPARATION_ENABLED)에 보낸다. false 면 503 이고 화면은 브라우저 처리로 돌아간다
+      PREPARATION_ANALYSIS_ENABLED: ${PREPARATION_ANALYSIS:-false}
     depends_on:
       mysql:
         condition: service_healthy
@@ -90,6 +92,8 @@ services:
       ANTHROPIC_CHAT_MODEL: ${ANTHROPIC_CHAT_MODEL:-claude-haiku-4-5-20251001}
       # 보고서 질문 답변(CHAT-01). 면접 가이드 벡터 검색은 CHAT_QDRANT_HOST=qdrant 와 임베딩(GMS openai)을 함께 준다
       WORKER_CHAT_ENABLED: ${CHAT_ANSWER_WORKER:-false}
+      # 면접 사전정보 공고 분석(api 의 PREPARATION_ANALYSIS_ENABLED 와 같이 켠다)
+      WORKER_PREPARATION_ENABLED: ${PREPARATION_ANALYSIS:-false}
       QDRANT_HOST: ${CHAT_QDRANT_HOST:-}
       EMBEDDING_PROVIDER: ${EMBEDDING_PROVIDER:-none}
       EMBEDDING_MODEL: ${EMBEDDING_MODEL:-text-embedding-3-small}
