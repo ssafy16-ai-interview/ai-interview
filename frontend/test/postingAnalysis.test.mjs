@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { analysisFallbackReason, chooseRole, groupQuestions, mergePostingText, nextQuestionIndex, readPostingAnalysis } from '../src/features/interview/postingAnalysis.ts'
+import { analysisFallbackReason, chooseRole, groupQuestions, mergePostingText, nextQuestionIndex, plannedQuestionCount, questionShortfall, readPostingAnalysis } from '../src/features/interview/postingAnalysis.ts'
 
 test('reads the server analysis defensively and keeps at most eight questions', () => {
   const question = { question: ' Spring API 구조를 설명해 주세요. ', requirement: 'Spring 경험', evidence: 'Spring 경험', resume_evidence: null }
@@ -48,4 +48,14 @@ test('groups questions by type in interview order and picks the next unpracticed
   assert.equal(nextQuestionIndex(questions, ['자기소개', '직무 1']), 3)
   assert.equal(nextQuestionIndex(questions, questions.map(item => item.question)), 1)
   assert.equal(nextQuestionIndex([], []), 0)
+})
+
+test('caps image requests at five and explains a shortfall', () => {
+  assert.equal(plannedQuestionCount(8, true), 5)
+  assert.equal(plannedQuestionCount(8, false), 8)
+  assert.equal(plannedQuestionCount(3, true), 3)
+  assert.equal(questionShortfall(5, 5, 5), '')
+  assert.match(questionShortfall(5, 5, 2), /5개 중 검증을 통과한 2개만/)
+  assert.match(questionShortfall(8, 5, 5), /^공고 이미지를 AI로 읽을 때는 시간 제한 때문에 질문을 5개까지/)
+  assert.match(questionShortfall(8, 5, 4), /5개까지 만들어요\. 5개 중 검증을 통과한 4개만/)
 })

@@ -53,6 +53,8 @@ final class PostingAnalysisValidator {
     private static final Pattern CONTACT = Pattern.compile(
         "(?i)https?://|www\\.|[\\p{L}\\p{N}._%+-]+@[\\p{L}\\p{N}.-]+\\.[\\p{L}]{2,}|\\d{2,4}-\\d{3,4}-\\d{4}");
     private static final Pattern DIGITS = Pattern.compile("\\d+");
+    /** "1분 자기소개", "3가지 강점"처럼 질문의 형식을 정하는 작은 수는 사실 주장이 아니므로 숫자 검사에서 뺀다. */
+    private static final Pattern FORMAT_NUMBER = Pattern.compile("(?<!\\d)(10|[1-9])\\s*(분|초|가지|개|문장|단계|마디)(?!월|기|년)");
     private static final Pattern BULLET = Pattern.compile("^(?:[-*•·▪◦■□◎○●※]|\\d+[.)])\\s*");
     /**
      * 채용에서 묻지 않는 사생활·차별 사유. 채용절차법 제4조의3(용모·키·체중, 출신지역·혼인여부·재산, 가족의
@@ -129,21 +131,37 @@ final class PostingAnalysisValidator {
         Context context = new Context(posting, normalize(companyName), posting + resumeNormalized
             + normalize(companyName) + normalize(role), resumeText, resumeNormalized);
         Map<Type, List<Question>> byType = new EnumMap<>(Type.class);
+        List<Question> spare = new ArrayList<>();
         Map<String, Integer> reasons = new TreeMap<>();
         Set<String> asked = new LinkedHashSet<>();
         int droppedQuestions = 0;
+        int kept = 0;
         for (Question q : nonNull(raw.questions())) {
             Type type = typeOf(q, plan);
             Check check = type == null ? new Check(null, "type") : check(q, type, context);
             String reason = check.reason();
             if (reason == null && !asked.add(normalize(check.question().question()))) reason = "duplicate";
-            if (reason == null && byType.getOrDefault(type, List.of()).size() >= plan.quota(type)) reason = "over_quota";
             if (reason != null) {
                 droppedQuestions++;
                 reasons.merge(reason, 1, Integer::sum);
                 continue;
             }
+            if (byType.getOrDefault(type, List.of()).size() >= plan.quota(type)) {
+                spare.add(check.question());
+                continue;
+            }
             byType.computeIfAbsent(type, ignored -> new ArrayList<>()).add(check.question());
+            kept++;
+        }
+        // 어떤 유형이 검증에서 모자라면, 모델에 더 달라고 한 몫(다른 유형 포함)으로 요청한 개수까지 채운다
+        for (Question extra : spare) {
+            if (kept < plan.count()) {
+                byType.computeIfAbsent(Type.of(extra.type()), ignored -> new ArrayList<>()).add(extra);
+                kept++;
+            } else {
+                droppedQuestions++;
+                reasons.merge("over_quota", 1, Integer::sum);
+            }
         }
         List<Question> questions = new ArrayList<>();
         byType.values().forEach(questions::addAll);
@@ -188,7 +206,7 @@ final class PostingAnalysisValidator {
         if (FORBIDDEN_TOPIC.matcher(text).find()) return Check.drop("forbidden_topic");
         if (HOSTILE.matcher(text).find()) return Check.drop("hostile");
         // 공고·이력서에 없는 숫자(경력 연수, 인원, 성과 수치)를 질문이 만들어 내지 않았는지 본다
-        Matcher digits = DIGITS.matcher(text);
+        Matcher digits = DIGITS.matcher(FORMAT_NUMBER.matcher(text).replaceAll(" "));
         while (digits.find()) {
             if (!c.corpus().contains(digits.group())) return Check.drop("number");
         }
@@ -198,6 +216,11 @@ final class PostingAnalysisValidator {
             if (!c.posting().contains(word) && !c.company().contains(word)) return Check.drop("company_fact");
         }
         boolean needsEvidence = type == Type.JOB && !c.posting().isEmpty();
+        // 근거 문장이 공고에 있으면, 요건 칸이 비었거나 공고와 다르게 적혔어도 근거 문장을 요건으로 쓴다
+        if (!evidence.isEmpty() && evidence.length() <= EVIDENCE_LIMIT && contains(c.posting(), evidence, 6)
+            && (requirement.isEmpty() || !contains(c.posting(), requirement, 4))) {
+            requirement = evidence.length() <= REQUIREMENT_LIMIT ? evidence : "";
+        }
         if (needsEvidence || !requirement.isEmpty()) {
             if (requirement.isEmpty() || requirement.length() > REQUIREMENT_LIMIT
                 || !contains(c.posting(), requirement, 4)) return Check.drop("requirement");

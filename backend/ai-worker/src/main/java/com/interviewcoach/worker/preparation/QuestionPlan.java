@@ -15,6 +15,11 @@ record QuestionPlan(List<Type> types, int count, Map<Type, Integer> quotas) {
     static final int MIN_COUNT = 1;
     static final int MAX_COUNT = 8;
     static final int DEFAULT_COUNT = 5;
+    /**
+     * 공고 이미지가 있으면 옮겨 적기에 시간 대부분을 쓴다. 1425x1888 캡처는 질문 5개에 21.9~22.3초, 8개에 24.6초였고
+     * (docs/research, 12-22) 모델 호출 제한이 25초라 이미지 요청은 5개까지만 만든다.
+     */
+    static final int MAX_IMAGE_COUNT = 5;
 
     /** code 는 api·화면과 같은 이름이다. 선언 순서가 질문을 보여 주는 순서(실제 면접 흐름)다. */
     enum Type {
@@ -50,6 +55,11 @@ record QuestionPlan(List<Type> types, int count, Map<Type, Integer> quotas) {
 
     /** 알 수 없는 유형은 버리고, 비었으면 직무만. 개수는 1~8 로 자른다. */
     static QuestionPlan of(List<String> codes, Integer requestedCount) {
+        return of(codes, requestedCount, false);
+    }
+
+    /** hasImages 면 개수를 {@link #MAX_IMAGE_COUNT} 까지로 자른다. */
+    static QuestionPlan of(List<String> codes, Integer requestedCount, boolean hasImages) {
         List<Type> types = new ArrayList<>();
         if (codes != null) {
             for (String code : codes) {
@@ -60,6 +70,11 @@ record QuestionPlan(List<Type> types, int count, Map<Type, Integer> quotas) {
         if (types.isEmpty()) types.add(Type.JOB);
         types.sort(null);
         int count = requestedCount == null ? DEFAULT_COUNT : Math.clamp(requestedCount, MIN_COUNT, MAX_COUNT);
+        if (hasImages) count = Math.min(count, MAX_IMAGE_COUNT);
+        return new QuestionPlan(List.copyOf(types), count, distribute(types, count));
+    }
+
+    private static Map<Type, Integer> distribute(List<Type> types, int count) {
         Map<Type, Integer> quotas = new EnumMap<>(Type.class);
         for (Type type : types) quotas.put(type, count / types.size());
         int rest = count % types.size();
@@ -71,12 +86,26 @@ record QuestionPlan(List<Type> types, int count, Map<Type, Integer> quotas) {
             }
         }
         quotas.values().removeIf(quota -> quota == 0);
-        return new QuestionPlan(List.copyOf(types), count, Collections.unmodifiableMap(quotas));
+        return Collections.unmodifiableMap(quotas);
     }
 
     /** 예전 요청(유형·개수 없음)이면 LEGACY. */
     static QuestionPlan from(List<String> codes, Integer count) {
-        return (codes == null || codes.isEmpty()) && count == null ? LEGACY : of(codes, count);
+        return from(codes, count, false);
+    }
+
+    static QuestionPlan from(List<String> codes, Integer count, boolean hasImages) {
+        return (codes == null || codes.isEmpty()) && count == null ? LEGACY : of(codes, count, hasImages);
+    }
+
+    /**
+     * 검증에서 버릴 몫을 메우려고 모델에는 조금 더 달라고 한다. 이미지 요청은 시간이 빠듯해 1개, 글은 5개 이상이면 2개.
+     * 더 만든 몫도 같은 순서(직무 먼저)로 유형에 나눈다. 예전 요청(LEGACY)은 v1 과 같게 더 달라고 하지 않는다.
+     */
+    QuestionPlan withSpares(boolean hasImages) {
+        if (this == LEGACY) return this;
+        int spare = hasImages ? 1 : count >= DEFAULT_COUNT ? 2 : 1;
+        return new QuestionPlan(types, count + spare, distribute(types, count + spare));
     }
 
     int quota(Type type) {

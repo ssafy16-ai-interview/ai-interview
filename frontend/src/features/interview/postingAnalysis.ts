@@ -19,6 +19,21 @@ export const DEFAULT_QUESTION_TYPES: QuestionType[] = ['intro', 'company', 'job'
 export const QUESTION_COUNT_MIN = 1
 export const QUESTION_COUNT_MAX = 8
 export const DEFAULT_QUESTION_COUNT = 5
+/** 공고 이미지를 보내면 옮겨 적기에 시간 대부분을 써서 서버가 5개까지만 만든다(ai-worker QuestionPlan.MAX_IMAGE_COUNT). */
+export const IMAGE_QUESTION_COUNT_MAX = 5
+
+/** 실제로 만들 질문 수. */
+export function plannedQuestionCount(requested: number, hasImages: boolean) {
+  return hasImages ? Math.min(requested, IMAGE_QUESTION_COUNT_MAX) : requested
+}
+
+/** 요청보다 적게 나왔을 때 화면에 보일 안내. 모자라지 않으면 빈 문자열. */
+export function questionShortfall(requested: number, planned: number, made: number) {
+  const notes: string[] = []
+  if (planned < requested) notes.push(`공고 이미지를 AI로 읽을 때는 시간 제한 때문에 질문을 ${planned}개까지 만들어요.`)
+  if (made < planned) notes.push(`${planned}개 중 검증을 통과한 ${made}개만 만들었어요. 공고에 없는 내용이나 채용에서 묻지 않는 질문은 뺐어요.`)
+  return notes.join(' ')
+}
 
 function questionType(value: unknown): QuestionType {
   return QUESTION_TYPES.find(type => type.code === value)?.code ?? 'job'
@@ -38,6 +53,9 @@ export interface PostingAnalysis {
   role: string
   requirements: string[]
   questions: PostingQuestion[]
+  /** 화면이 붙이는 값: 고른 질문 수와 실제로 만들 질문 수. */
+  requested_count?: number
+  planned_count?: number
 }
 
 function text(value: unknown, limit: number) {

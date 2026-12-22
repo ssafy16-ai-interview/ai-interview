@@ -10,8 +10,9 @@ import { emptyPreparationDraft } from '../features/interview/preparationDraft'
 import type { PreparationFileTarget } from '../features/interview/preparationImport'
 import { pastedImage } from '../features/interview/pastedImage'
 import {
-  AI_ANALYSIS_NOTICE, AI_ANALYSIS_WAITING, QUESTION_COUNT_MAX, QUESTION_COUNT_MIN, QUESTION_TYPES, analysisFallbackReason,
-  chooseRole, groupQuestions, mergePostingText, nextQuestionIndex, type PostingQuestion,
+  AI_ANALYSIS_NOTICE, AI_ANALYSIS_WAITING, IMAGE_QUESTION_COUNT_MAX, QUESTION_COUNT_MAX, QUESTION_COUNT_MIN, QUESTION_TYPES,
+  analysisFallbackReason, chooseRole, groupQuestions, mergePostingText, nextQuestionIndex, plannedQuestionCount,
+  questionShortfall, type PostingQuestion,
 } from '../features/interview/postingAnalysis'
 import { useInterviewPractice } from '../features/interview/practice'
 
@@ -36,8 +37,6 @@ const analysis = computed({
 })
 const chosenQuestion = ref(practice.preparedAnalysis
   ? nextQuestionIndex(practice.preparedAnalysis.questions, practice.practicedQuestions) : 0)
-/** 마지막 요청에서 고른 질문 수. 검증에서 버려 모자라면 알려 준다. */
-const requestedCount = ref(0)
 const questionCounts = Array.from({ length: QUESTION_COUNT_MAX - QUESTION_COUNT_MIN + 1 }, (_, i) => QUESTION_COUNT_MIN + i)
 const importController = new AbortController()
 let lastSuggestion = suggestPosting(practice.preparation.posting).role
@@ -69,6 +68,10 @@ watch(() => practice.preparation, () => {
 
 const hasInput = computed(() => Object.values(practice.preparation).some(value => value.trim()))
 const questionGroups = computed(() => groupQuestions(analysis.value?.questions ?? []))
+const shortfall = computed(() => analysis.value?.requested_count
+  ? questionShortfall(analysis.value.requested_count, analysis.value.planned_count ?? analysis.value.requested_count,
+    analysis.value.questions.length)
+  : '')
 const practiced = (question: PostingQuestion) => practice.practicedQuestions.includes(question.question)
 
 function clearInput() {
@@ -191,7 +194,6 @@ async function analyzeWithAi(source: { file: File; append: boolean } | null) {
       basePosting = mergePostingText(source.append ? before.posting : '', prepared.text, source.append)
     }
     const { requestPostingAnalysis } = await import('../features/interview/postingAnalysisApi')
-    requestedCount.value = practice.questionCount
     const result = await requestPostingAnalysis({
       role: before.role.trim() === autoRole ? '' : before.role.trim(),
       company: before.company.trim(),
@@ -214,7 +216,11 @@ async function analyzeWithAi(source: { file: File; append: boolean } | null) {
     if (result.requirements.length) practice.preparation.requirements = result.requirements.join('\n')
     // 위의 값 변경이 요약을 지우므로 마지막에 채운다
     summary.value = { ...summarizePreparation(practice.preparation), role: role.trim().slice(0, ROLE_LIMIT) }
-    analysis.value = result
+    analysis.value = {
+      ...result,
+      requested_count: practice.questionCount,
+      planned_count: plannedQuestionCount(practice.questionCount, images.length > 0),
+    }
     chosenQuestion.value = nextQuestionIndex(result.questions, [])
     fileStatus.value = images.length
       ? 'AI가 공고를 읽고 면접 질문을 만들었어요. 옮긴 공고 글이 원본과 같은지 확인해 주세요.'
@@ -331,7 +337,7 @@ function proceed(role: string, question = '') {
                 <option v-for="count in questionCounts" :key="count" :value="count">{{ count }}개</option>
               </select>
             </label>
-            <p class="muted">고른 유형에 고르게 나눠 만들어요. 공고가 없으면 회사 이름과 지원 직무로 만들어요. 질문이 많을수록 오래 걸려요.</p>
+            <p class="muted">고른 유형에 고르게 나눠 만들어요. 공고가 없으면 회사 이름과 지원 직무로 만들어요. 질문이 많을수록 오래 걸리고, 공고 이미지를 AI로 읽을 때는 {{ IMAGE_QUESTION_COUNT_MAX }}개까지 만들어요.</p>
             <p v-if="!practice.questionTypes.length" class="form-error" role="alert">질문 유형을 하나 이상 골라 주세요.</p>
           </fieldset>
           <p class="muted">「브라우저에서 읽기」와 「핵심 내용 확인」은 이 브라우저 안에서만 처리해요. 입력한 내용은 이 브라우저 탭에만 임시로 저장되고, 로그아웃하면 지워져요. 면접을 시작하면 확인한 직무와 질문이 기록돼요.</p>
@@ -371,7 +377,7 @@ function proceed(role: string, question = '') {
         <fieldset v-if="aiQuestions.length" class="preparation-questions">
           <legend><h3>연습할 질문 고르기</h3></legend>
           <p class="muted">한 번에 질문 하나로 연습해요. 연습을 마치고 이 화면으로 돌아오면 아직 연습하지 않은 질문을 먼저 골라 둬요.</p>
-          <p v-if="requestedCount > aiQuestions.length" class="muted">요청한 {{ requestedCount }}개 중 검증을 통과한 {{ aiQuestions.length }}개만 보여 줘요.</p>
+          <p v-if="shortfall" class="muted" role="status">{{ shortfall }}</p>
           <div v-for="group in questionGroups" :key="group.type" class="preparation-question-group" role="group"
             :aria-labelledby="`question-group-${group.type}`">
             <h4 :id="`question-group-${group.type}`">{{ group.label }} <span class="muted">{{ group.items.length }}개</span></h4>
