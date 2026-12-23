@@ -40,6 +40,8 @@ from app.stt.chunker import Segment
 log = logging.getLogger("uvicorn.error").getChild("stt_fix")
 
 GMS_GEMINI = "https://gms.ssafy.io/gmsapi/generativelanguage.googleapis.com/v1beta/models/"
+# GEMINI_API_KEY(Google AI Studio 키)를 주면 GMS 를 거치지 않고 여기로 보낸다(12-23 GMS 크레딧 소진). 헤더는 같다
+GOOGLE_GEMINI = "https://generativelanguage.googleapis.com/v1beta/models/"
 DEFAULT_MODEL = "gemini-2.5-flash"
 DEFAULT_TIMEOUT_S = 20.0  # [임시] 운영 VM 6분 음성 5.7~6.9초. 보고서가 오래 막히지 않게
 SAMPLE_RATE = 16000
@@ -178,15 +180,16 @@ def _snap_to_word(text: str, cut: int) -> int:
 
 
 class GeminiFix:
-    """GMS 경유 Gemini 자유 전사를 whisper 구간에 맞춘다. apply 는 예외를 내지 않고 언제나 쓸 수 있는 전사를 돌려준다."""
+    """Gemini(GMS 경유 또는 Google 직접) 자유 전사를 whisper 구간에 맞춘다. apply 는 예외를 내지 않고 언제나 쓸 수 있는 전사를 돌려준다."""
 
     _pool = ThreadPoolExecutor(max_workers=4, thread_name_prefix="stt-fix")
 
     def __init__(self, key: str, model: str = DEFAULT_MODEL, timeout_s: float = DEFAULT_TIMEOUT_S,
-                 post: Post = _post):
+                 post: Post = _post, base_url: str = GMS_GEMINI):
         if not key:
-            raise ValueError("GMS 키가 없다")
+            raise ValueError("Gemini 키가 없다")
         self._key = key
+        self.base_url = base_url
         self.model = model
         self.timeout_s = timeout_s
         self._post = post
@@ -198,7 +201,7 @@ class GeminiFix:
     def request(self, audio: np.ndarray, segments: Sequence[Segment]) -> tuple[list[Segment], int, int]:
         body = json.dumps(build_body(wav_bytes(audio))).encode("utf-8")
         headers = {"x-goog-api-key": self._key, "Content-Type": "application/json"}
-        response = self._post(f"{GMS_GEMINI}{self.model}:generateContent", body, headers, self.timeout_s)
+        response = self._post(f"{self.base_url}{self.model}:generateContent", body, headers, self.timeout_s)
         return align(segments, reply_text(response))
 
     def apply(self, audio: np.ndarray, segments: Sequence[Segment], model_version: str,

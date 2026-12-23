@@ -10,10 +10,12 @@ public final class ConsentVersions {
      */
     public static final String EXTERNAL_LLM = "v2.1";
     /**
-     * 외부 전사 처리. 답변 음성을 외부 AI(SSAFY GMS 경유 Google Gemini)로 보내 전사 글을 고친다(AI-01 12차).
-     * 예전 동의(v2.0)는 무엇을 보내는지 설명 없이 받은 것이라 다시 묻는다. vision 입장권(external_stt)이 이 버전을 검사한다.
+     * 외부 전사 처리. 답변 음성을 외부 AI(Google Gemini API)로 보내 전사 글을 고친다(AI-01 12차).
+     * 12-23 GMS 크레딧이 끝나 GMS 를 거치지 않고 Google 무료 등급 키로 직접 보낸다. 받는 곳과 데이터 이용 조건이
+     * 달라져(무료 등급은 Google 이 제품 개선에 쓰고 사람이 검토할 수 있음) stt-gemini-gms-v1 동의는 다시 묻는다.
+     * vision 입장권(external_stt)이 이 버전을 검사한다.
      */
-    public static final String EXTERNAL_STT = "stt-gemini-gms-v1";
+    public static final String EXTERNAL_STT = "stt-gemini-google-free-v1";
 
     private ConsentVersions() {
     }

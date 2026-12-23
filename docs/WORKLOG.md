@@ -282,3 +282,4 @@
 | 12-23 14:15 | 진영 | CHAT-01 GMS 크레딧 소진 대응: worker 임베딩만 EMBEDDING_API_KEY·EMBEDDING_BASE_URL 로 GMS 대신 직접 OpenAI 에 보낼 수 있게 compose 분리(vision GMS_KEY 는 그대로). compose config 로 두 경우 확인 |
 | 12-23 14:15 | Codex | FE-01 크기 조정 PR #118을 7fc533a로 스쿼시 병합하고 14:23 KST gateway 배포. PR CI 3종·check.sh 통과, 운영 1440·1024·768·760·375·320px 제목/캐릭터 높이 차이 1px 미만·배치·이미지 200·health UP 확인(인증·기록 API 합성 응답, 실제 로그인 미검증). 이전 이미지 보관, 다른 컨테이너 ID 동일, 환경 편집 임시 파일 보존. | HANDOFF·REQUIREMENTS·배포 문서 갱신 |
 | 12-23 14:28 | 진영 | CHAT-01 운영 코치 임베딩을 직접 OpenAI 키로 전환(#117 설정, VM .env). 임베딩 HTTP 200·1536 확인, ai-worker 재생성, 체크아웃 d2432af, health 200 |
+| 12-23 14:32 | 진영 | AI-01 전사 보정을 GMS 대신 Google Gemini API 직접(GEMINI_API_KEY)으로 보낼 수 있게 함. 무료 등급 데이터 이용을 동의·개인정보 문구에 적고 EXTERNAL_STT 버전을 stt-gemini-google-free-v1 로 올려 다시 동의받음 |
