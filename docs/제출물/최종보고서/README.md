@@ -1,6 +1,6 @@
 # 면뽀 - AI 면접 연습 코치
 
-> 저장소 최상단 [README.md](../../../README.md)의 제출용 사본입니다. 본문은 동일하며 이 폴더에서 열리는 상대 경로로 조정했습니다.
+> 프로젝트 전체를 정리한 최종 보고서입니다. 화면 위주의 짧은 소개는 저장소 최상단 [README.md](../../../README.md)에 있습니다.
 
 <img src="../../../frontend/src/assets/myeonppo-mascot.webp" width="112" alt="면뽀 마스코트" />
 
@@ -16,7 +16,7 @@
 | 문서 기준 | 2026-12-23, 구현 소스 `64cb026`와 해당 시점의 변경·검증 기록 |
 | 운영 기록 | 마지막 배포 기록은 12-23 14:58 KST, 소스 `418d3ff`. 실시간 운영 상태는 [배포 문서](../../../docs/deploy-gce.md#현재-운영-확인-2026-12-23)에서 확인 |
 
-이 README는 프로젝트의 목적, 구현 결과, 외부 API, 키 적용 방법, 실행·검증 절차와 남은 과제를 정리한 최종 보고서입니다. 구현이 있는 기능도 최종 검증이 남으면 완료로 단정하지 않습니다.
+이 문서는 프로젝트의 목적, 구현 결과, 외부 API, 키 적용 방법, 실행·검증 절차와 남은 과제를 정리한 최종 보고서입니다. 구현이 있는 기능도 최종 검증이 남으면 완료로 단정하지 않습니다.
 
 ## 목차
 
@@ -488,14 +488,14 @@ npm.cmd run build
 | --- | --- |
 | 설계·발표 증빙 PDF | [PDF 6종](../../../docs/제출물/발표증빙자료/): 요구사항·유즈케이스·ERD·WBS·간트·Figma 14화면 설계서, 총 52쪽 |
 | 발표 자료 | [면뽀 발표 PPTX](../../../docs/제출물/발표자료/면뽀%20—%20AI%20면접%20연습%20코치.pptx), 16슬라이드 |
-| 최종 보고서 보관본 | [최종보고서/README.md](../../../docs/제출물/최종보고서/README.md). 저장소 최상단 README와 같은 본문이며 위치에 맞춰 링크를 조정했습니다. |
+| 프로젝트 소개 | [저장소 최상단 README](../../../README.md). 서비스 화면과 핵심 내용만 간추렸습니다. |
 | 기획·요구사항 | [기획서](../../../docs/PROPOSAL.md), [요구·완료 증거](../../../docs/REQUIREMENTS.md), [공식 제출 대응](../../../docs/deliverables/README.md) |
 | 유즈케이스·화면 | [유즈케이스·화면–API](../../../docs/deliverables/usecase.md), [화면 설계 원본 링크](../../../docs/spec/README.md), [설계 변경](../../../docs/spec/CHANGES.md). 별도 화면설계 PDF는 사용자 지정 Figma 14개 보관 화면 기준입니다. |
 | ERD·DB | [Schema.sql](../../../docs/제출물/DB스키마/Schema.sql) · [SeedData.sql](../../../docs/제출물/DB스키마/SeedData.sql) · [DB_README.md](../../../docs/제출물/DB스키마/DB_README.md), [ERD](../../../docs/deliverables/erd.md)·[Flyway 원본](../../../backend/api/src/main/resources/db/migration/) |
 | WBS·간트 | [WBS](../../../docs/deliverables/wbs.md), [간트차트](../../../docs/deliverables/gantt.md) |
 | 구조·알고리즘 | [폴더·서비스](../../../docs/STRUCTURE.md), [클래스 다이어그램](../../../docs/deliverables/class-diagram.md), [알고리즘](../../../docs/deliverables/algorithms.md), [서비스 계약](../../../contracts/) |
-| 외부 API·생성형 AI | 이 README 5~7장, [외부 API 설정 확인 근거](../../../docs/research/external-api-setup.md) |
+| 외부 API·생성형 AI | 이 문서 5~7장, [외부 API 설정 확인 근거](../../../docs/research/external-api-setup.md) |
 | 검증 | [검증 보고서](../../../docs/deliverables/verification-report.md), [연구 기록](../../../docs/research/), [운영 배포 기록](../../../docs/deploy-gce.md) |
 | 활용 데이터 | [팀 작성 가이드](../../../backend/ai-worker/src/main/resources/knowledge/seed/), [초기 게시 V8](../../../backend/api/src/main/resources/db/migration/V8__report_chat_seed_knowledge.sql), [합성 샘플](../../../frontend/src/features/sample/sampleReport.ts) |
 
-설계 PDF 6종, DB 파일 3종, 발표 PPTX와 최종 보고서 사본은 [docs/제출물](../../../docs/제출물/README.md)에 정리했습니다. 지정 이름의 전체 제출 ZIP, lab.ssafy.com 업로드 완료는 [제출 목록](../../../docs/deliverables/README.md)에서 별도로 확인합니다.
+설계 PDF 6종, DB 파일 3종, 발표 PPTX와 최종 보고서는 [docs/제출물](../../../docs/제출물/README.md)에 정리했습니다. 지정 이름의 전체 제출 ZIP, lab.ssafy.com 업로드 완료는 [제출 목록](../../../docs/deliverables/README.md)에서 별도로 확인합니다.
