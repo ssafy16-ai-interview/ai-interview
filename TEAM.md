@@ -4,7 +4,7 @@
 
 ## 무엇을 만드나
 
-**AI 면접 도우미** (정식 서비스명 미정). 웹캠·휴대폰 카메라로 면접 답변을 녹화하면 영상·발화 근거가 연결된 피드백을 주고, 서비스가 고른 꼬리질문을 최대 2회 이어 간다. 다음 세션에서는 이전 피드백 대비 변화를 한 줄로 알려 준다. RAG 면접 코치 챗봇이 검수된 자료와 본인 보고서를 근거로 상담한다.
+**면뽀 — AI 면접 연습 코치**. 웹캠·휴대폰 카메라로 면접 답변을 녹화하면 영상·발화 근거가 연결된 피드백을 주고, 서비스가 고른 꼬리질문을 최대 2회 이어 간다. 다음 세션에서는 이전 피드백 대비 변화를 한 줄로 알려 준다. RAG 면접 코치 챗봇이 검수된 자료와 본인 보고서를 근거로 상담한다.
 
 - 행동 횟수·시간·구간은 비전 모델과 코드가 계산하고, LLM은 전사 텍스트 평가·질문·설명만 맡는다.
 - 감정·성격·합격 가능성은 판정하지 않는다.
@@ -23,9 +23,9 @@
 
 ## 지금 어디까지 됐나
 
-- 설계 문서 v2.0, MySQL 스키마 V1~V5(38테이블) SQL과 MySQL 8.4.7 실행 검증은 노션에 있다.
-- **이 저장소에는 아직 기능 코드가 없다.** 작업 규칙·점검 도구·진행 문서만 있다.
-- 첫 작업은 ENV-01(의존성 확정·로컬 기동)과 AI-01(5분 실영상 처리 시간 측정)이다.
+- 2026-12-23 확인 기준으로 Vue·Spring API·Vision·AI Worker와 MySQL·RabbitMQ·Qdrant를 운영 중이다. 운영 저장소 소스는 `896c62e`, 공개 health는 UP이다. [서비스](https://myunbbo.p-e.kr/) · [배포 확인 기록](docs/deploy-gce.md#현재-운영-확인-2026-12-23)
+- 이메일 계정, 질문 준비, 녹화·MP4, 언어·비언어 보고서, 꼬리질문·재답변, 기록·홈 이어가기, AI 코치, 공지사항을 구현했다. 네이버 공개 버튼은 사전검수 반려에 따라 숨겼다.
+- 실제 장비·운영 종단 검증, 5분·동시 사용 전체 부하, 사람 채점과의 일치, 최종 제출 이행은 후속이다. 작업별 증거는 [REQUIREMENTS](docs/REQUIREMENTS.md), 계획과 기간은 [WBS](docs/deliverables/wbs.md)·[간트](docs/deliverables/gantt.md)에 있다.
 
 ## 맡은 일
 
@@ -38,6 +38,8 @@
 | 같이 | 서버 내부 계약(노션 10), DB 마이그레이션, `backend/common/`, `infra/` | |
 
 - 작업 수가 승규 쪽에 많다. 혼자 맡은 작업은 승규 11개, 진영 5개다. 나눠 맡은 작업은 MEDIA-02, PIPE-01, CHAT-01, FLOW-01 4개이고, 공통 작업은 4개다(12-04 FLOW-01 분담 반영). 일정이 밀리면 MEDIA-01(원본 저장), REPORT-01(보고서 조립), DATA-01(보관 만료)부터 진영 쪽으로 옮긴다.
+
+FE-01 화면 개선은 12-22부터 진영이 병행하고, 승규의 초기 구현과 홈 이어가기·공지사항 작업 이력은 WBS에 함께 적는다. 폴더 경계와 공동 경로의 검토 절차는 `AGENTS.md`를 따른다.
 
 ## 일하는 방식
 
@@ -105,5 +107,5 @@ bash scripts/check.sh
 - [ ] **이 작업 규칙(`AGENTS.md`)에 동의하는가.** 특히 0절 "시작 전에 최신과 문서 파악, 끝나면 문서 갱신"
 - [x] **브랜치 규칙:** 작업별 브랜치 + PR, Squash and merge. 본인이 합쳐도 되지만 「같이 쓰는 곳」(infra, DB 마이그레이션, API 모양, 규칙·스크립트)을 바꾼 PR은 상대 확인 후 합친다 (`AGENTS.md` 3절)
 - [x] **역할 분담:** 진영 AI(vision·ai-worker), 승규 프론트·API·DB (위 표, 12-04 확정)
-- [x] **팀 GitHub 저장소:** `github.com/ssafy16-ai-interview/ai-interview` (Organization, 공개 예정). 커밋 이메일은 각자 GitHub noreply 주소로 설정한다: `git config user.email "<숫자>+<아이디>@users.noreply.github.com"` (GitHub Settings → Emails에서 확인). 저장소에 실명이 들어가는 것에 동의하는지도 확인해 주세요
+- [x] **팀 GitHub 저장소:** `github.com/ssafy16-ai-interview/ai-interview` (Organization, 공개 저장소). 커밋 이메일은 각자 GitHub noreply 주소로 설정한다: `git config user.email "<숫자>+<아이디>@users.noreply.github.com"` (GitHub Settings → Emails에서 확인). 저장소에 실명이 들어가는 것에 동의하는지도 확인해 주세요
 - [ ] **범위 조정 여부.** 비전 처리를 Python 서버에서 브라우저 MediaPipe로 옮기면 전용 VISION VM과 프레임 WSS가 빠진다 (논의 후 `docs/spec/CHANGES.md`에 기록)

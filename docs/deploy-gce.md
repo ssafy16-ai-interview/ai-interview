@@ -2,6 +2,27 @@
 
 초기 구성은 서울 리전의 Linux VM 한 대에서 Vue, Spring API, MySQL, RabbitMQ, Qdrant를 실행한다. 실제 분석에는 Compose의 `ai` 프로필로 Vision과 AI Worker를 함께 실행하며, 원본 영상은 비공개 Cloud Storage 버킷에 저장한다.
 
+## 현재 운영 확인 (2026-12-23)
+
+- 공개 주소는 [면뽀](https://myunbbo.p-e.kr/)이며 `/healthz`에서 UP을 확인했다.
+- 프로젝트 `ssafy16-ai-interview`, VM `intemyu-web`, 영역 `asia-northeast3-a`, Compose 프로젝트 `ai-interview-gce`를 조회했다. 운영 저장소의 현재 소스는 `896c62e3bde0ea4e7a88777c9891260d49546cfa`다.
+- gateway·api·vision·ai-worker·mysql·rabbitmq·qdrant 컨테이너 7개가 실행 중이다. api·vision·mysql·rabbitmq에서 healthy 표시를 확인했다.
+- 12-22 홈 이어가기 #102, 공지사항 #103, 네이버 공개 버튼 숨김 #105를 스쿼시 병합하고 게이트웨이를 배포했다. 12-23 공개 첫 화면·샘플·공지 경로의 200 응답과 샘플 보고서 렌더링을 확인했다.
+- API의 `CHAT_ANSWER_WORKER=true`, `PREPARATION_ANALYSIS_ENABLED=true`, Worker의 평가·코치·공고 분석 기능 활성, `CHAT_PROVIDER=anthropic`·`ANTHROPIC_CHAT_MODEL=claude-haiku-4-5-20251001`·OpenAI 호환 임베딩 설정, Vision의 `STT_GEMINI_FIX=true`를 확인했다.
+- Gemini 전사 보정의 실제 사용은 위 기능 설정과 답변 계정의 최신 EXTERNAL_STT 동의에 달려 있다. 설정 활성 여부와 사용자 종단 실행 결과는 각각 확인한다.
+- 각 컨테이너의 빌드 시점은 다를 수 있다. 위 커밋은 운영 저장소의 체크아웃이며, 사용자 동선의 최종 종단 검증과 실제 운영 홈 이어가기는 미검증이다.
+
+### 기존 운영 Compose 명령
+
+컨테이너의 Compose 라벨에서 `compose.local.yml`·`compose.gce.yml`·`compose.gcs.override.yml` 사용을 확인했다. 운영 저장소 루트에서 기존 운영 설정을 대상으로 할 때는 다음 파일 조합을 사용한다.
+
+```bash
+compose=(sudo docker compose --env-file .env -p ai-interview-gce -f infra/compose/compose.local.yml -f infra/compose/compose.gce.yml -f compose.gcs.override.yml --profile ai)
+"${compose[@]}" ps
+```
+
+아래 1~5절의 VM 생성과 `.env.gce-storage.yml`은 새 환경 구축 예시다. 기존 운영은 위 확인 기록과 실제 Compose 라벨의 설정을 적용한다. 검증 날짜·배포 커밋·확인한 서비스를 인수 기록에 남긴다.
+
 ## 1. Google Cloud 프로젝트와 VM 만들기
 
 1. [Google Cloud 콘솔](https://console.cloud.google.com/)에서 로그인한다. 신규 체험을 사용할 경우 결제에서 체험 잔액과 만료일을 확인한다. 체험 종료 전에 DB 백업을 로컬로 받아 둔다. [무료 체험 조건](https://docs.cloud.google.com/free/docs/free-cloud-features)

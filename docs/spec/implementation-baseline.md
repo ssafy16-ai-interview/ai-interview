@@ -1,5 +1,7 @@
 # 구현 기준
 
+2026-12-23 보완 — 이 문서의 체크와 환경 값은 12-04 개발 착수 당시 기록이다. 현재 구현·운영·제출 상태는 [초기 구현 기준 기록 이후 진행 상태](../REQUIREMENTS.md), [WBS](../deliverables/wbs.md), [운영 확인](../deploy-gce.md#현재-운영-확인-2026-12-23)을 따른다.
+
 2026-12-04 착수 기준. [설계 원문 목록](README.md)과 [C-02·C-03 변경 기록](CHANGES.md)을 함께 적용한다.
 
 - [프로젝트 메인](https://www.notion.so/41ba8b65befa81f58815d9de02ffcba0), 노션 01~05, 08~12, [09-1 SQL](https://www.notion.so/423a8b65befa8151a9faea55e60465e6), Idea FIX, feature & Workflow의 관련 본문을 확인했다. 09-1의 별도 ZIP은 미확인이다. V1~V5는 09-1 페이지의 각 SQL 코드 블록에서 가져왔다.
