@@ -1,0 +1,17 @@
+# 모델별 단가(ModelCompareSmokeTest). 열: model, gms_credit, input_usd_per_mtok, output_usd_per_mtok, source, checked (탭 구분)
+# gms_credit 은 SSAFY GMS 가이드(https://gms.ssafy.io/web/guide)의 Credit 값을 그대로 옮겼다(메인 세션이 브라우저로 2026-12-23 확인). 단위 미확인: 상대 단가로만 쓴다.
+# usd 열은 공식 가격 페이지에서 확인한 값만 쓴다. 확인 못 한 칸은 비우고 source 에 미확인을 적는다. GMS 로 부른 호출은 SSAFY 가 제공하므로 팀의 실제 비용은 USD 와 다르다.
+model	gms_credit	input_usd_per_mtok	output_usd_per_mtok	source	checked
+claude-haiku-4-5-20251001	10	1	5	credit: GMS guide page (haiku 4.5); usd: https://platform.claude.com/docs/en/about-claude/pricing	2026-12-23
+claude-haiku-5-5	1	0.10	0.50	credit: GMS guide page (haiku 5.5); usd: https://platform.claude.com/docs/en/about-claude/pricing (프롬프트 10만 토큰 이하 단가)	2026-12-23
+claude-sonnet-5-6		2	10	credit: 미확인(GMS 표에 sonnet 5.6 없음); usd: https://platform.claude.com/docs/en/about-claude/pricing	2026-12-23
+claude-opus-5-6		4	20	credit: 미확인(GMS 표에 opus 5.6 없음); usd: https://platform.claude.com/docs/en/about-claude/pricing	2026-12-23
+gpt-4.1-mini	4			credit: GMS guide page; usd: 미확인	2026-12-23
+gpt-4.1	16			credit: GMS guide page; usd: 미확인	2026-12-23
+gpt-6-luna	1			credit: GMS guide page; usd: 미확인	2026-12-23
+gpt-5.6-terra	25			credit: GMS guide page; usd: 미확인	2026-12-23
+gpt-5.6-luna	3			credit: GMS guide page; usd: 미확인	2026-12-23
+gpt-5.5	90			credit: GMS guide page; usd: 미확인	2026-12-23
+gemini-2.5-flash	30			credit: GMS guide page; usd: 미확인	2026-12-23
+gemini-3.5-flash	18			credit: GMS guide page; usd: 미확인	2026-12-23
+gemini-3.5-flash-lite	5			credit: GMS guide page; usd: 미확인	2026-12-23
