@@ -285,3 +285,4 @@
 | 12-23 14:28 | 진영 | CHAT-01 운영 코치 임베딩을 직접 OpenAI 키로 전환(#117 설정, VM .env). 임베딩 HTTP 200·1536 확인, ai-worker 재생성, 체크아웃 d2432af, health 200 |
 | 12-23 14:32 | 진영 | AI-01 전사 보정을 GMS 대신 Google Gemini API 직접(GEMINI_API_KEY)으로 보낼 수 있게 함. 무료 등급 데이터 이용을 동의·개인정보 문구에 적고 EXTERNAL_STT 버전을 stt-gemini-google-free-v1 로 올려 다시 동의받음 |
 | 12-23 14:27 | Codex | FE-01 공통 헤더 로고 PR #120을 f1f2ddf로 스쿼시 병합하고 14:34 KST gateway 배포. PR CI 3종·check.sh 통과, 공개 비로그인 실제 API/합성 인증 화면에서 1440·768·375·320px 로고 표시·키보드 이동·이미지 200·바이트 일치·health UP 확인. 실제 계정 로그인은 미검증. | HANDOFF·REQUIREMENTS·배포 문서 갱신 |
+| 12-23 14:46 | 진영 | AI-01 Google 직접 키에서 gemini-2.5-flash 404 → compose STT_GEMINI_MODEL=gemini-3.5-flash-lite (키 테스트 글자·음성 200) |
