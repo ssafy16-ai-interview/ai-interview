@@ -233,6 +233,8 @@ B·C의 숫자만 비교한다(노션 03·10의 `feedback_comparisons`). 같은 
 
 ## 출처
 
+12-23 보강: 행동 8개별 논문·설문 근거와 근거 수준은 `docs/research/ai-02-evidence.md`.
+
 확인한 범위: 2026-12-04 웹 검색·페이지 확인. 원문 전체를 읽지 않은 것은 "요약 확인"으로 표시.
 
 - Naim 외, Automated Analysis and Prediction of Job Interview Performance, arXiv 1504.03425 (요약 확인)
