@@ -1,48 +1,74 @@
 # 최종 산출물 목록
 
-SSAFY 16기 1학기 최종 관통 프로젝트 「면뽀」의 제출 산출물을 한곳에 모은 목록이다. 산출물 목록은 [기획서](../PROPOSAL.md) 「최종 산출물」을 따랐다.
+SSAFY 16기 Java 자율 도메인 13회차 명세서 1.6(10~11쪽)의 제출 항목과 현재 면뽀 구현을 대조한 목록이다. 확인일은 2026-12-23이며 구현 기준은 896c62e, 문서 이력 기준은 c6c5c2b(#106)다.
 
-- **서비스 URL**: https://myunbbo.p-e.kr
-- **가입 없이 샘플 보고서 보기**: https://myunbbo.p-e.kr/sample (합성 데이터)
-- **소스 코드**: 이 저장소(`frontend/`, `backend/api`, `backend/ai-worker`, `backend/common`, `vision/`, `infra/`)
+- [운영 서비스](https://myunbbo.p-e.kr/)와 [합성 샘플 보고서](https://myunbbo.p-e.kr/sample)
+- [WBS](wbs.md)와 [간트차트](gantt.md)
+- [구현·진행 상태](../REQUIREMENTS.md)와 [운영 확인 기록](../deploy-gce.md#현재-운영-확인-2026-12-23)
 
-이 폴더의 문서 다섯 개(ERD, 유스케이스, 클래스 다이어그램, 알고리즘, 검증 보고서)는 2026-12-21 `main` `9f85544` 코드를 읽고 썼다. 그 뒤 코드가 바뀌면 문서도 다시 확인해야 한다.
+## 공식 제출 항목
 
-## 목록
-
-| 산출물 | 파일·링크 | 기준 커밋·날짜 | 상태 |
+| 분류 | 산출물 | 현재 위치와 증거 | 상태 |
 | --- | --- | --- | --- |
-| README | [README.md](../../README.md) | `3385e4a` 12-21 | 완료 |
-| 기획서(개요·요구사항 명세·화면·시스템 설계·알고리즘 기획) | [PROPOSAL.md](../PROPOSAL.md), [PDF](../PROPOSAL.pdf) | md `4f736e0` 12-10, PDF `05d2f7b` 12-08 | 완료. 표 수는 당시 기준(아래 「알려진 차이」) |
-| 요구사항 명세 | [PROPOSAL.md](../PROPOSAL.md) 2장(기능 F01~F15·비기능), 작업별 상태는 [REQUIREMENTS.md](../REQUIREMENTS.md) | REQUIREMENTS `3385e4a` 12-21 | 완료. 작업 상태는 계속 갱신 |
-| 유스케이스 | [usecase.md](usecase.md) | `9f85544` 12-21 | 완료. UC 28개 중 미구현 4개 표시 |
-| 클래스 다이어그램 | [class-diagram.md](class-diagram.md) | `9f85544` 12-21 | 완료. 핵심 흐름 6개 |
-| ERD | [erd.md](erd.md) | `9f85544` 12-21(마이그레이션 마지막 변경 `4f58737` 12-14) | 완료. 40개 표·400컬럼·외래 키 70개 |
-| DDL | [Flyway 마이그레이션 V1~V10](../../backend/api/src/main/resources/db/migration/), 순서표는 [erd.md](erd.md) 「DDL」 | `4f58737` 12-14 | 완료 |
-| 알고리즘 적용 기획서 | [algorithms.md](algorithms.md) (기획 단계 요약은 PROPOSAL 5장) | `9f85544` 12-21 | 완료. [임시] 값 표시 |
-| 언어 평가·RAG 검증 보고서 | [verification-report.md](verification-report.md) | `9f85544` 12-21 | 완료. 측정하지 않은 항목 표 포함 |
-| 측정 원본 기록 | [docs/research/](../research/) | 항목별 날짜 | 계속 갱신 |
-| 서비스 간 규격(API·이벤트·실시간) | [contracts/](../../contracts/) | `9944814` 12-11 | 현행 |
-| 평가 기준 | [evaluation-criteria.md](../spec/evaluation-criteria.md) | `5af9d58` 12-14 | 초안. 사람 채점 검증 전 |
-| 배포 절차 | [deploy-gce.md](../deploy-gce.md) | `2e358c1` 12-15 | 현행 |
-| 실행 화면 | 서비스 URL과 `/sample` | - | 저장소에 화면 캡처 파일은 없다 |
+| 설계 | 요구사항 정의서 | [기획서](../PROPOSAL.md) F01~F15·NF01~NF06, [진행 상태](../REQUIREMENTS.md) | 문서 있음. 공식 F1301~F1310 대응은 아래 표 |
+| 설계 | Use-Case Diagram | [usecase.md](usecase.md) | 문서 있음. 12-22 사전정보·홈·공지·소셜 변경 반영 |
+| 설계 | ER Diagram | [erd.md](erd.md), Flyway V1~V10 | 40테이블·400컬럼·외래 키 70개. V9 이후 스키마 구조 변경 없음 |
+| 설계 | WBS | [wbs.md](wbs.md) | 작성. 작업 22개·담당·선행·커밋 관측 기간·남은 검증 포함 |
+| 설계 | Gantt Chart | [gantt.md](gantt.md) | 작성. 작업 이력과 제출 마무리 제안 일정 |
+| 설계 | 화면 설계서 | [노션 04](https://app.notion.com/p/423a8b65befa81c59463ebc590b04239), [설계 변경](../spec/CHANGES.md), [화면–API 표](usecase.md) | 원본·변경 기록 있음. 최종 화면 자료의 제출 패키지 포함 여부 미확인 |
+| 구현 | Spring Boot 소스 | backend/api·backend/ai-worker·backend/common | 구현. 896c62e main CI backend 통과 |
+| 구현 | Vue 소스 | frontend | 구현. 12-23 타입 검사·170개 테스트·빌드 통과 |
+| 구현 | DB Schema.sql | [Flyway V1~V10](../../backend/api/src/main/resources/db/migration/), [DDL 적용 순서](erd.md) | 마이그레이션 있음. 제출용 DB Schema.sql 취합 후속 |
+| 구현 | 활용 데이터셋 | [가이드 6개](../../backend/ai-worker/src/main/resources/knowledge/seed/), [게시 V8](../../backend/api/src/main/resources/db/migration/V8__report_chat_seed_knowledge.sql), [합성 샘플](../../frontend/src/features/sample/sampleReport.ts), 연구 기록 | 자료 있음. 제출용 목록·출처·허용 범위·재현 방법 취합 후속 |
+| 결과 | 최종 보고서 | README·아래 검증/알고리즘 문서는 작성됨 | 최종 보고서 제출본은 미확인 |
+| 결과 | 발표 자료(PPT/PDF) | 저장소·연결된 프로젝트 노션에서 확인하지 못함 | 미확인 |
+| 결과 | 외부 API·생성형 AI 활용 정리 | [기획서](../PROPOSAL.md), [알고리즘](algorithms.md), [검증 보고서](verification-report.md), README | 문서 있음. 현재 AI 입력·동의·모델·한계를 반영 |
+| 제출 | 지정 이름의 ZIP·lab.ssafy.com 업로드 | Final_[주제명]_지역_반_성명1_성명2.zip | ZIP 작성·업로드 이행은 미확인 |
 
-## 노션 설계 문서와의 관계
+활용 데이터셋에는 팀 자체 작성 자료와 합성 자료, 사용 근거와 재현 방법을 정리한다. 공개 연구 데이터는 각 출처의 이용 범위와 배포 허용 여부를 확인한다. 팀원 영상·음성과 운영 계정 데이터의 취급은 AGENTS.md의 개인정보·동의 규칙을 따른다.
 
-설계 단계 문서(01 서비스 기획서 ~ 12 기능별 작업)의 원본은 노션에 있고, 저장소에는 링크만 둔다. 목록과 링크는 [docs/spec/README.md](../spec/README.md)에 있다.
+## 보조 산출물과 실행 근거
 
-| 노션 문서 | 이 폴더에서 대응하는 문서 | 어느 쪽이 지금 코드와 맞나 |
+| 자료 | 위치 | 범위 |
 | --- | --- | --- |
-| 03 유스케이스·사용자 시나리오 | [usecase.md](usecase.md) | 저장소. 노션 UC-07은 Spring Session 로그인 기준이고, 지금은 JWT다 |
-| 09 데이터베이스 설계서·ERD (V1~V5 SQL) | [erd.md](erd.md) | 저장소. 노션은 V5까지다. V6(이메일 로그인), V7·V10(지표 정의), V8(면접 가이드), V9(소셜 로그인)가 없다 |
-| 10 API·실시간 이벤트 명세서 | [contracts/](../../contracts/), [usecase.md](usecase.md)의 API 표 | 저장소의 규격 파일과 컨트롤러 |
+| README | [프로젝트 소개·실행](../../README.md) | 현재 기능·운영·제약·로컬 실행 |
+| 기획서 Markdown | [PROPOSAL.md](../PROPOSAL.md) | 12-23 현재 구현과 목표를 대조해 갱신 |
+| 초기 기획서 PDF | [PROPOSAL.pdf](../PROPOSAL.pdf) | 12-08 보관본. 현재 구현 확인은 Markdown·제출 목록을 따른다 |
+| 클래스 다이어그램 | [class-diagram.md](class-diagram.md) | 12-21 코드 기준 핵심 흐름 6개. 이후 사전정보·전사 보정은 알고리즘 문서 보완 |
+| 알고리즘 적용 | [algorithms.md](algorithms.md) | nonverbal-v2·선택 Gemini 전사 보정 포함, 임시 기준 표시 |
+| 검증 보고서 | [verification-report.md](verification-report.md) | 기존 측정 조건 유지, 12-22 전사 측정·12-23 실행/운영 확인 보완 |
+| 연구 원본 | [research/](../research/), [비언어 행동 근거](../research/ai-02-evidence.md) | 측정별 날짜·환경·한계, 12-23 문헌 조사(#106). 전문가 검증 후속 |
+| 서비스 간 규격 | [contracts/](../../contracts/) | 내부 API·작업·결과·실시간. 사용자 API는 컨트롤러와 유스케이스 표 확인 |
+| 운영 절차 | [deploy-gce.md](../deploy-gce.md) | 운영 확인 시점·Compose 파일·기능 플래그 |
+| CI | [896c62e 실행 결과](https://github.com/ssafy16-ai-interview/ai-interview/actions/runs/51007490839) | backend·frontend·vision 모두 통과 |
 
-노션 문서는 이 작업에서 열거나 고치지 않았다. 위 노션 쪽 설명은 [docs/spec/README.md](../spec/README.md) 「노션과 맞지 않는 것으로 알려진 곳」(2026-12-04 읽기 기준)과 그 문서의 링크 표 제목에 근거한다. 설계 변경 내역은 [CHANGES.md](../spec/CHANGES.md)에 있다.
+## 공식 필수 기능과 면뽀 대응
 
-## 알려진 차이
+도메인 데이터는 면접 기록으로 대응했다. 아래는 구현 존재 확인이며 최신 운영의 전체 종단 시나리오는 QA-01로 후속 검증한다.
 
-| 위치 | 적힌 값 | 지금 코드 | 이유 |
-| --- | --- | --- | --- |
-| [PROPOSAL.md](../PROPOSAL.md) 「DB 설계」, 기술 스택 표 | 39개 테이블 | 40개 | 기획서 마지막 수정(12-10) 뒤 V9(12-11)가 `auth_social_identities`를 더했다 |
-| docs/spec/README.md가 인용한 노션 산출물 페이지 | V1~V4 38테이블·390컬럼 | V10 40테이블·400컬럼 | 노션이 V4 기준이다. 같은 방법으로 세면 V4 38·390, V5 38·393이 나와 기존 기록과 맞는다([erd.md](erd.md) 「센 방법」) |
-| PROPOSAL 기능 요구사항 F15 「자막 수정」 | 심화 기능 | 미구현 | DB 컬럼만 있다([usecase.md](usecase.md) UC-26) |
+| 공식 ID | 대응 화면·API | 확인한 상태 |
+| --- | --- | --- |
+| F1301 작성 | 면접 설정, POST /api/v1/sessions | 본인 세션·기본 질문 생성 구현 |
+| F1302 조회 | 기록 목록·상세, GET /api/v1/sessions·/sessions/{id} | 구현. 명세의 작성자 정보 표시 세부 조건은 보완 필요 |
+| F1303 수정 | 기록 상세 제목·메모, PATCH /api/v1/sessions/{id}/notes | 기존 값 편집·저장·조회 반영 구현 |
+| F1304 삭제 | 기록 삭제 확인창, DELETE /api/v1/sessions/{id} | 삭제 접수 후 접근 차단·정리 구현 |
+| F1305 회원 작성 | 회원가입, POST /api/v1/auth/signup | 이메일 가입 구현 |
+| F1306 회원 조회 | 마이페이지, GET /api/v1/me | 본인 정보 조회 구현 |
+| F1307 회원 수정 | 계정 수정, PATCH /api/v1/me | 이름·비밀번호 수정 구현 |
+| F1308 회원 삭제 | 탈퇴 확인, DELETE /api/v1/me | 접근 차단·삭제 작업 구현 |
+| F1309 로그인·로그아웃 | POST /api/v1/auth/login·/auth/logout | 이메일 인증·JWT/refresh·로그아웃 구현 |
+| F1310 AI 요청·응답 | 보고서 코치 입력·전송·대기·오류·응답 | 실제 AI Worker/RAG 경로 구현·운영 활성 |
+
+추가 기능은 영상 업로드·기록 필터, 심화는 저장된 답변의 AI 평가·보고서 기반 코치로 대응한다. 공지사항은 frontend/src/notices.ts에서 관리하는 정적 공지 목록이다.
+
+## 노션 설계와 현재 구현
+
+노션 01~12는 설계 원본이고, 현재 구현의 변경 근거는 [CHANGES](../spec/CHANGES.md)와 코드·이 문서에 있다. 12-23 노션의 프로젝트 메인·화면 설계·작업 목록·산출물 페이지를 읽었다. 반환된 원본 편집 시점은 11-30~12-04이며 계정·배포·일정 상태에 과거 내용이 있다. 화면 설계는 노션 04와 이후 변경 기록을 함께 본다.
+
+## 남은 제출 확인
+
+- QA-01 전체 시나리오의 실행 증거와 운영 홈 이어가기 실제 동작
+- 최종 화면 자료, 최종 보고서·발표 자료
+- DB Schema.sql, 데이터셋 목록·출처·이용 범위·재현 방법
+- 지정 ZIP 내용과 lab.ssafy.com 업로드 이행
+- NF1303 조회 응답 시간, NF1304 정확도와 검증 한계

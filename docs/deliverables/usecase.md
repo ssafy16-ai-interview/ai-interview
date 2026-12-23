@@ -1,14 +1,14 @@
 # 유스케이스
 
-기준: `main` `9f85544`(2026-12-21)의 프론트 라우트(`frontend/src/router.ts`)·화면(`frontend/src/views/`, `frontend/src/components/`)과 API 컨트롤러(`backend/api/.../*Controller.java`, `ReportChat.java`, `SocialAuth.java`, `VisionTickets.java`). 노션 03 「유스케이스·사용자 시나리오」는 설계 당시 문서다. 그중 UC-07은 Spring Session 로그인으로 적혀 있지만 지금은 JWT다(`docs/spec/README.md`).
+기준 소스는 main `896c62e`(2026-12-23 대조)다. 프론트 라우트·화면과 API 컨트롤러를 확인했다. 노션 03은 설계 원본이고, 변경 근거는 [CHANGES](../spec/CHANGES.md)를 따른다.
 
-「구현」은 운영 빌드에서 화면과 API가 모두 있다는 뜻이다. 화면이 있는지, API 경로가 있는지는 코드로 확인했다. 운영에서 사람이 끝까지 써 본 검증 여부는 [REQUIREMENTS](../REQUIREMENTS.md)의 각 작업 줄을 따른다.
+「구현」은 소스에 해당 화면과 API 경로가 있다는 뜻이다. 화면이 있는지, API 경로가 있는지는 코드로 확인했다. 운영에서 사람이 끝까지 써 본 검증 여부는 [REQUIREMENTS](../REQUIREMENTS.md)의 각 작업 줄을 따른다.
 
 ## 액터
 
 | 액터 | 설명 |
 | --- | --- |
-| 방문자 | 로그인하지 않은 사람. 소개·샘플 보고서·가입·로그인만 쓴다 |
+| 방문자 | 로그인하지 않은 사람. 소개·샘플 보고서·공지사항·가입·로그인 |
 | 지원자 | 로그인한 사용자. 면접 연습·보고서·코치·기록·계정 |
 | 소셜 로그인 제공자 | Google·네이버·카카오 OAuth(외부 시스템) |
 | Vision 서비스 | 녹화 영상·음성을 받아 비언어 관측과 전사를 만들어 API 내부 경로(`/internal/v1`)로 보낸다(내부 시스템) |
@@ -28,7 +28,7 @@ flowchart LR
 
     subgraph SYS["면뽀"]
         direction TB
-        UC01["UC-01 소개·샘플 보고서 보기"]
+        UC01["UC-01 소개·샘플·공지 보기"]
         UC02["UC-02 이메일 회원가입"]
         UC03["UC-03 이메일 로그인·로그아웃"]
         UC04["UC-04 소셜 로그인"]
@@ -105,15 +105,15 @@ API 경로의 앞부분 `/api/v1`은 뺐다. `Idempotency-Key` 헤더를 받는 
 
 | UC | 액터 | 화면(라우트 · 뷰) | API | 상태 |
 | --- | --- | --- | --- | --- |
-| UC-01 소개·샘플 보고서 보기 | 방문자 | `/` `LoginView`, `/sample` `SampleReportView` | 없음. 샘플은 합성 데이터(`features/sample/sampleReport.ts`)만 쓴다 | 구현 |
+| UC-01 소개·샘플·공지 보기 | 방문자 | `/` LoginView, `/sample` SampleReportView, `/notices` NoticeBoardView | 없음. 샘플은 합성 데이터, 공지는 frontend/src/notices.ts | 구현. 공지는 로그인 전후 공개 |
 | UC-02 이메일 회원가입 | 방문자 | `/signup` `SignupView` | `GET /auth/csrf`, `POST /auth/signup` | 구현 |
 | UC-03 이메일 로그인·로그아웃 | 방문자·지원자 | `/` `LoginView` | `POST /auth/login`, `POST /auth/refresh`, `POST /auth/logout`, `GET /me` | 구현 |
-| UC-04 소셜 로그인 | 방문자, 소셜 제공자 | `/` (`SocialButtons`), `/auth/complete` `SocialAuthCompleteView` | `GET /auth/providers`, `GET /auth/{provider}/login`, `GET /auth/{provider}/callback` | 구현. 수정본의 운영 실계정 검증은 후속(REQUIREMENTS AUTH-01) |
+| UC-04 소셜 로그인 | 방문자, 소셜 제공자 | SocialButtons, `/auth/complete` SocialAuthCompleteView | GET /auth/providers·/auth/{provider}/login·/auth/{provider}/callback, GET·POST /auth/social/confirmation | 구현. Google·카카오 공개 진입, 네이버 공개 버튼 숨김(C-57). 네이버·카카오는 계정 확인 후 승인·거절, 제공사 실제 계정 전환은 후속 검증 |
 | UC-05 비밀번호 재설정 메일 | 방문자 | `/password/reset` `PasswordResetView` | 없음 | **미구현.** 운영 빌드는 "재설정 메일 기능은 준비 중" 안내와 다른 방법(소셜 로그인, 로그인 후 마이페이지 변경)만 보여 준다. 예시 흐름은 개발 미리보기(`import.meta.env.DEV`)에서만 보이고 메일을 보내지 않는다 |
 | UC-06 처리 동의·철회 | 지원자 | `/account` `AccountView`, `/privacy` `PrivacyView` | `GET /consents/current`, `POST /consents` | 구현 |
 | UC-07 계정 정보·비밀번호 변경 | 지원자 | `/account` `AccountView` | `PATCH /me` | 구현 |
 | UC-08 회원 탈퇴 | 지원자 | `/account` `AccountView` | `DELETE /me`(삭제 작업 접수), `GET /deletion-jobs/{id}` | 구현 |
-| UC-09 면접 사전정보·질문 제안 | 지원자 | `/practice/preparation` `InterviewPreparationView` | 없음. 공고·이력서 PDF·이미지는 브라우저에서 읽는다(`preparationImport.ts`의 pdf.js, `preparationOcr.ts`의 tesseract.js). 서버에는 고른 직무·질문만 UC-10에서 보낸다 | 구현 |
+| UC-09 면접 사전정보·질문 제안 | 지원자 | `/practice/preparation` InterviewPreparationView | POST /preparation/posting-analysis, POST /consents. AI 경로는 외부 언어 분석 동의 검사, 실패 시 브라우저 OCR·규칙 추출 | 구현. 회사·직무·공고·이력서와 질문 유형·개수, AI 질문 생성·검토·실전 모드. 선택 질문의 유형·근거는 세션 설정에 저장 |
 | UC-10 면접 설정·시작 | 지원자 | `/practice/setup` `InterviewSetupView` | `POST /sessions`, `GET /sessions/{id}` | 구현 |
 | UC-11 웹캠 답변 녹화 | 지원자, Vision | `/practice/room` `InterviewRoomView` | `POST /rounds/{id}/start`, `POST /rounds/{id}/vision-ticket`, WebSocket `/ws/video`(Vision), `POST /rounds/{id}/end-capture`, `POST /rounds/{id}/uploads`, `GET /uploads/{id}`, `PUT /uploads/{id}/chunks/{sequence}`, `POST /uploads/{id}/complete`. Vision → `POST /internal/v1/rounds/{id}/observations`, `POST /internal/v1/rounds/{id}/transcripts` | 구현 |
 | UC-12 MP4 파일로 답변 제출 | 지원자, Vision | `/practice/setup` `InterviewSetupView`(파일 선택) | UC-11의 시작·종료·업로드 API, 미디어 ID를 담은 `POST /rounds/{id}/vision-ticket`, WebSocket `/ws/video`. Vision → `GET /internal/v1/rounds/{id}/originals/{media}`, 관측·전사 전송 | 구현 |
@@ -126,7 +126,7 @@ API 경로의 앞부분 `/api/v1`은 뺐다. `Idempotency-Key` 헤더를 받는 
 | UC-19 같은 질문 다시 답하기 | 지원자 | UC-18과 같은 경로 | `POST /sessions/{id}/rounds`(`kind=RETRY`) | 구현. 최대 3회 |
 | UC-20 면접 마치기 | 지원자 | 보고서 화면 → `/history/:sessionId` | `POST /sessions/{id}/complete` | 구현 |
 | UC-21 AI 코치에게 묻기 | 지원자, AI Worker | 보고서 화면 `ReportChat` | `GET /chat/conversations`, `POST /chat/conversations`, `GET`·`POST /chat/conversations/{id}/messages`, `GET /chat/messages/{id}`, `GET /chat/messages/{id}/citations` | 구현. `CHAT_AI` 동의가 있어야 질문을 저장한다 |
-| UC-22 면접 기록 조회·필터 | 지원자 | `/home` `HomeView`, `/history` · `/history/:sessionId` `InterviewHistoryView` → `ServerInterviewHistory` | `GET /sessions?…`(기간·상태 필터, 커서), `GET /sessions/{id}` | 구현 |
+| UC-22 면접 기록 조회·필터·홈 이어가기 | 지원자 | `/home` HomeView, `/history`·`/history/:sessionId` ServerInterviewHistory | GET /sessions?status=ACTIVE&limit=1·/sessions/{id}, 목록 기간·상태 필터·커서 | 구현. 홈 최근 진행 중 1건 표시. 준비·녹화는 장치 점검, 분석·피드백은 상태·보고서로 연결. #102 운영 배포, 실제 운영 이어가기 동작 미검증 |
 | UC-23 기록 제목·메모 | 지원자 | `/history/:sessionId` | `PATCH /sessions/{id}/notes` | 구현 |
 | UC-24 기록 삭제 | 지원자 | `/history` | `DELETE /sessions/{id}`, `GET /deletion-jobs/{id}` | 구현. 원본 영상도 지운다 |
 | UC-25 같은 질문 이전 답변과 비교 | 지원자, AI Worker | 보고서 화면(말하기 지표·비언어 탭) | `GET /rounds/{id}/transcript`(`previous_answer_comparison`), `GET /rounds/{id}/report`(`metric_comparisons`) | 구현. 수치는 나란히 보이지만 지표 기준이 검증 전이라 좋아짐·나빠짐 판정은 하지 않는다(`PENDING_CRITERIA`) |
