@@ -271,3 +271,4 @@
 | 12-23 11:06 | 진영 | PERF-01 #109 코드로 VM 재측정: 제한 3에서 4번째 SERVER_BUSY, 제한을 풀면 3·4·5명 끊김 0(대기 77·120·168초, 분석 프레임 92·81·72%) |
 | 12-23 11:46 | 진영 | AI-03 답변 채점 모델 비교 실측 도구: 운영 채점 경로(v5·FeedbackValidator·PromptGuard)를 Claude 4종(직접)·GMS gpt 6종·Gemini 3종에서 같은 합성 12답변으로 돌려 유효율·지연·토큰·GMS 크레딧(단위 미확인, 호출당 가정)·근거 카드·반복 일치·설계 의도 라벨 39칸(초안, 사람 채점 아님)·지시문 답변 결과를 비교하는 `ModelCompareSmokeTest`, Gemini 네이티브 어댑터, 단가표(Claude USD만 공식 확인). 유료 실측은 미실행(운영 VM에서 메인 세션이 실행) | ModelCompareTest 15건·ModelCompareFakeServerTest 7건(가짜 서버로 Spring AI Anthropic·OpenAI·Gemini 경로와 temperature 유무 확인), ai-worker 전체 147건 통과·26건 건너뜀 |
 | 12-23 11:54 | 진영 | PERF-01 부하 측정 정리: README·검증 보고서(3.4)·REQUIREMENTS 에 실시간 경로 전체 동시 결과와 #109 재측정 반영, VM 실행 스크립트 perf02_run_vm.sh 추가 |
+| 12-23 12:23 | 진영 | AI-03 6차 모델 비교 실측(13개 모델, 운영 VM). 운영 Haiku 4.5 라벨 일치 69%·판정 불가 6/18, Haiku 5.5 87%·/usr/bin/bash.0018, Sonnet 5.6 85%·큰 오답 0·반복 97%. 실측 중 GMS 크레딧 30,000 소진(코치 RAG·Gemini 전사 보정 영향) |
