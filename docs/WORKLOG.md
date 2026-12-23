@@ -278,3 +278,4 @@
 | 12-23 13:49 | 진영 | DEPLOY-01 운영 배포 023809c → cb72ef8(#114 채점 모델 Sonnet 5.6). ai-worker만, DB 백업 db-20261223T044631Z, EVALUATE_MODEL 확인·health 200 |
 | 12-23 13:52 | Codex | FE-01 승인된 두 조각 라면 면뽀를 홈 오른쪽에 넣고 760px 이하에서는 시작 버튼 아래에 배치했다(C-60). 무손실 WebP 891,336바이트, 원본 RGBA 픽셀 일치 확인. 타입 검사·프론트 172건·빌드, Chromium 1440·1024·768·760·375·320px 레이아웃·이미지 로드·연습 시작 이동 확인. | scripts/check.sh [!!] 없음, API 78·Worker 150건 통과(8·26건 건너뜀), 기존 합성 키 탐지 오인 수정. 로컬 Vision 미검증, 운영 반영은 PR·배포 후 확인 |
 | 12-23 13:52 | Codex | FE-01 PR #116을 9da1a38로 스쿼시 병합하고 14:04 KST gateway를 운영 배포했다. frontend·backend·vision CI 통과, 공개 health UP·마스코트 WebP 200·소스 바이트 일치, 운영 정적 화면 1440·768·375px 배치 확인(인증·기록 API 합성 응답, 실제 로그인 미검증). 이전 이미지 보관, gateway 외 컨테이너 ID 동일, DB 백업 생략(프론트 배포). | docs/HANDOFF.md·REQUIREMENTS.md·deploy-gce.md 갱신 |
+| 12-23 14:15 | 진영 | CHAT-01 GMS 크레딧 소진 대응: worker 임베딩만 EMBEDDING_API_KEY·EMBEDDING_BASE_URL 로 GMS 대신 직접 OpenAI 에 보낼 수 있게 compose 분리(vision GMS_KEY 는 그대로). compose config 로 두 경우 확인 |

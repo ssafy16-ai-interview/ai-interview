@@ -85,8 +85,11 @@ services:
       MYSQL_USER: ${MYSQL_USER:-interview}
       MYSQL_PASSWORD: ${MYSQL_PASSWORD:?Set MYSQL_PASSWORD in .env}
       CHAT_PROVIDER: ${CHAT_PROVIDER:-openai}
-      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
-      OPENAI_BASE_URL: ${OPENAI_BASE_URL:-https://gms.ssafy.io/gmsapi/api.openai.com/v1}
+      # worker 의 OpenAI 키·주소는 운영(CHAT_PROVIDER=anthropic)에서 임베딩에만 쓴다. EMBEDDING_API_KEY 를 주면
+      # GMS 대신 그 키·주소(EMBEDDING_BASE_URL)로 부른다(12-23 GMS 크레딧 소진). vision 의 GMS_KEY 는 그대로 OPENAI_API_KEY.
+      # CHAT_PROVIDER=openai 로 바꾸면 채팅도 같은 키로 간다
+      OPENAI_API_KEY: ${EMBEDDING_API_KEY:-${OPENAI_API_KEY:-}}
+      OPENAI_BASE_URL: ${EMBEDDING_BASE_URL:-${OPENAI_BASE_URL:-https://gms.ssafy.io/gmsapi/api.openai.com/v1}}
       CHAT_MODEL: ${CHAT_MODEL:-gpt-4.1-mini}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       ANTHROPIC_CHAT_MODEL: ${ANTHROPIC_CHAT_MODEL:-claude-haiku-4-5-20251001}
