@@ -2,6 +2,7 @@
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import AppButton from '../components/AppButton.vue'
+import myeonppoMascotUrl from '../assets/myeonppo-mascot.webp'
 import { usePreviewAuth } from '../features/auth/preview'
 import { interviewDate, interviewTitle, useInterviewHistory } from '../features/interview/history'
 import { sessionApi, type SessionSummary } from '../features/interview/sessionApi'
@@ -78,6 +79,9 @@ onMounted(async () => {
         <h1 id="home-title">오늘도 한 번<br>연습해 볼까요?</h1>
         <p>답하고 나면 영상과 피드백으로 돌아봐요.</p>
         <AppButton :to="{ name: 'practice-preparation' }">면접 연습 시작 <span aria-hidden="true">→</span></AppButton>
+      </div>
+      <div class="home-mascot" aria-hidden="true">
+        <img :src="myeonppoMascotUrl" alt="" width="1254" height="1254" decoding="async">
       </div>
     </section>
 
