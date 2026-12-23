@@ -119,6 +119,8 @@ services:
       STT_GEMINI_FIX: ${STT_GEMINI_FIX:-false}
       STT_GEMINI_TIMEOUT_S: ${STT_GEMINI_TIMEOUT_S:-20}
       GMS_KEY: ${OPENAI_API_KEY:-}
+      # 동시에 받는 실시간 촬영 수 [임시]. 넘으면 SERVER_BUSY 로 거절한다. 12-23 이 VM 실측 3명 유지, 4명부터 끊김
+      MAX_LIVE_STREAMS: ${MAX_LIVE_STREAMS:-3}
     depends_on:
       api:
         condition: service_healthy

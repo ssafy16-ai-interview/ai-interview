@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "video-frame.schema.json",
   "title": "VisionStreamClientMessage",
-  "description": "frontend → vision-api WebSocket `/ws/video` 의 문자(JSON) 메시지. 원본: 노션 10 「video WebSocket」, PREDEV 「프레임 전송」. schema_version 1.\n\n순서: (1) 연결 후 5초 안에 auth 1회 → 서버 {type:ready} (2) frame 헤더 바로 다음에 JPEG 바이너리 1개, audio 헤더 바로 다음에 PCM 바이너리 1개를 반복 (3) end → 서버가 판정·전송 후 {type:done, batches} 를 보내고 닫는다.\n\n서버 → 클라이언트: {type:ready} | {type:error, code} | {type:done, batches, transcript_spans}. transcript_spans 는 음성을 받았을 때만 있다(전사 구간 수). error code: BAD_HEADER, STREAM_MISMATCH, FRAME_TOO_LARGE, OUT_OF_ORDER, NO_HEADER, SIZE_MISMATCH, BAD_JPEG, ANALYZER_UNAVAILABLE, SEND_FAILED, AUDIO_TOO_LONG(5분 초과분은 버림), STT_UNAVAILABLE(음성 전사 불가, 영상 분석은 계속). 잘못된 입장권은 close 1008, 서버 문제는 close 1011.\n\n입장권(ticket): api 가 촬영 시작 때 발급한다. 형식은 base64url(JSON 내용) + '.' + base64url(HMAC-SHA256(내용, VISION_TICKET_SECRET)). 내용: {round_id(uuid), stream_id(uuid), input_revision(int ≥1), exp(유닉스 초)}. 유효 시간은 녹화 최대 5분 + 여유로 10분을 권장한다. 주소(쿼리)에 넣지 않는다(접근 로그에 남음). 구현 예: vision/app/service/ticket.py.",
+  "description": "frontend → vision-api WebSocket `/ws/video` 의 문자(JSON) 메시지. 원본: 노션 10 「video WebSocket」, PREDEV 「프레임 전송」. schema_version 1.\n\n순서: (1) 연결 후 5초 안에 auth 1회 → 서버 {type:ready} (2) frame 헤더 바로 다음에 JPEG 바이너리 1개, audio 헤더 바로 다음에 PCM 바이너리 1개를 반복 (3) end → 서버가 판정·전송 후 {type:done, batches} 를 보내고 닫는다.\n\n서버 → 클라이언트: {type:ready} | {type:error, code} | {type:done, batches, transcript_spans}. transcript_spans 는 음성을 받았을 때만 있다(전사 구간 수). error code: BAD_HEADER, STREAM_MISMATCH, FRAME_TOO_LARGE, OUT_OF_ORDER, NO_HEADER, SIZE_MISMATCH, BAD_JPEG, ANALYZER_UNAVAILABLE, SEND_FAILED, AUDIO_TOO_LONG(5분 초과분은 버림), STT_UNAVAILABLE(음성 전사 불가, 영상 분석은 계속), SERVER_BUSY(동시 실시간 촬영 한도 MAX_LIVE_STREAMS 초과. ready 전에 보내고 close 1013, 잠시 뒤 새 입장권으로 다시 연결). 잘못된 입장권은 close 1008, 서버 문제는 close 1011.\n\n분석이 10fps 를 못 따라가면 서버는 받기를 멈추지 않고 기다리는 프레임 중 오래된 것을 버린다. 버린 프레임은 관측하지 못한 시간으로 남는다(quality FRAME_DROPPED, 유효 fps 하락).\n\n입장권(ticket): api 가 촬영 시작 때 발급한다. 형식은 base64url(JSON 내용) + '.' + base64url(HMAC-SHA256(내용, VISION_TICKET_SECRET)). 내용: {round_id(uuid), stream_id(uuid), input_revision(int ≥1), exp(유닉스 초)}. 유효 시간은 녹화 최대 5분 + 여유로 10분을 권장한다. 주소(쿼리)에 넣지 않는다(접근 로그에 남음). 구현 예: vision/app/service/ticket.py.",
   "oneOf": [
     { "$ref": "#/$defs/Auth" },
     { "$ref": "#/$defs/FrameHeader" },
@@ -26,7 +26,7 @@
       "properties": {
         "type": { "const": "frame" },
         "stream_id": { "type": "string", "format": "uuid", "description": "입장권의 stream_id 와 같아야 한다" },
-        "sequence": { "type": "integer", "minimum": 0, "description": "프레임 순번. 늘어나야 한다. 건너뛴 순번은 quality FRAME_DROPPED 로 남는다" },
+        "sequence": { "type": "integer", "minimum": 0, "description": "프레임 순번. 늘어나야 한다. 건너뛴 순번과 서버가 분석하지 못하고 버린 프레임은 quality FRAME_DROPPED 로 남는다" },
         "capture_ms": { "type": "integer", "minimum": 0, "description": "녹화 시작 기준 밀리초. 줄어들면 안 된다(ObservationEvent start_ms 와 같은 기준)" },
         "width": { "type": "integer", "minimum": 1, "maximum": 640 },
         "height": { "type": "integer", "minimum": 1, "maximum": 640 },

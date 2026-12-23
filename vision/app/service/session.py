@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import logging
+from dataclasses import dataclass
 from typing import Callable
 
 from app.pipelines.nonverbal import observe
@@ -30,6 +31,14 @@ class FrameError(ValueError):
         self.code = code
 
 
+@dataclass(frozen=True)
+class Frame:
+    """헤더 검사를 마치고 분석을 기다리는 JPEG 한 장."""
+    data: bytes
+    rotation_deg: int
+    capture_ms: int
+
+
 class StreamSession:
     def __init__(self, round_id: str, stream_id: str, input_revision: int, analyze: Analyze,
                  frame_s: float = 0.1):
@@ -43,6 +52,8 @@ class StreamSession:
         self._last_capture_ms = -1
         self.rows: list[dict] = []
         self.dropped = 0  # 순번이 건너뛴 프레임 수(네트워크·브라우저에서 빠짐)
+        self.skipped = 0  # 받았지만 분석이 밀려 서버가 버린 프레임 수(main.py _FrameWorker)
+        self.unreadable = 0  # 읽지 못한 JPEG 수(전에는 순번 틈으로 dropped 에 셌다). 분석 작업자만 바꾼다
 
     def accept_header(self, text: str) -> dict:
         try:
@@ -69,26 +80,43 @@ class StreamSession:
         self._pending = h
         return h
 
-    def accept_jpeg(self, data: bytes) -> dict:
+    def take_jpeg(self, data: bytes) -> Frame:
+        """헤더와 짝을 맞추고 순번을 센다(가볍다). 분석은 analyze_frame 이 따로 한다.
+
+        순번·시각은 여기서 넘긴다. 다음 헤더는 앞 프레임 분석이 끝나기 전에 검사하기 때문이다.
+        """
         h = self._pending
         if h is None:
             raise FrameError("NO_HEADER", "헤더 없이 JPEG 가 왔다")
         self._pending = None
         if len(data) != h["byte_count"]:
             raise FrameError("SIZE_MISMATCH", "byte_count 와 실제 크기가 다르다")
-        row = self._analyze(data, h["rotation_deg"], h["capture_ms"])
         self.dropped += h["sequence"] - self._last_sequence - 1 if self._last_sequence >= 0 else 0
         self._last_sequence = h["sequence"]
         self._last_capture_ms = h["capture_ms"]
+        return Frame(data, h["rotation_deg"], h["capture_ms"])
+
+    def analyze_frame(self, frame: Frame) -> dict:
+        try:
+            row = self._analyze(frame.data, frame.rotation_deg, frame.capture_ms)
+        except FrameError:
+            self.unreadable += 1
+            raise
         self.rows.append(row)
         return row
+
+    def accept_jpeg(self, data: bytes) -> dict:
+        return self.analyze_frame(self.take_jpeg(data))
 
     def finish(self) -> list[dict]:
         """녹화가 끝나면 한 번 부른다. 판정은 모은 행 전체로 한다(본인 기준값이 처음 3초에서 나오므로)."""
         result = observe(self.rows, frame_s=self.frame_s)
         log_gaze(self.round_id, len(self.rows), result)
         quality = result["quality"]
-        if self.dropped:
+        if self.dropped or self.skipped or self.unreadable:
+            # 서버가 버린 프레임도 행이 없으니 유효 fps 가 내려가고(LOW_FPS) 1초 넘는 틈은 유효 구간에서 빠진다
+            log.info("frames round=%s analyzed=%d dropped=%d skipped=%d unreadable=%d", self.round_id,
+                     len(self.rows), self.dropped, self.skipped, self.unreadable)
             for q in quality:
                 q["quality_flags"].append("FRAME_DROPPED")
         return to_batches(result["events"], quality, self.stream_id, self.input_revision)

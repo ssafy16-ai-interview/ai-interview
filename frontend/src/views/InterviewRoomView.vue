@@ -15,6 +15,7 @@ import { isNetworkError, withRetry } from '../features/interview/retry'
 import { sessionApi, type CaptureMime } from '../features/interview/sessionApi'
 import { uploadAnswerVideo } from '../features/interview/videoUpload'
 import { prepareVision } from '../features/interview/visionCapture'
+import { visionStartMessage } from '../features/interview/visionRefusal'
 
 const practice = useInterviewPractice()
 const router = useRouter()
@@ -266,7 +267,7 @@ async function beginCapture() {
       }
     } catch (error) {
       if (disposed) return
-      captureError.value = error instanceof EmailAuthError ? error.message : '실시간 분석에 연결하지 못했어요. 다시 시도해 주세요.'
+      captureError.value = error instanceof EmailAuthError ? error.message : visionStartMessage(error)
       phase.value = 'start-error'
       return
     }

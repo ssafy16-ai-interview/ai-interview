@@ -23,6 +23,7 @@ import logging
 import os
 import threading
 import tempfile
+from collections import deque
 from dataclasses import dataclass
 from pathlib import Path
 from time import perf_counter
@@ -35,15 +36,20 @@ from starlette.concurrency import run_in_threadpool
 from app.service import ticket
 from app.service.api_client import post_batches, post_transcript
 from app.service.audio import MODEL_VERSION, AudioStream, transcript_payload
-from app.service.session import Analyze, FrameError, StreamSession
+from app.service.session import Analyze, Frame, FrameError, StreamSession
 from app.stt.chunker import TranscribeFn
 from app.stt.gemini_fix import DEFAULT_MODEL, DEFAULT_TIMEOUT_S, GeminiFix
 
 log = logging.getLogger("vision")
 mp4_log = logging.getLogger("uvicorn.error").getChild("mp4")
+live_log = logging.getLogger("uvicorn.error").getChild("live")
 
 POLICY_VIOLATION = 1008
+TRY_AGAIN_LATER = 1013
 MAX_FRAME_ERRORS = 50  # 잘못된 메시지가 이만큼 오면 끊는다(고장 난 클라이언트가 계속 보내는 것 방지)
+# 분석을 기다리는 프레임 수 [임시]. 넘치면 가장 오래 기다린 것을 버린다. 받기를 멈추면 pong 을 못 읽어
+# 연결이 끊겼다(12-23 운영 VM 4명 동시, docs/research/perf-01-load.md · PR #108)
+PENDING_FRAMES = 2
 
 
 @dataclass(frozen=True)
@@ -61,6 +67,8 @@ class Settings:
     gms_key: str | None = None
     stt_gemini_model: str = DEFAULT_MODEL
     stt_gemini_timeout_s: float = DEFAULT_TIMEOUT_S
+    # 동시에 받는 실시간 촬영 수 [임시]. 12-23 운영 VM(e2-standard-4) 실측: 3명 유지, 4명부터 연결 끊김
+    max_live_streams: int = 3
 
     @staticmethod
     def from_env() -> "Settings":
@@ -77,6 +85,7 @@ class Settings:
             gms_key=os.environ.get("GMS_KEY", "").strip() or None,
             stt_gemini_model=os.environ.get("STT_GEMINI_MODEL", "").strip() or DEFAULT_MODEL,
             stt_gemini_timeout_s=float(os.environ.get("STT_GEMINI_TIMEOUT_S", "") or DEFAULT_TIMEOUT_S),
+            max_live_streams=_positive_int(os.environ.get("MAX_LIVE_STREAMS", "") or "3", "MAX_LIVE_STREAMS"),
         )
 
 
@@ -138,6 +147,7 @@ def create_app(settings: Settings | None = None, analyzer_factory: Callable[[], 
     app = FastAPI(title="vision-api", docs_url=None, redoc_url=None)
     probe: dict[str, bool] = {}
     file_slots = asyncio.Semaphore(1)
+    live = {"streams": 0}  # 진행 중인 실시간 촬영 수. 이벤트 루프 하나에서만 바꾼다
 
     async def analyze_original(ws: WebSocket, claims: dict):
         from app.service.progressive import ProgressiveMp4
@@ -291,6 +301,21 @@ def create_app(settings: Settings | None = None, analyzer_factory: Callable[[], 
             await analyze_original(ws, claims)
             return
 
+        if live["streams"] >= settings.max_live_streams:
+            live_log.info("SERVER_BUSY round=%s limit=%d", claims["round_id"], settings.max_live_streams)
+            try:
+                await ws.send_json({"type": "error", "code": "SERVER_BUSY"})
+            except (WebSocketDisconnect, RuntimeError):
+                return
+            await _close(ws, TRY_AGAIN_LATER)
+            return
+        live["streams"] += 1
+        try:
+            await live_stream(ws, claims)
+        finally:
+            live["streams"] -= 1
+
+    async def live_stream(ws: WebSocket, claims: dict):
         try:
             analyzer = await run_in_threadpool(analyzer_factory)
         except Exception:  # noqa: BLE001 - 서버 쪽 문제. 클라이언트가 원인을 알 수 있게 코드를 보낸다
@@ -305,6 +330,7 @@ def create_app(settings: Settings | None = None, analyzer_factory: Callable[[], 
         errors = 0
         expect: str | None = None  # 다음 바이너리가 frame 인지 audio 인지(바로 앞 헤더)
         await ws.send_json({"type": "ready"})
+        frames = _FrameWorker(session)
         try:
             while True:
                 msg = await ws.receive()
@@ -327,25 +353,33 @@ def create_app(settings: Settings | None = None, analyzer_factory: Callable[[], 
                         if kind == "audio":
                             stt.accept_pcm(msg["bytes"])
                         else:
-                            await run_in_threadpool(session.accept_jpeg, msg["bytes"])
+                            frames.put(session.take_jpeg(msg["bytes"]))  # 분석을 기다리지 않는다
                 except FrameError as e:
                     errors += 1
                     await ws.send_json({"type": "error", "code": e.code})
-                    if errors >= MAX_FRAME_ERRORS:
-                        break
+                frames.raise_if_failed()
+                for code in frames.new_errors():  # 분석에서 난 BAD_JPEG
+                    errors += 1
+                    await ws.send_json({"type": "error", "code": code})
+                if errors >= MAX_FRAME_ERRORS:
+                    break
                 for code in stt.new_errors():
                     await ws.send_json({"type": "error", "code": code})
         except WebSocketDisconnect:
             connected = False
         finally:
-            close = getattr(analyzer, "close", None)
-            if close:
-                close()
+            try:
+                await frames.finish()  # 남은 프레임까지 분석한 뒤에 추론기를 닫는다
+            finally:
+                close = getattr(analyzer, "close", None)
+                if close:
+                    close()
         # 녹화가 끊겨도 받은 만큼은 판정·전사해서 보낸다(관측 구간은 quality 에 남는다)
         batches, transcript = await asyncio.gather(run_in_threadpool(session.finish),
                                                    stt.finish(session.input_revision))
         if connected:
-            for code in stt.new_errors():  # 마지막 메시지 뒤에 난 전사 실패도 done 전에 알린다
+            # 마지막 메시지 뒤에 난 프레임·전사 오류도 done 전에 알린다
+            for code in frames.new_errors() + stt.new_errors():
                 await ws.send_json({"type": "error", "code": code})
         # api 가 4xx 로 거절해도 done 을 보내지 않는다(MP4 경로와 같다). 관찰이 거절되면 전사도 보내지 않는다
         sent = False
@@ -373,6 +407,59 @@ def create_app(settings: Settings | None = None, analyzer_factory: Callable[[], 
             await _close(ws, 1000)
 
     return app
+
+
+class _FrameWorker:
+    """스트림 하나의 프레임 분석: 받기와 떼어 놓고 작업자 하나가 받은 순서대로 분석한다.
+
+    분석이 10fps 를 못 따라가면 기다리는 프레임을 PENDING_FRAMES 장까지만 두고 가장 오래된 것을 버린다
+    (session.skipped). 버린 프레임은 행이 없어 관측하지 못한 시간으로 남는다(session.finish 의 FRAME_DROPPED).
+    """
+
+    def __init__(self, session: StreamSession, capacity: int = PENDING_FRAMES):
+        self.session = session
+        self._pending: deque[Frame] = deque()
+        self._capacity = capacity
+        self._wake = asyncio.Event()
+        self._closing = False
+        self._errors: list[str] = []
+        self._task = asyncio.create_task(self._run())
+
+    def put(self, frame: Frame) -> None:
+        if len(self._pending) >= self._capacity:
+            self._pending.popleft()
+            self.session.skipped += 1
+        self._pending.append(frame)
+        self._wake.set()
+
+    def new_errors(self) -> list[str]:
+        out, self._errors = self._errors, []
+        return out
+
+    def raise_if_failed(self) -> None:
+        """분석기가 FrameError 가 아닌 예외로 죽었으면 받기도 멈춘다(전에 받기 루프에서 나던 것과 같다)."""
+        if self._task.done() and not self._task.cancelled() and self._task.exception() is not None:
+            raise self._task.exception()
+
+    async def finish(self) -> None:
+        """남은 프레임을 모두 분석하고 끝낸다. 분석기가 예외로 죽었으면 그 예외를 다시 낸다."""
+        self._closing = True
+        self._wake.set()
+        await self._task
+
+    async def _run(self) -> None:
+        while True:
+            if not self._pending:
+                if self._closing:
+                    return
+                self._wake.clear()
+                await self._wake.wait()
+                continue
+            frame = self._pending.popleft()
+            try:
+                await run_in_threadpool(self.session.analyze_frame, frame)
+            except FrameError as e:
+                self._errors.append(e.code)
 
 
 class _SttWorker:
@@ -454,6 +541,13 @@ class _SttWorker:
     def _fail(self) -> None:
         self.failed = True
         self._errors.append("STT_UNAVAILABLE")
+
+
+def _positive_int(value: str, name: str) -> int:
+    number = int(value)
+    if number < 1:
+        raise ValueError(f"{name} 는 1 이상이어야 한다")
+    return number
 
 
 def _rejected(status: object) -> bool:

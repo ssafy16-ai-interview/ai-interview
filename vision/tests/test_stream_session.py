@@ -79,6 +79,53 @@ class StreamSessionTest(unittest.TestCase):
         self.assertEqual(s.dropped, 3)
         self.assertIn("FRAME_DROPPED", s.finish()[-1]["quality"][0]["quality_flags"])
 
+    def feed(self, frames, analyzed):
+        """frames 장을 받고, analyzed(i) 가 거짓인 프레임은 _FrameWorker 처럼 분석하지 않고 버린다."""
+        s = self.session()
+        for i in range(frames):
+            s.accept_header(header(i, i * 100))
+            frame = s.take_jpeg(b"jpeg")
+            if analyzed(i):
+                s.analyze_frame(frame)
+            else:
+                s.skipped += 1
+        return s
+
+    def test_server_skipped_frames_count_apart_and_lower_fps(self):
+        # 분석이 밀려 서버가 버린 프레임(skipped)은 순번 틈(dropped)과 따로 센다. 행이 없으니 관측한 것으로 치지 않는다
+        full = self.feed(100, lambda i: True)
+        s = self.feed(100, lambda i: i % 4 == 0)  # 2.5fps 로만 분석
+        self.assertEqual((s.dropped, s.skipped, len(s.rows)), (0, 75, 25))
+        q_full, q = full.finish()[-1]["quality"][0], s.finish()[-1]["quality"][0]
+        self.assertNotIn("FRAME_DROPPED", q_full["quality_flags"])
+        # 1초 이하 틈은 잇지만(DROPPED_GAP_S) 유효 fps 가 실제 분석한 만큼으로 내려가 LOW_FPS 가 붙는다
+        self.assertIn("FRAME_DROPPED", q["quality_flags"])
+        self.assertIn("LOW_FPS", q["quality_flags"])
+        self.assertLess(q["effective_fps"], 5.0)
+
+    def test_long_server_skip_is_cut_from_valid_intervals(self):
+        s = self.feed(100, lambda i: not 30 <= i < 60)  # 3초 동안 분석 못 함
+        q = s.finish()[-1]["quality"][0]
+        self.assertEqual(q["valid_intervals"], [[0, 3000], [6000, 10000]])
+        self.assertIn("FRAME_DROPPED", q["quality_flags"])
+
+    def test_unreadable_jpeg_is_counted_and_flagged(self):
+        def analyze(data, rot, ms):
+            if data == b"bad!":
+                raise FrameError("BAD_JPEG", "디코드 실패")
+            return row(ms / 1000)
+        s = StreamSession(ROUND, STREAM, 2, analyze)
+        for i, data in enumerate((b"jpeg", b"bad!", b"jpeg")):
+            s.accept_header(header(i, i * 100))
+            frame = s.take_jpeg(data)
+            if data == b"bad!":
+                with self.assertRaises(FrameError):
+                    s.analyze_frame(frame)
+            else:
+                s.analyze_frame(frame)
+        self.assertEqual((s.dropped, s.unreadable, len(s.rows)), (0, 1, 2))
+        self.assertIn("FRAME_DROPPED", s.finish()[-1]["quality"][0]["quality_flags"])
+
     def test_rejects_bad_frames(self):
         s = self.session()
         cases = [
