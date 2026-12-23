@@ -41,4 +41,6 @@ vision/.venv/Scripts/python -m unittest discover -s vision/experiments/tests    
 - `perf02_prep_wav.py`: FLEURS(float32 WAV)를 이어 붙여 16-bit 입력 음성을 만든다.
 - `perf02_run_vm.sh`: VM 에서 운영과 같은 이미지로 일회용 컨테이너(`--network none`, 측정용 입장권 비밀값)를 띄워 위 도구를 돌린다.
   진행 중 라운드가 있으면 멈춘다. `APP_DIR` 로 PR 의 `vision/app` 을 덮어 배포 전 코드를 잴 수 있다. 사용법은 파일 머리말.
+- `perf03_e2e_load.py`: 면접 전체 흐름(가입 → 세션 → 녹화 시작 → `/ws/video` → 종료 → 녹화본 업로드 → 상태 확인)을 화면과 같은 API 순서로 N명 동시로 돌려 「답변 끝 → 보고서 READY」를 잰다(12-23 3차).
+- `perf03_run_vm.sh`: VM 에 운영 이미지로 따로 떨어진 전체 스택(project `loadtest`, 공개 포트·운영 DB·GCS 없음)을 띄워 위 도구를 단계별로 돌리고 지운다. 사용법·운영과 다른 점은 파일 머리말.
 - 결과: `docs/research/perf-01-load.md`.
