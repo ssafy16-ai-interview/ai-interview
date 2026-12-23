@@ -28,6 +28,13 @@ public class LanguageFeedbackService {
      * 기본값(지정 안 함)으로 같은 답변을 3번 보내면 6개 항목 중 3개만 같았고 꼬리질문 대상도 바뀌었다(ai-03-feedback.md 2차).
      */
     static final double TEMPERATURE = 0.0;
+    /**
+     * Claude 5 세대(claude-sonnet-5-6 등)는 temperature 를 보내면 오류를 낸다(Anthropic 이전 안내).
+     * 이 모델들은 temperature 없이 같은 답변 2회 판정이 72칸 중 70칸 같았다(sonnet-5-6, ai-03-feedback.md 6차).
+     */
+    public static boolean sendsTemperature(String model) {
+        return model == null || !model.matches("claude-[a-z]+-5(-.*)?");
+    }
 
     private final ChatClient chat;
     private final String model;
@@ -55,7 +62,7 @@ public class LanguageFeedbackService {
         LlmFeedback raw = chat.prompt()
             .system(systemPrompt)
             .user(userMessage(question, spans, metrics))
-            .options(ChatOptions.builder().temperature(TEMPERATURE))
+            .options(sendsTemperature(model) ? ChatOptions.builder().temperature(TEMPERATURE) : ChatOptions.builder())
             .call()
             .entity(LlmFeedback.class);
         Map<String, String> spanIds = IntStream.range(0, spans.size()).boxed()

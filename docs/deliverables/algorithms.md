@@ -159,7 +159,7 @@
   3. 서버 검증: 모르는 조각 id는 버린다. `PromptGuard`에 걸린 조각은 근거에서 뺀다. 근거가 하나도 남지 않은 판정은 `UNDETERMINED`로 바꾼다. 관찰·설명·제안이 모두 있는 카드만 최대 5개까지 남긴다. 꼬리질문은 2000자로 자른다(`followup_candidates.text` 길이 제한).
   4. 전사 조각이 없으면 LLM을 부르지 않는다.
 - 루브릭: `RubricKey` 6개(`OWN_ACTION`, `RESULT`, `SITUATION_TASK`, `LEARNING`, `STRUCTURE`, `RELEVANCE`), 버전 `experience-v1`. 근거 없이 미충족을 주지 않는다는 원칙은 [평가 기준](../spec/evaluation-criteria.md) A를 따른다.
-- 모델: 운영은 `CHAT_PROVIDER=anthropic`, Claude Haiku 4.5(`claude-haiku-4-5-20251001`, [deploy-gce.md](../deploy-gce.md)). `CHAT_PROVIDER=openai`이면 OpenAI 호환 API(SSAFY GMS)의 `gpt-4.1-mini`가 기본이다. 기본값 `none`이면 LLM을 켜지 않는다(`backend/ai-worker/src/main/resources/application.yml`).
+- 모델: 운영은 `CHAT_PROVIDER=anthropic`이고 답변 채점만 `EVALUATE_MODEL=claude-sonnet-5-6`(C-59, 12-23 13개 모델 비교 [AI-03 6차](../research/ai-03-feedback.md)). 이전 채점 모델과 공고 분석·코치는 Claude Haiku 4.5(`claude-haiku-4-5-20251001`, [deploy-gce.md](../deploy-gce.md)). `CHAT_PROVIDER=openai`이면 OpenAI 호환 API(SSAFY GMS)의 `gpt-4.1-mini`가 기본이다. 기본값 `none`이면 LLM을 켜지 않는다(`backend/ai-worker/src/main/resources/application.yml`).
 - 검증 상태: 사람 채점과의 일치는 재지 않았다. 채점 데이터가 없어 계산 도구(`RubricAgreement`, 테스트 코드)만 있다.
 
 ### D-2. 프롬프트 주입 탐지
