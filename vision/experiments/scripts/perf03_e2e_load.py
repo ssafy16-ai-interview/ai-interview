@@ -111,7 +111,7 @@ async def prepare_round(http: Http, seconds: int) -> str:
     return created["root_round"]["id"]
 
 
-async def upload(http: Http, round_id: str, video: bytes, duration_ms: int) -> str:
+async def upload(http: Http, round_id: str, video: bytes, duration_ms: int, before_complete=None) -> str:
     begin = await http.call("POST", f"/rounds/{round_id}/uploads",
                             {"kind": "ORIGINAL_VIDEO", "mime_type": MIME, "consent_version": STORAGE_CONSENT})
     path = f"/uploads/{begin['media_id']}"
@@ -128,6 +128,8 @@ async def upload(http: Http, round_id: str, video: bytes, duration_ms: int) -> s
             await http.call("PUT", f"{path}/chunks/{seq}", chunk,
                             {"Content-Type": "application/octet-stream", "X-Content-SHA256": sha})
         manifest.append({"sequence": seq, "sha256": sha})
+    if before_complete is not None:
+        await before_complete()
     await http.call("POST", f"{path}/complete", {"expected_chunks": count, "duration_ms": duration_ms,
                                                   "manifest": manifest}, timeout=180)
     return begin["media_id"]
@@ -202,7 +204,20 @@ async def one_user(args, label: str, frames, pcm: bytes, video: bytes, start_at:
             r["end_capture_s"] = round(time.monotonic() - t_end, 1)
             await ws.send(json.dumps({"type": "end"}))
             r["stage"] = "upload"
-            await upload(http, round_id, video, args.seconds * 1000)
+            async def wait_vision():
+                # mock-interview 프로필(로컬 저장)은 원본이 전사보다 먼저 저장되면 합성 전사로 평가를 걸어 버린다
+                # (MockInterviewAnalysis). 그래서 조각은 바로 올리고 complete 만 vision done 뒤에 부른다.
+                # 운영은 늦게 끝난 쪽(전사)이 평가를 걸므로 이 순서와 complete 1회 왕복만큼만 다르다.
+                r["chunks_done_s"] = round(time.monotonic() - t_end, 1)
+                try:
+                    done_at = await asyncio.wait_for(asyncio.shield(read_task), args.report_timeout)
+                except asyncio.TimeoutError:
+                    done_at = None
+                if done_at:
+                    r["vision_done_s"] = round(done_at - t_end, 1)
+
+            await upload(http, round_id, video, args.seconds * 1000,
+                         wait_vision if args.complete_after_vision else None)
             r["upload_done_s"] = round(time.monotonic() - t_end, 1)
             # 화면은 업로드 뒤 보고서 화면으로 가서 상태를 묻는다. 웹소켓은 done 까지(최대 120초) 열어 둔다
             r["stage"] = "report"
@@ -327,6 +342,8 @@ def main() -> None:
     ap.add_argument("--seconds", type=int, default=120)
     ap.add_argument("--users", type=int, nargs="+", default=[1, 2, 3, 4])
     ap.add_argument("--report-timeout", type=int, default=600, help="업로드 뒤 보고서를 기다리는 상한(초)")
+    ap.add_argument("--complete-after-vision", action="store_true",
+                    help="업로드 complete 를 vision done 뒤에 부른다(api mock-interview 프로필로 잴 때 필요, 위 설명)")
     ap.add_argument("--stop-on-fail", action="store_true", help="한 명이라도 120초를 넘기거나 실패하면 다음 단계를 안 돈다")
     ap.add_argument("--out", type=Path)
     args = ap.parse_args()
