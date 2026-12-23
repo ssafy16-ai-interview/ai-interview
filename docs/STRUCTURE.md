@@ -2,6 +2,8 @@
 
 2026-12-23 구현 코드 896c62e와 운영 조회를 기준으로 정리했고, 문서 이력은 c6c5c2b(#106)까지 반영했다. 구현·검증 상태는 [REQUIREMENTS](REQUIREMENTS.md), 운영 확인 시점과 설정 파일은 [배포 문서](deploy-gce.md#현재-운영-확인-2026-12-23)를 따른다.
 
+12-23 제출물 배치 보완: [제출물 목록](제출물/README.md)의 `발표증빙자료/`에 PDF 6종, `DB스키마/`에 SQL·DB 설명 3종, `최종보고서/`에 최상단 README의 제출용 사본을 둔다. 사본은 위치에 맞춰 링크만 조정하며 SQL의 LF와 PDF 바이너리는 해당 폴더의 `.gitattributes`로 유지한다.
+
 ## 1. 구성 원칙
 
 - 한 저장소에서 Vue, Spring API, AI Worker, Vision, 서비스 간 계약, 배포 설정을 관리한다.
@@ -24,6 +26,10 @@ ai-interview/
 ├── scripts/                   # 세션 시작·환경·업로드 전 검사
 ├── .github/workflows/env01.yml # backend·frontend·vision CI
 ├── docs/                      # 설계 변경·진행·연구·제출 문서
+│   └── 제출물/
+│       ├── 발표증빙자료/        # PDF 6종, 총 52쪽
+│       ├── DB스키마/            # Schema.sql·SeedData.sql·DB_README.md
+│       └── 최종보고서/          # README 제출용 사본
 └── tests/README.md            # 서비스 경계 테스트의 배치 안내
 ```
 
