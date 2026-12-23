@@ -4,8 +4,10 @@
 
 ## 현재 상태 (2026-12-23 확인)
 
+- 12-23 13:48 KST 운영 배포: `023809c` → main `cb72ef8`(#114 답변 채점만 Claude Sonnet 5.6, C-59). ai-worker만 재빌드(마이그레이션 0). DB 백업 `db-20261223T044631Z.sql.gz`, 롤백 지점 `023809c`. worker `EVALUATE_MODEL=claude-sonnet-5-6`·`ANTHROPIC_CHAT_MODEL=claude-haiku-4-5-20251001`, 기동 로그 정상, 공개 `/healthz` 200. 운영의 첫 실제 채점(`language_feedback` 의 model 값)은 아직 확인 전이다.
+- GMS 크레딧 소진(12-23, AI-03 6차 실측 중): 코치 RAG 임베딩·Gemini 전사 보정이 영향을 받는다. 전사 보정은 whisper 로 돌아가고, 코치 답변은 실패 문구로 닫힐 것으로 본다 [코드로 추정]. 교육 운영 담당자에게 추가 크레딧 요청이 필요하다.
 - 12-23 12:03 KST 운영 배포: `896c62e` → main `023809c`(#109 실시간 수신 프레임 버리기·동시 실시간 촬영 3명 제한 `SERVER_BUSY`, #108·#110 부하 측정 문서). vision·gateway만 재빌드(api·worker·DB 변경 없음, 마이그레이션 0). 배포 전 DB 백업 `db-20261223T025932Z.sql.gz`, 롤백 지점 `896c62e`. 진행 중 라운드 0건에서 교체, vision `MAX_LIVE_STREAMS=3`·`STT_GEMINI_FIX=true`, 공개 `/healthz` 200, 새 안내 문구가 `InterviewRoomView` 청크에 있음을 확인했다. 실제 브라우저로 4번째 사용자 안내를 본 것은 아니다(VM 부하 측정에서 서버 응답만 확인).
-- 운영 저장소 소스 `023809c`, 컨테이너 7개 실행, 공개 `/healthz` UP. api·vision·mysql·rabbitmq의 healthy 표시를 확인했다. [운영 확인](deploy-gce.md#현재-운영-확인-2026-12-23)
+- 운영 저장소 소스 `cb72ef8`, 컨테이너 7개 실행, 공개 `/healthz` UP. api·vision·mysql·rabbitmq의 healthy 표시를 확인했다. [운영 확인](deploy-gce.md#현재-운영-확인-2026-12-23)
 - 홈 이어가기(#102), 공개 공지사항(#103), 로그인·회원가입의 네이버 버튼 숨김(#105)이 운영에 반영됐다. 운영 홈 이어가기의 실제 사용자 동작은 미검증이다.
 - 공고 AI 분석, 보고서 RAG 코치, 선택 동의 기반 Gemini 음성 전사 보정이 활성화돼 있다. 외부 전송 범위는 [README](../README.md)·[현재 개인정보 화면](../frontend/src/views/PrivacyView.vue)·C-54를 함께 본다.
 - 이메일 가입·로그인·갱신·로그아웃, 본인 계정 수정·탈퇴, 처리 동의, 세션·영상·보고서·기록 수정·삭제 경로가 구현돼 있다. 답변 평가의 EXTERNAL_LLM 동의 검사는 후속이다. 소셜 계정 추가 연결·해제와 비밀번호 재설정 메일은 후속이다.

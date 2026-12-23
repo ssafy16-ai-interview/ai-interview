@@ -275,3 +275,4 @@
 | 12-23 12:04 | 진영 | DEPLOY-01 운영 배포 896c62e → 023809c(#109 프레임 버리기·동시 실시간 촬영 3명 제한). vision·gateway만, DB 백업 db-20261223T025932Z, health 200·MAX_LIVE_STREAMS=3 확인 |
 | 12-23 13:28 | 진영 | PERF-01 3차: 면접 전체 흐름(촬영·업로드·전사·LLM·보고서)을 운영 VM 의 따로 띄운 스택에서 N명 동시 실측. 보고서 최대 1명 22.9·2명 51.0·3명 118.4초, 4번째 SERVER_BUSY. 도구 perf03_e2e_load.py·perf03_run_vm.sh. Gemini 보정 끔(GMS 크레딧 소진) |
 | 12-23 13:40 | 진영 | AI-03 답변 채점 모델을 Sonnet 5.6으로 바꾸는 설정(EVALUATE_MODEL, C-59). 채점만 바꾸고 공고 분석·코치는 Haiku 4.5. Claude 5 세대는 temperature 빼고 max_tokens 16000. ai-worker 176건 통과·26건 건너뜀 |
+| 12-23 13:49 | 진영 | DEPLOY-01 운영 배포 023809c → cb72ef8(#114 채점 모델 Sonnet 5.6). ai-worker만, DB 백업 db-20261223T044631Z, EVALUATE_MODEL 확인·health 200 |
