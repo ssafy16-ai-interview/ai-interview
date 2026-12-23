@@ -5,12 +5,19 @@
 ## 현재 운영 확인 (2026-12-23)
 
 - 공개 주소는 [면뽀](https://myunbbo.p-e.kr/)이며 `/healthz`에서 UP을 확인했다.
-- 프로젝트 `ssafy16-ai-interview`, VM `intemyu-web`, 영역 `asia-northeast3-a`, Compose 프로젝트 `ai-interview-gce`를 조회했다. 운영 저장소의 현재 소스는 `9da1a38`(12-23 14:04 KST gateway 배포, 이전 `cb72ef8`)다.
+- 프로젝트 `ssafy16-ai-interview`, VM `intemyu-web`, 영역 `asia-northeast3-a`, Compose 프로젝트 `ai-interview-gce`를 조회했다. 운영 저장소의 현재 소스는 `7fc533a`(12-23 14:23 KST gateway 배포, 이전 `9da1a38`)다.
 - gateway·api·vision·ai-worker·mysql·rabbitmq·qdrant 컨테이너 7개가 실행 중이다. api·vision·mysql·rabbitmq에서 healthy 표시를 확인했다.
 - 12-22 홈 이어가기 #102, 공지사항 #103, 네이버 공개 버튼 숨김 #105를 스쿼시 병합하고 게이트웨이를 배포했다. 12-23 공개 첫 화면·샘플·공지 경로의 200 응답과 샘플 보고서 렌더링을 확인했다.
 - API의 `CHAT_ANSWER_WORKER=true`, `PREPARATION_ANALYSIS_ENABLED=true`, Worker의 평가·코치·공고 분석 기능 활성, `CHAT_PROVIDER=anthropic`·`ANTHROPIC_CHAT_MODEL=claude-haiku-4-5-20251001`(공고 분석·코치)·`EVALUATE_MODEL=claude-sonnet-5-6`(답변 채점, compose 기본값)·OpenAI 호환 임베딩 설정, Vision의 `STT_GEMINI_FIX=true`·`MAX_LIVE_STREAMS=3`(compose 기본값)을 확인했다.
 - Gemini 전사 보정의 실제 사용은 위 기능 설정과 답변 계정의 최신 EXTERNAL_STT 동의에 달려 있다. 설정 활성 여부와 사용자 종단 실행 결과는 각각 확인한다.
 - 각 컨테이너의 빌드 시점은 다를 수 있다. 위 커밋은 운영 저장소의 체크아웃이며, 사용자 동선의 최종 종단 검증과 실제 운영 홈 이어가기는 미검증이다.
+
+### 12-23 홈 마스코트 크기 조정 배포
+
+- PR #118을 스쿼시 병합한 `7fc533a`를 14:23 KST 배포했다. 최근 15분 내 촬영·업로드 0건에서 gateway를 빌드·재생성했다. 다른 컨테이너 6개의 ID는 배포 전후 같았으며 DB 마이그레이션이 없는 프론트 배포여서 DB 백업은 생략했다. 운영 환경 설정 편집용 임시 파일은 보존했다.
+- frontend·backend·vision PR CI와 로컬 `scripts/check.sh`가 통과했다. 프론트 타입 검사·172개 테스트·빌드, Chromium 1440·1024·768·760·375·320px에서 이미지 로드·배치·가로 넘침 없음·연습 시작 이동을 확인했다.
+- 배포 뒤 운영 정적 번들로 같은 6개 폭을 확인했다. 1440px에서 제목 163.1px·캐릭터 163.2px, 375px에서 제목 80.6px·캐릭터 80.7px이며 모든 폭의 높이 차이는 1px 미만이었다. 운영 브라우저 검증은 합성 인증·기록 API 응답이며 실제 계정 로그인은 이번 배포에서 미검증이다. 공개 `/healthz` 200·UP, 마스코트 WebP 200·소스 바이트 일치도 확인했다.
+- 이전 gateway 이미지는 `ai-interview-gce-gateway:before-mascot-20261223T052321Z` 태그로 보관했다. 롤백은 운영 저장소의 이전 소스 `9da1a38`을 체크아웃하고 이 이미지를 `ai-interview-gce-gateway:latest`로 태그한 뒤 아래 기존 Compose 조합으로 `up -d --no-build --no-deps --wait gateway`를 실행한다.
 
 ### 12-23 홈 마스코트 배포
 
