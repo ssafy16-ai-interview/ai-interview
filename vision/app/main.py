@@ -38,7 +38,7 @@ from app.service.api_client import post_batches, post_transcript
 from app.service.audio import MODEL_VERSION, AudioStream, transcript_payload
 from app.service.session import Analyze, Frame, FrameError, StreamSession
 from app.stt.chunker import TranscribeFn
-from app.stt.gemini_fix import DEFAULT_MODEL, DEFAULT_TIMEOUT_S, GeminiFix
+from app.stt.gemini_fix import DEFAULT_MODEL, DEFAULT_TIMEOUT_S, GOOGLE_GEMINI, GeminiFix
 
 log = logging.getLogger("vision")
 mp4_log = logging.getLogger("uvicorn.error").getChild("mp4")
@@ -65,6 +65,8 @@ class Settings:
     # 외부 전사 보정. 기본 꺼짐. 키가 없으면 켜도 쓰지 않는다
     stt_gemini_fix: bool = False
     gms_key: str | None = None
+    # 있으면 GMS 대신 Google Gemini API 로 직접 보낸다
+    gemini_api_key: str | None = None
     stt_gemini_model: str = DEFAULT_MODEL
     stt_gemini_timeout_s: float = DEFAULT_TIMEOUT_S
     # 동시에 받는 실시간 촬영 수 [임시]. 12-23 운영 VM(e2-standard-4) 실측: 3명 유지, 4명부터 연결 끊김
@@ -83,6 +85,7 @@ class Settings:
             stt_workers=int(os.environ.get("STT_WORKERS", "2")),
             stt_gemini_fix=os.environ.get("STT_GEMINI_FIX", "false").strip().lower() in ("1", "true", "yes", "on"),
             gms_key=os.environ.get("GMS_KEY", "").strip() or None,
+            gemini_api_key=os.environ.get("GEMINI_API_KEY", "").strip() or None,
             stt_gemini_model=os.environ.get("STT_GEMINI_MODEL", "").strip() or DEFAULT_MODEL,
             stt_gemini_timeout_s=float(os.environ.get("STT_GEMINI_TIMEOUT_S", "") or DEFAULT_TIMEOUT_S),
             max_live_streams=_positive_int(os.environ.get("MAX_LIVE_STREAMS", "") or "3", "MAX_LIVE_STREAMS"),
@@ -92,9 +95,14 @@ class Settings:
 def default_stt_fix(settings: Settings) -> GeminiFix | None:
     if not settings.stt_gemini_fix:
         return None
+    if settings.gemini_api_key:
+        log.info("전사 보정: Google Gemini API 직접(GEMINI_API_KEY)")
+        return GeminiFix(settings.gemini_api_key, settings.stt_gemini_model, settings.stt_gemini_timeout_s,
+                         base_url=GOOGLE_GEMINI)
     if not settings.gms_key:
-        log.warning("STT_GEMINI_FIX 가 켜졌지만 GMS_KEY 가 없어 전사 보정을 쓰지 않는다")
+        log.warning("STT_GEMINI_FIX 가 켜졌지만 GEMINI_API_KEY·GMS_KEY 가 없어 전사 보정을 쓰지 않는다")
         return None
+    log.info("전사 보정: SSAFY GMS 경유(GMS_KEY)")
     return GeminiFix(settings.gms_key, settings.stt_gemini_model, settings.stt_gemini_timeout_s)
 
 

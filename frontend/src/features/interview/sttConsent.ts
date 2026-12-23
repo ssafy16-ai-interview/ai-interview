@@ -2,7 +2,7 @@ import { sessionRequest } from './sessionApi'
 
 /**
  * 외부 전사 처리(EXTERNAL_STT) 동의. 선택 항목이다.
- * 동의하면 답변이 끝난 뒤 답변 음성을 SSAFY GMS를 거쳐 Google Gemini로 보내 전사 글자를 고친다(AI-01 12차).
+ * 동의하면 답변이 끝난 뒤 답변 음성을 Google Gemini API(무료 등급)로 보내 전사 글자를 고친다(AI-01 12차, 12-23 GMS → Google 직접).
  * 서버(api ConsentVersions.EXTERNAL_STT)가 vision 입장권을 발급할 때 이 기록을 읽으므로, 다음 답변부터 반영된다.
  */
 export const STT_PURPOSE = 'EXTERNAL_STT'

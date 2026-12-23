@@ -24,7 +24,7 @@ from app.service import ticket  # noqa: E402
 from app.service.audio import MODEL_VERSION  # noqa: E402
 from app.service.recorded import transcribe_file  # noqa: E402
 from app.stt.chunker import Segment  # noqa: E402
-from app.stt.gemini_fix import FixOutcome, FixRejected, GMS_GEMINI, GeminiFix, align, build_body, wav_bytes  # noqa: E402
+from app.stt.gemini_fix import FixOutcome, FixRejected, GMS_GEMINI, GOOGLE_GEMINI, GeminiFix, align, build_body, wav_bytes  # noqa: E402
 from tests.test_audio_stream import audio_header, pcm  # noqa: E402
 from tests.test_recorded_mp4 import write_mp4  # noqa: E402
 from tests.test_stream_session import ROUND, SECRET, STREAM, header  # noqa: E402
@@ -69,6 +69,17 @@ class RequestTest(unittest.TestCase):
         self.assertEqual(seen["headers"]["x-goog-api-key"], KEY)
         self.assertEqual(seen["timeout"], 7)
         self.assertEqual(out.outcome, "applied")
+
+    def test_posts_to_google_directly_when_given_that_base(self):
+        seen = {}
+
+        def post(url, body, headers, timeout):
+            seen.update(url=url, headers=headers)
+            return reply(GEMINI)
+
+        GeminiFix("google-key", post=post, base_url=GOOGLE_GEMINI).apply(np.zeros(8000, np.float32), SEGMENTS, MODEL_VERSION)
+        self.assertEqual(seen["url"], "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent")
+        self.assertEqual(seen["headers"]["x-goog-api-key"], "google-key")
 
     def test_needs_a_key(self):
         with self.assertRaises(ValueError):
@@ -261,6 +272,11 @@ class GatingTest(unittest.TestCase):
         made = default_stt_fix(Settings(**base, stt_gemini_fix=True, gms_key=KEY, stt_gemini_timeout_s=9))
         self.assertIsInstance(made, GeminiFix)
         self.assertEqual((made.model, made.timeout_s), ("gemini-2.5-flash", 9))
+        self.assertEqual(made.base_url, GMS_GEMINI)
+        # Google 키가 있으면 GMS 대신 Google 로 직접 보낸다(GMS 키가 함께 있어도)
+        direct = default_stt_fix(Settings(**base, stt_gemini_fix=True, gms_key=KEY, gemini_api_key="google-key"))
+        self.assertEqual((direct.base_url, direct._key), (GOOGLE_GEMINI, "google-key"))
+        self.assertIsInstance(default_stt_fix(Settings(**base, stt_gemini_fix=True, gemini_api_key="google-key")), GeminiFix)
         # 플래그가 꺼진 앱은 동의한 입장권이어도 보내지 않는다(기본 Settings)
         self.assertEqual(self.live(None, external_stt=True)["model_version"], MODEL_VERSION)
 
@@ -270,7 +286,9 @@ class GatingTest(unittest.TestCase):
             self.assertFalse(Settings.from_env().stt_gemini_fix)
         with mock.patch.dict(os.environ, {"STT_GEMINI_FIX": "true", "GMS_KEY": KEY}):
             s = Settings.from_env()
-            self.assertEqual((s.stt_gemini_fix, s.gms_key), (True, KEY))
+            self.assertEqual((s.stt_gemini_fix, s.gms_key, s.gemini_api_key), (True, KEY, None))
+        with mock.patch.dict(os.environ, {"STT_GEMINI_FIX": "true", "GEMINI_API_KEY": " g-key "}):
+            self.assertEqual(Settings.from_env().gemini_api_key, "g-key")
 
     def test_ticket_external_stt_must_be_boolean(self):
         body = {"round_id": ROUND, "stream_id": STREAM, "input_revision": 1, "exp": 4_000_000_000}

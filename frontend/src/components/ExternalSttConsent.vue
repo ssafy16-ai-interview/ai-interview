@@ -42,7 +42,8 @@ async function change(event: Event) {
   <div v-if="consent" class="setup-consent stt-consent">
     <h3>전사 정확도 높이기 <span class="muted">(선택)</span></h3>
     <ul class="consent-facts muted">
-      <li>답변이 끝나면 답변 음성을 SSAFY GMS를 거쳐 외부 AI(Google Gemini)에 보내 받아쓴 글자를 고쳐요</li>
+      <li>답변이 끝나면 답변 음성을 외부 AI(Google Gemini API)에 보내 받아쓴 글자를 고쳐요</li>
+      <li>Google Gemini API 무료 이용 조건이라 Google이 보낸 음성과 결과를 서비스 개선에 쓸 수 있고, 사람이 검토할 수 있어요</li>
       <li>말한 시각·구간은 그대로 두고 글자만 고쳐요. 이 서비스는 보낸 음성을 외부에 따로 저장하지 않아요</li>
       <li>동의하지 않아도 연습할 수 있고, 마이페이지에서 언제든 철회할 수 있어요</li>
     </ul>
