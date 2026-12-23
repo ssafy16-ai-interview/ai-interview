@@ -32,3 +32,13 @@ vision/.venv/Scripts/python -m unittest discover -s vision/experiments/tests    
 - 프레임·판정·검수표는 전부 저장소 밖에 둔다. 얼굴이 나오는 프레임을 외부 API로 보내기 전에 촬영자 동의를 받는다.
 
 각 실험에 적을 것: 목적, 입력 영상 조건(길이·해상도·fps, 영상 자체는 Git 제외), 하드웨어, 재현 명령, 결과 파일 위치.
+
+## PERF-01 동시 부하 (운영 VM)
+
+- `perf01_stt_load.py`: STT 만 N개 동시로 잰다(12-21).
+- `perf02_stream_load.py`: 브라우저와 같은 `/ws/video` 메시지(640px JPEG 10fps + 16kHz PCM 1초)를 N명 동시로 보내
+  「답변 끝 → `{type:done}`」 대기, 끊긴 연결, 호스트 CPU 를 잰다(12-23).
+- `perf02_prep_wav.py`: FLEURS(float32 WAV)를 이어 붙여 16-bit 입력 음성을 만든다.
+- `perf02_run_vm.sh`: VM 에서 운영과 같은 이미지로 일회용 컨테이너(`--network none`, 측정용 입장권 비밀값)를 띄워 위 도구를 돌린다.
+  진행 중 라운드가 있으면 멈춘다. `APP_DIR` 로 PR 의 `vision/app` 을 덮어 배포 전 코드를 잴 수 있다. 사용법은 파일 머리말.
+- 결과: `docs/research/perf-01-load.md`.
