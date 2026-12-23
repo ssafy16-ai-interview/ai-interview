@@ -2,6 +2,7 @@
 import { computed } from 'vue'
 import { useRoute } from 'vue-router'
 import { usePreviewAuth } from './features/auth/preview'
+import myeonppoLogoUrl from './assets/myeonppo-logo.webp'
 
 const auth = usePreviewAuth()
 const route = useRoute()
@@ -20,7 +21,7 @@ const initial = computed(() => auth.user?.name.trim().slice(0, 1) || '나')
   <header class="site-header">
     <div class="shell header-inner">
       <RouterLink :to="{ name: auth.user ? 'home' : 'login' }" class="wordmark" aria-label="면뽀 면접 연습">
-        <span class="brand-mark" aria-hidden="true">면</span><span class="brand-name">면뽀</span>
+        <img :src="myeonppoLogoUrl" class="brand-mark" alt="" width="44" height="34" aria-hidden="true"><span class="brand-name">면뽀</span>
       </RouterLink>
       <nav class="main-nav" aria-label="주 메뉴">
         <RouterLink v-for="item in navigation" :key="item.name" :to="{ name: item.name }"
