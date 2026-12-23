@@ -323,6 +323,7 @@ ai-interview
 
 | 산출물 | 자료 |
 | --- | --- |
+| 발표 자료 | [PPTX](docs/제출물/발표자료/면뽀%20—%20AI%20면접%20연습%20코치.pptx) |
 | 최종 보고서 | [최종보고서](docs/제출물/최종보고서/README.md) |
 | 요구사항 정의서 | [PDF](docs/제출물/발표증빙자료/01_요구사항정의서.pdf) · [완료 증거](docs/REQUIREMENTS.md) |
 | 유스케이스 다이어그램 | [PDF](docs/제출물/발표증빙자료/02_유즈케이스다이어그램.pdf) · [문서](docs/deliverables/usecase.md) |
