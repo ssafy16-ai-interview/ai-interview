@@ -1,28 +1,29 @@
 # 최종 산출물 목록
 
-SSAFY 16기 Java 자율 도메인 13회차 명세서 1.6(10~11쪽)의 제출 항목과 현재 면뽀 구현을 대조한 목록이다. 확인일은 2026-12-23이며 구현 기준은 896c62e, 문서 이력 기준은 c6c5c2b(#106)다.
+SSAFY 16기 Java 자율 도메인 13회차 명세서 1.6(10~11쪽)의 제출 항목과 현재 면뽀 구현을 대조한 목록이다. 확인일은 2026-12-23이며 이번 제출본의 구현 기준은 64cb026이다. 개별 테스트·측정·배포 기록은 원래 확인 시점을 따른다.
 
 - [운영 서비스](https://myunbbo.p-e.kr/)와 [합성 샘플 보고서](https://myunbbo.p-e.kr/sample)
 - [WBS](wbs.md)와 [간트차트](gantt.md)
+- [PDF 6종·DB 3종·최종 보고서 제출물](../제출물/README.md)
 - [구현·진행 상태](../REQUIREMENTS.md)와 [운영 확인 기록](../deploy-gce.md#현재-운영-확인-2026-12-23)
 
 ## 공식 제출 항목
 
 | 분류 | 산출물 | 현재 위치와 증거 | 상태 |
 | --- | --- | --- | --- |
-| 설계 | 요구사항 정의서 | [기획서](../PROPOSAL.md) F01~F15·NF01~NF06, [진행 상태](../REQUIREMENTS.md) | 문서 있음. 공식 F1301~F1310 대응은 아래 표 |
-| 설계 | Use-Case Diagram | [usecase.md](usecase.md) | 문서 있음. 12-22 사전정보·홈·공지·소셜 변경 반영 |
-| 설계 | ER Diagram | [erd.md](erd.md), Flyway V1~V10 | 40테이블·400컬럼·외래 키 70개. V9 이후 스키마 구조 변경 없음 |
-| 설계 | WBS | [wbs.md](wbs.md) | 작성. 작업 22개·담당·선행·커밋 관측 기간·남은 검증 포함 |
-| 설계 | Gantt Chart | [gantt.md](gantt.md) | 작성. 작업 이력과 제출 마무리 제안 일정 |
-| 설계 | 화면 설계서 | [노션 04](https://app.notion.com/p/423a8b65befa81c59463ebc590b04239), [설계 변경](../spec/CHANGES.md), [화면–API 표](usecase.md) | 원본·변경 기록 있음. 최종 화면 자료의 제출 패키지 포함 여부 미확인 |
+| 설계 | 요구사항 정의서 | [제출 PDF](../제출물/발표증빙자료/01_요구사항정의서.pdf), [기획서](../PROPOSAL.md) | 4쪽 PDF 작성. 공식 F1301~F1310 대응 포함 |
+| 설계 | Use-Case Diagram | [제출 PDF](../제출물/발표증빙자료/02_유즈케이스다이어그램.pdf), [usecase.md](usecase.md) | 5쪽 PDF 작성. 다이어그램과 명세 |
+| 설계 | ER Diagram | [제출 PDF](../제출물/발표증빙자료/03_ERD.pdf), [erd.md](erd.md), Flyway V1~V10 | 12쪽 PDF, 40테이블·400컬럼·외래 키 70개 |
+| 설계 | WBS | [제출 PDF](../제출물/발표증빙자료/04_WBS.pdf), [wbs.md](wbs.md) | 4쪽 PDF, 작업 22개·담당·선행·근거 기간 |
+| 설계 | Gantt Chart | [제출 PDF](../제출물/발표증빙자료/05_간트차트.pdf), [gantt.md](gantt.md) | 2쪽 PDF, 변경 관측 기간과 제안 일정 |
+| 설계 | 화면 설계서 | [제출 PDF](../제출물/발표증빙자료/06_화면설계서.pdf), [설계 변경](../spec/CHANGES.md) | 사용자 지정 Figma 14개 보관 화면 기준 25쪽. 모달·예외·현재 구현 대응 포함 |
 | 구현 | Spring Boot 소스 | backend/api·backend/ai-worker·backend/common | 구현. 896c62e main CI backend 통과 |
 | 구현 | Vue 소스 | frontend | 구현. 12-23 타입 검사·170개 테스트·빌드 통과 |
-| 구현 | DB Schema.sql | [Flyway V1~V10](../../backend/api/src/main/resources/db/migration/), [DDL 적용 순서](erd.md) | 마이그레이션 있음. 제출용 DB Schema.sql 취합 후속 |
+| 구현 | DB Schema.sql | [Schema.sql](../제출물/DB스키마/Schema.sql), [SeedData.sql](../제출물/DB스키마/SeedData.sql), [DB_README.md](../제출물/DB스키마/DB_README.md) | 새 MySQL 8.4.7에서 복원·구조·44행 기준 데이터·무결성·Flyway 10 검증 |
 | 구현 | 활용 데이터셋 | [가이드 6개](../../backend/ai-worker/src/main/resources/knowledge/seed/), [게시 V8](../../backend/api/src/main/resources/db/migration/V8__report_chat_seed_knowledge.sql), [합성 샘플](../../frontend/src/features/sample/sampleReport.ts), 연구 기록 | 자료 있음. 제출용 목록·출처·허용 범위·재현 방법 취합 후속 |
-| 결과 | 최종 보고서 | README·아래 검증/알고리즘 문서는 작성됨 | 최종 보고서 제출본은 미확인 |
+| 결과 | 최종 보고서 | [최상단 README](../../README.md), [제출용 사본](../제출물/최종보고서/README.md) | 목적·구현·실측·한계·역할과 외부 API 키 적용 정리 |
 | 결과 | 발표 자료(PPT/PDF) | 저장소·연결된 프로젝트 노션에서 확인하지 못함 | 미확인 |
-| 결과 | 외부 API·생성형 AI 활용 정리 | [기획서](../PROPOSAL.md), [알고리즘](algorithms.md), [검증 보고서](verification-report.md), README | 문서 있음. 현재 AI 입력·동의·모델·한계를 반영 |
+| 결과 | 외부 API·생성형 AI 활용 정리 | [README 5~7장](../../README.md#5-사용-외부-api), [공식 문서·코드 대조](../research/external-api-setup.md) | 외부 API별 용도·입력·키 발급·환경 매핑·실행·검증 범위 포함 |
 | 제출 | 지정 이름의 ZIP·lab.ssafy.com 업로드 | Final_[주제명]_지역_반_성명1_성명2.zip | ZIP 작성·업로드 이행은 미확인 |
 
 활용 데이터셋에는 팀 자체 작성 자료와 합성 자료, 사용 근거와 재현 방법을 정리한다. 공개 연구 데이터는 각 출처의 이용 범위와 배포 허용 여부를 확인한다. 팀원 영상·음성과 운영 계정 데이터의 취급은 AGENTS.md의 개인정보·동의 규칙을 따른다.
