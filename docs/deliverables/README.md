@@ -21,9 +21,9 @@ SSAFY 16기 Java 자율 도메인 13회차 명세서 1.6(10~11쪽)의 제출 항
 | 구현 | Vue 소스 | frontend | 구현. 12-23 타입 검사·170개 테스트·빌드 통과 |
 | 구현 | DB Schema.sql | [Schema.sql](../제출물/DB스키마/Schema.sql), [SeedData.sql](../제출물/DB스키마/SeedData.sql), [DB_README.md](../제출물/DB스키마/DB_README.md) | 새 MySQL 8.4.7에서 복원·구조·44행 기준 데이터·무결성·Flyway 10 검증 |
 | 구현 | 활용 데이터셋 | [가이드 6개](../../backend/ai-worker/src/main/resources/knowledge/seed/), [게시 V8](../../backend/api/src/main/resources/db/migration/V8__report_chat_seed_knowledge.sql), [합성 샘플](../../frontend/src/features/sample/sampleReport.ts), 연구 기록 | 자료 있음. 제출용 목록·출처·허용 범위·재현 방법 취합 후속 |
-| 결과 | 최종 보고서 | [최상단 README](../../README.md), [제출용 사본](../제출물/최종보고서/README.md) | 목적·구현·실측·한계·역할과 외부 API 키 적용 정리 |
+| 결과 | 최종 보고서 | [최종 보고서](../제출물/최종보고서/README.md) | 목적·구현·실측·한계·역할과 외부 API 키 적용 정리 |
 | 결과 | 발표 자료(PPT/PDF) | 저장소·연결된 프로젝트 노션에서 확인하지 못함 | 미확인 |
-| 결과 | 외부 API·생성형 AI 활용 정리 | [README 5~7장](../../README.md#5-사용-외부-api), [공식 문서·코드 대조](../research/external-api-setup.md) | 외부 API별 용도·입력·키 발급·환경 매핑·실행·검증 범위 포함 |
+| 결과 | 외부 API·생성형 AI 활용 정리 | [최종 보고서 5~7장](../제출물/최종보고서/README.md#5-사용-외부-api), [공식 문서·코드 대조](../research/external-api-setup.md) | 외부 API별 용도·입력·키 발급·환경 매핑·실행·검증 범위 포함 |
 | 제출 | 지정 이름의 ZIP·lab.ssafy.com 업로드 | Final_[주제명]_지역_반_성명1_성명2.zip | ZIP 작성·업로드 이행은 미확인 |
 
 활용 데이터셋에는 팀 자체 작성 자료와 합성 자료, 사용 근거와 재현 방법을 정리한다. 공개 연구 데이터는 각 출처의 이용 범위와 배포 허용 여부를 확인한다. 팀원 영상·음성과 운영 계정 데이터의 취급은 AGENTS.md의 개인정보·동의 규칙을 따른다.
@@ -32,7 +32,7 @@ SSAFY 16기 Java 자율 도메인 13회차 명세서 1.6(10~11쪽)의 제출 항
 
 | 자료 | 위치 | 범위 |
 | --- | --- | --- |
-| README | [프로젝트 소개·실행](../../README.md) | 현재 기능·운영·제약·로컬 실행 |
+| README | [프로젝트 소개](../../README.md) | 서비스 화면·기능·기술·실측 요약, 상세 실행은 최종 보고서 |
 | 기획서 Markdown | [PROPOSAL.md](../PROPOSAL.md) | 12-23 현재 구현과 목표를 대조해 갱신 |
 | 초기 기획서 PDF | [PROPOSAL.pdf](../PROPOSAL.pdf) | 12-08 보관본. 현재 구현 확인은 Markdown·제출 목록을 따른다 |
 | 클래스 다이어그램 | [class-diagram.md](class-diagram.md) | 12-21 코드 기준 핵심 흐름 6개. 이후 사전정보·전사 보정은 알고리즘 문서 보완 |
