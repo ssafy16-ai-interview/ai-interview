@@ -2,6 +2,7 @@
 import workletUrl from './visionAudio.worklet.js?url&no-inline'
 import type { VisionTicket } from './sessionApi'
 import { frameEncoder } from './visionEncoder'
+import { VisionRefusedError } from './visionRefusal'
 
 const MAX_FRAME_BYTES = 256 * 1024
 const MAX_BUFFERED = 512 * 1024
@@ -80,7 +81,7 @@ export async function prepareVision(
       ws.onopen = () => ws.send(JSON.stringify({ type: 'auth', ticket: ticket.ticket }))
       ws.onmessage = ({ data }) => {
         if (typeof data !== 'string') return
-        let message: { type?: string }
+        let message: { type?: string; code?: string }
         try {
           message = JSON.parse(data)
         } catch {
@@ -94,7 +95,7 @@ export async function prepareVision(
           close()
         } else if (message.type === 'error') {
           if (ready && !cancelled) interrupted()
-          else reject(new Error('Vision connection refused'))
+          else reject(new VisionRefusedError(message.code))
         }
       }
       ws.onclose = () => {

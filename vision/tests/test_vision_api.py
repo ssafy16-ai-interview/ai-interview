@@ -17,6 +17,7 @@ from app.main import Settings, create_app  # noqa: E402
 from app.service import ticket  # noqa: E402
 from app.service.api_client import ObservationSendError, post_batches, post_transcript  # noqa: E402
 from app.service.recorded import InvalidRecording  # noqa: E402
+from app.service.session import FrameError  # noqa: E402
 from tests.test_nonverbal_observe import row  # noqa: E402
 from tests.test_audio_stream import audio_header, pcm  # noqa: E402
 from tests.test_stream_session import ROUND, SECRET, STREAM, header  # noqa: E402
@@ -375,3 +376,187 @@ class StoredMp4ScheduleTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class SlowAnalyzer(FakeAnalyzer):
+    """첫 프레임에서 release 가 될 때까지 멈춘다(분석이 10fps 를 못 따라가는 상황)."""
+
+    def __init__(self):
+        super().__init__()
+        self.entered = threading.Event()
+        self.release = threading.Event()
+        self.seen: list[int] = []
+
+    def __call__(self, data, rot, ms):
+        self.seen.append(ms)
+        self.entered.set()
+        self.release.wait(5)
+        return row(ms / 1000)
+
+
+class LiveLoadTest(unittest.TestCase):
+    """12-23 운영 VM 4명 동시: 분석이 밀리면 받기가 멈춰 pong 을 못 읽고 1011 로 끊겼다(perf-01-load.md)."""
+
+    def setUp(self):
+        self.sent = []
+        self.analyzers = []
+        self.models = tempfile.TemporaryDirectory()
+        self.addCleanup(self.models.cleanup)
+
+    def client(self, make=None, max_live_streams=3, sender=None):
+        settings = Settings(SECRET, None, None, Path(self.models.name), auth_timeout_s=1.0,
+                            max_live_streams=max_live_streams)
+
+        def default():
+            a = FakeAnalyzer()
+            self.analyzers.append(a)
+            return a
+        return TestClient(create_app(settings, make or default, sender or (lambda r, b: self.sent.append((r, b))),
+                                     lambda: fake_transcribe, lambda r, t: None))
+
+    def auth(self, ws):
+        ws.send_json({"type": "auth", "ticket": good_ticket()})
+        return ws.receive_json()
+
+    def test_slow_analysis_drops_old_frames_and_keeps_reading(self):
+        slow = SlowAnalyzer()
+        with self.client(lambda: slow).websocket_connect("/ws/video") as ws:
+            self.assertEqual(self.auth(ws), {"type": "ready"})
+            ws.send_text(header(0, 0))
+            ws.send_bytes(b"jpeg")
+            self.assertTrue(slow.entered.wait(2))
+            for i in range(1, 50):
+                ws.send_text(header(i, i * 100))
+                ws.send_bytes(b"jpeg")
+            ws.send_bytes(b"no header")
+            # 첫 프레임 분석이 멈춘 동안에도 뒤 메시지를 읽어 오류를 바로 돌려준다
+            self.assertEqual(ws.receive_json(), {"type": "error", "code": "NO_HEADER"})
+            self.assertFalse(slow.release.is_set())
+            slow.release.set()
+            ws.send_json({"type": "end"})
+            self.assertEqual(ws.receive_json(), {"type": "done", "batches": 1})
+        # 기다리던 프레임은 최근 PENDING_FRAMES(2)장만 남고, 순서와 capture_ms 는 그대로다
+        self.assertEqual(slow.seen, [0, 4800, 4900])
+        self.assertTrue(slow.closed)
+        (_, batches), = self.sent
+        quality = batches[-1]["quality"]
+        self.assertTrue(quality)
+        for q in quality:
+            self.assertIn("FRAME_DROPPED", q["quality_flags"])
+            self.assertEqual(q["valid_intervals"][0], [0, 100])  # 버린 4.7초는 관측 구간이 아니다
+
+    def test_unreadable_jpeg_from_worker_is_reported_before_done(self):
+        class Picky(FakeAnalyzer):
+            def __call__(self, data, rot, ms):
+                if data == b"bad!":
+                    raise FrameError("BAD_JPEG", "디코드 실패")
+                return row(ms / 1000)
+        with self.client(Picky).websocket_connect("/ws/video") as ws:
+            self.auth(ws)
+            ws.send_text(header(0, 0))
+            ws.send_bytes(b"bad!")
+            ws.send_json({"type": "end"})
+            msgs = [ws.receive_json(), ws.receive_json()]
+        self.assertEqual(msgs, [{"type": "error", "code": "BAD_JPEG"}, {"type": "done", "batches": 1}])
+
+    def test_analyzer_crash_still_closes_analyzer(self):
+        class Crash(FakeAnalyzer):
+            def __call__(self, data, rot, ms):
+                raise RuntimeError("mediapipe crashed")
+        made = []
+
+        def make():
+            made.append(Crash())
+            return made[-1]
+        c = self.client(make, max_live_streams=1)
+        with self.assertRaises(RuntimeError):
+            with c.websocket_connect("/ws/video") as ws:
+                self.auth(ws)
+                ws.send_text(header(0, 0))
+                ws.send_bytes(b"jpeg")
+                ws.send_text(header(1, 100))
+                ws.send_bytes(b"jpeg")
+                ws.receive_json()
+        self.assertTrue(made[0].closed)
+        self.assertEqual(self.sent, [])
+        self.assert_slot_free(c)  # 예외로 끝나도 자리를 돌려준다
+
+    def assert_slot_free(self, c):
+        with c.websocket_connect("/ws/video") as ws:
+            self.assertEqual(self.auth(ws), {"type": "ready"})
+
+    def busy(self, c):
+        with c.websocket_connect("/ws/video") as ws:
+            self.assertEqual(self.auth(ws), {"type": "error", "code": "SERVER_BUSY"})
+            with self.assertRaises(WebSocketDisconnect) as cm:
+                ws.receive_json()
+            self.assertEqual(cm.exception.code, 1013)
+
+    def test_cap_rejects_extra_stream_before_ready_and_frees_on_end(self):
+        c = self.client(max_live_streams=2)
+        with c.websocket_connect("/ws/video") as a, c.websocket_connect("/ws/video") as b:
+            self.assertEqual(self.auth(a), {"type": "ready"})
+            self.assertEqual(self.auth(b), {"type": "ready"})
+            self.busy(c)
+            self.assertEqual(len(self.analyzers), 2)  # 거절한 연결은 추론기를 만들지 않는다
+            a.send_json({"type": "end"})
+            self.assertEqual(a.receive_json()["type"], "done")
+            self.assert_slot_free(c)
+            b.send_json({"type": "end"})
+            b.receive_json()
+
+    def test_cap_frees_slot_on_disconnect_send_failure_and_broken_analyzer(self):
+        c = self.client(max_live_streams=1)
+        with c.websocket_connect("/ws/video") as ws:  # 녹화 중 끊김
+            self.auth(ws)
+            ws.close(1001)
+            for _ in range(200):
+                if self.sent:
+                    break
+                time.sleep(0.01)
+        self.assert_slot_free(c)
+
+        def fail(r, b):
+            raise ObservationSendError("api down")
+        c = self.client(max_live_streams=1, sender=fail)
+        with c.websocket_connect("/ws/video") as ws:
+            self.auth(ws)
+            ws.send_json({"type": "end"})
+            self.assertEqual(ws.receive_json(), {"type": "error", "code": "SEND_FAILED"})
+        self.assert_slot_free(c)
+
+        tries = []
+
+        def flaky():
+            tries.append(1)
+            if len(tries) == 1:
+                raise OSError("libEGL.so.1")
+            return FakeAnalyzer()
+        c = self.client(flaky, max_live_streams=1)
+        with c.websocket_connect("/ws/video") as ws:
+            self.assertEqual(self.auth(ws), {"type": "error", "code": "ANALYZER_UNAVAILABLE"})
+        self.assert_slot_free(c)
+
+    def test_mp4_path_is_not_counted(self):
+        c = self.client(max_live_streams=1)
+        mp4 = ticket.sign({"round_id": ROUND, "stream_id": STREAM, "input_revision": 1,
+                           "media_id": "00000000-0000-4000-8000-0000000000e1",
+                           "exp": 4_000_000_000}, SECRET)
+        with c.websocket_connect("/ws/video") as live:
+            self.assertEqual(self.auth(live), {"type": "ready"})
+            with c.websocket_connect("/ws/video") as ws:
+                ws.send_json({"type": "auth", "ticket": mp4})
+                # api 설정이 없는 테스트라 분석기 없음으로 끝나지만 SERVER_BUSY 는 아니다
+                self.assertEqual(ws.receive_json(), {"type": "error", "code": "ANALYZER_UNAVAILABLE"})
+            live.send_json({"type": "end"})
+            live.receive_json()
+
+    def test_max_live_streams_from_env(self):
+        with mock.patch.dict("os.environ", {}, clear=False) as env:
+            env.pop("MAX_LIVE_STREAMS", None)
+            self.assertEqual(Settings.from_env().max_live_streams, 3)
+            env["MAX_LIVE_STREAMS"] = "5"
+            self.assertEqual(Settings.from_env().max_live_streams, 5)
+            env["MAX_LIVE_STREAMS"] = "0"
+            with self.assertRaises(ValueError):
+                Settings.from_env()
