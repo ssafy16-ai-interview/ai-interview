@@ -90,6 +90,8 @@ services:
       CHAT_MODEL: ${CHAT_MODEL:-gpt-4.1-mini}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       ANTHROPIC_CHAT_MODEL: ${ANTHROPIC_CHAT_MODEL:-claude-haiku-4-5-20251001}
+      # 답변 채점만 Sonnet 5.6(13개 모델 비교, ai-03-feedback.md 6차). 공고 분석·코치는 위 모델
+      EVALUATE_MODEL: ${EVALUATE_MODEL:-claude-sonnet-5-6}
       # 보고서 질문 답변(CHAT-01). 면접 가이드 벡터 검색은 CHAT_QDRANT_HOST=qdrant 와 임베딩(GMS openai)을 함께 준다
       WORKER_CHAT_ENABLED: ${CHAT_ANSWER_WORKER:-false}
       # 면접 사전정보 공고 분석(api 의 PREPARATION_ANALYSIS_ENABLED 와 같이 켠다)

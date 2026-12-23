@@ -59,7 +59,8 @@ flowchart TB
     MQ <--> W["ai-worker · Spring AI"]
     W --> DB
     W -->|"가이드 검색"| Q[("Qdrant")]
-    W -->|"평가·코치"| L["Claude Haiku 4.5"]
+    W -->|"답변 채점"| LS["Claude Sonnet 5.6"]
+    W -->|"공고 분석·코치"| L["Claude Haiku 4.5"]
     W -->|"임베딩"| E["GMS 임베딩"]
     V -->|"외부 전사 동의 시 음성"| STT["GMS Gemini 전사 보정"]
 ```
@@ -179,7 +180,7 @@ flowchart TB
 | AI worker | Spring AI 2.0.2(OpenAI·Anthropic 모델, Qdrant VectorStore, RAG), Spring AMQP |
 | 영상·음성 분석 | Python 3.12, FastAPI 0.165.2, MediaPipe 1.2.3(Face·Hand Landmarker), OpenCV 5.1.0.95, faster-whisper 1.2.1(small·base int8, CPU) |
 | 데이터 | MySQL 8.4.7, RabbitMQ 4.1.6, Qdrant 1.18.3(운영) · 1.15.5(로컬 Compose) |
-| 외부 AI | Claude Haiku 4.5(`claude-haiku-4-5-20251001`, 답변 평가·코치·공고 분석), `text-embedding-3-small`(가이드 검색), GMS Gemini 2.5 Flash(선택 동의 음성 전사 보정) |
+| 외부 AI | Claude Sonnet 5.6(`claude-sonnet-5-6`, 답변 채점. 13개 모델 비교로 선택, [AI-03 6차](docs/research/ai-03-feedback.md)), Claude Haiku 4.5(`claude-haiku-4-5-20251001`, 코치·공고 분석), `text-embedding-3-small`(가이드 검색), GMS Gemini 2.5 Flash(선택 동의 음성 전사 보정) |
 | 배포·CI | Google Compute Engine(서울, e2-standard-4)에 Docker Compose로 수동 배포, Caddy 2(자동 HTTPS), Cloud Storage. GitHub Actions는 테스트·빌드(CI)만 |
 
 ## 교과목 적용

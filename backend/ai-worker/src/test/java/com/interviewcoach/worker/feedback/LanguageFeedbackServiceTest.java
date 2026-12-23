@@ -112,6 +112,20 @@ class LanguageFeedbackServiceTest {
     }
 
     @Test
+    void claudeFifthGenerationGetsNoTemperatureBecauseTheApiRejectsIt() {
+        var model = new FakeChatModel("{}");
+        var f = new LanguageFeedbackService(model, "claude-sonnet-5-6").evaluate("질문",
+            List.of(new TranscriptSpan("s1", 0, 5_000, "저는 직접 고쳤습니다")));
+        assertThat(model.prompts.get(0).getOptions().getTemperature()).isNull();
+        assertThat(f.model()).isEqualTo("claude-sonnet-5-6");
+
+        assertThat(LanguageFeedbackService.sendsTemperature("claude-haiku-4-5-20251001")).isTrue();
+        assertThat(LanguageFeedbackService.sendsTemperature("gpt-4.1-mini")).isTrue();
+        assertThat(LanguageFeedbackService.sendsTemperature("claude-haiku-5-5")).isFalse();
+        assertThat(LanguageFeedbackService.sendsTemperature("claude-opus-5")).isFalse();
+    }
+
+    @Test
     void currentPromptAsksEachCardForEvidenceWhileV4StaysComparable() {
         var current = new FakeChatModel("{}");
         new LanguageFeedbackService(current, "fake").evaluate("질문",

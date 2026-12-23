@@ -48,6 +48,8 @@ spring:
 worker:
   evaluate:
     enabled: ${WORKER_EVALUATE_ENABLED:false}
+    # 답변 채점 모델(Anthropic 일 때만). 비우면 ANTHROPIC_CHAT_MODEL 을 쓴다. 운영은 claude-sonnet-5-6(ai-03-feedback.md 6차)
+    model: ${EVALUATE_MODEL:}
   chat:
     # 보고서 질문 답변. api 의 CHAT_ANSWER_WORKER 와 같이 켠다
     enabled: ${WORKER_CHAT_ENABLED:false}
