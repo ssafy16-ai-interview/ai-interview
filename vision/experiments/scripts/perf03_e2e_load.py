@@ -348,7 +348,7 @@ def main() -> None:
             args.out.write_text(json.dumps(report, ensure_ascii=False, indent=1), encoding="utf-8")
         admitted = n - level["refused"]
         if args.stop_on_fail and (level["failed"] or level["within_120s"] < admitted):
-            break
+            raise SystemExit(2)  # 실행기(perf03_run_vm.sh)가 다음 단계를 돌지 않는다
 
 
 if __name__ == "__main__":

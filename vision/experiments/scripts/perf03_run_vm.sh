@@ -97,10 +97,14 @@ RUN python /s/perf03_e2e_load.py --make-webm /data/answer.webm --face /data/face
 ( while true; do sudo docker stats --no-stream --format '{{.Name}} {{.CPUPerc}} {{.MemUsage}}' \
     | sed "s/^/$(date -u +%T) /" >> "$D/out/stats.txt"; sleep 5; done ) &
 STATS=$!
-guard
-log "run $MODE users=[$LEVELS] seconds=$SECS"
-RUN nice -n -10 python /s/perf03_e2e_load.py --base http://gateway --face /data/face.jpg --wav /data/speech.wav \
-  --webm /data/answer.webm --seconds $SECS --users $LEVELS --stop-on-fail --out /out/perf03-$MODE.json 2>&1 | grep -v Warning | tail -20
+for n in $LEVELS; do
+  guard  # 단계마다 운영에 진행 중 라운드가 없는지 다시 본다
+  log "run $MODE users=$n seconds=$SECS"
+  RUN nice -n -10 python /s/perf03_e2e_load.py --base http://gateway --face /data/face.jpg --wav /data/speech.wav \
+    --webm /data/answer.webm --seconds $SECS --users $n --stop-on-fail --out /out/perf03-$MODE-$n.json > "$D/out/client-$n.txt" 2>&1
+  rc=$?; grep -v Warning "$D/out/client-$n.txt" | tail -5
+  [ $rc = 0 ] || { log "stop: level $n failed or over 120 s (rc=$rc)"; break; }
+done
 kill $STATS 2>/dev/null
 
 log "LLM_EVALUATE jobs (seconds)"
