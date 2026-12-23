@@ -142,7 +142,8 @@ class ModelCompareTest {
 
     @Test
     void errorTextIsShortAndHidesKeyLikeStrings() {
-        String s = ModelCompare.short160("401 invalid key sk-abcdefghijklmnopqrstuvwxyz0123456789ABCDEF\nmore");
+        String syntheticKey = "sk-" + "abcdefghijklmnopqrstuvwxyz0123456789ABCDEF";
+        String s = ModelCompare.short160("401 invalid key " + syntheticKey + "\nmore");
         assertThat(s).doesNotContain("abcdefghijklmnopqrstuvwxyz0123456789").doesNotContain("\n").contains("<가림>");
         assertThat(ModelCompare.short160("x".repeat(500))).hasSizeLessThan(200);
     }

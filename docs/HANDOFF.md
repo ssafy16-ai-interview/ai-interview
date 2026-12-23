@@ -4,6 +4,7 @@
 
 ## 현재 상태 (2026-12-23 확인)
 
+- FE-01 홈 마스코트(C-60): 승인된 라면 면뽀를 소개 문구 오른쪽에 배치하고 760px 이하에서는 시작 버튼 아래로 옮겼다. `HomeView.vue`·`styles.css`와 `assets/myeonppo-mascot.webp`를 사용한다. 원본 1,315,225바이트를 무손실 WebP 891,336바이트로 저장했고 RGBA 픽셀 일치를 확인했다. 프론트 타입 검사·172개 테스트·빌드, 로컬 Chromium 1440·1024·768·760·375·320px에서 이미지 로드·가로 넘침 없음·배치·연습 시작 이동을 확인했다. 장식 이미지로 화면 읽기 도구에서 제외한다. 기존 ModelCompareTest 합성 키의 하드코딩 탐지 오인을 실행 입력이 같은 문자열 조립으로 고쳤다. scripts/check.sh [!!] 없음, API 78건·Worker 150건 통과(각각 8건·26건 건너뜀), 로컬 Vision 가상환경이 없어 Vision은 미검증이다. 운영 반영은 아직 미검증이며 PR·배포 후 확인한다.
 - 12-23 13:48 KST 운영 배포: `023809c` → main `cb72ef8`(#114 답변 채점만 Claude Sonnet 5.6, C-59). ai-worker만 재빌드(마이그레이션 0). DB 백업 `db-20261223T044631Z.sql.gz`, 롤백 지점 `023809c`. worker `EVALUATE_MODEL=claude-sonnet-5-6`·`ANTHROPIC_CHAT_MODEL=claude-haiku-4-5-20251001`, 기동 로그 정상, 공개 `/healthz` 200. 운영의 첫 실제 채점(`language_feedback` 의 model 값)은 아직 확인 전이다.
 - GMS 크레딧 소진(12-23, AI-03 6차 실측 중): 코치 RAG 임베딩·Gemini 전사 보정이 영향을 받는다. 전사 보정은 whisper 로 돌아가고, 코치 답변은 실패 문구로 닫힐 것으로 본다 [코드로 추정]. 교육 운영 담당자에게 추가 크레딧 요청이 필요하다.
 - 12-23 12:03 KST 운영 배포: `896c62e` → main `023809c`(#109 실시간 수신 프레임 버리기·동시 실시간 촬영 3명 제한 `SERVER_BUSY`, #108·#110 부하 측정 문서). vision·gateway만 재빌드(api·worker·DB 변경 없음, 마이그레이션 0). 배포 전 DB 백업 `db-20261223T025932Z.sql.gz`, 롤백 지점 `896c62e`. 진행 중 라운드 0건에서 교체, vision `MAX_LIVE_STREAMS=3`·`STT_GEMINI_FIX=true`, 공개 `/healthz` 200, 새 안내 문구가 `InterviewRoomView` 청크에 있음을 확인했다. 실제 브라우저로 4번째 사용자 안내를 본 것은 아니다(VM 부하 측정에서 서버 응답만 확인).

@@ -276,3 +276,4 @@
 | 12-23 13:28 | 진영 | PERF-01 3차: 면접 전체 흐름(촬영·업로드·전사·LLM·보고서)을 운영 VM 의 따로 띄운 스택에서 N명 동시 실측. 보고서 최대 1명 22.9·2명 51.0·3명 118.4초, 4번째 SERVER_BUSY. 도구 perf03_e2e_load.py·perf03_run_vm.sh. Gemini 보정 끔(GMS 크레딧 소진) |
 | 12-23 13:40 | 진영 | AI-03 답변 채점 모델을 Sonnet 5.6으로 바꾸는 설정(EVALUATE_MODEL, C-59). 채점만 바꾸고 공고 분석·코치는 Haiku 4.5. Claude 5 세대는 temperature 빼고 max_tokens 16000. ai-worker 176건 통과·26건 건너뜀 |
 | 12-23 13:49 | 진영 | DEPLOY-01 운영 배포 023809c → cb72ef8(#114 채점 모델 Sonnet 5.6). ai-worker만, DB 백업 db-20261223T044631Z, EVALUATE_MODEL 확인·health 200 |
+| 12-23 13:52 | Codex | FE-01 승인된 두 조각 라면 면뽀를 홈 오른쪽에 넣고 760px 이하에서는 시작 버튼 아래에 배치했다(C-60). 무손실 WebP 891,336바이트, 원본 RGBA 픽셀 일치 확인. 타입 검사·프론트 172건·빌드, Chromium 1440·1024·768·760·375·320px 레이아웃·이미지 로드·연습 시작 이동 확인. | scripts/check.sh [!!] 없음, API 78·Worker 150건 통과(8·26건 건너뜀), 기존 합성 키 탐지 오인 수정. 로컬 Vision 미검증, 운영 반영은 PR·배포 후 확인 |
