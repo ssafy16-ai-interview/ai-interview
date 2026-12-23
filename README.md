@@ -485,6 +485,7 @@ npm.cmd run build
 | 산출물 | 저장소 자료 |
 | --- | --- |
 | 설계·발표 증빙 PDF | [PDF 6종](docs/제출물/발표증빙자료/): 요구사항·유즈케이스·ERD·WBS·간트·Figma 14화면 설계서, 총 52쪽 |
+| 발표 자료 | [면뽀 발표 PPTX](docs/제출물/발표자료/면뽀%20—%20AI%20면접%20연습%20코치.pptx), 16슬라이드 |
 | 최종 보고서 보관본 | [최종보고서/README.md](docs/제출물/최종보고서/README.md). 저장소 최상단 README와 같은 본문이며 위치에 맞춰 링크를 조정했습니다. |
 | 기획·요구사항 | [기획서](docs/PROPOSAL.md), [요구·완료 증거](docs/REQUIREMENTS.md), [공식 제출 대응](docs/deliverables/README.md) |
 | 유즈케이스·화면 | [유즈케이스·화면–API](docs/deliverables/usecase.md), [화면 설계 원본 링크](docs/spec/README.md), [설계 변경](docs/spec/CHANGES.md). 별도 화면설계 PDF는 사용자 지정 Figma 14개 보관 화면 기준입니다. |
@@ -495,4 +496,4 @@ npm.cmd run build
 | 검증 | [검증 보고서](docs/deliverables/verification-report.md), [연구 기록](docs/research/), [운영 배포 기록](docs/deploy-gce.md) |
 | 활용 데이터 | [팀 작성 가이드](backend/ai-worker/src/main/resources/knowledge/seed/), [초기 게시 V8](backend/api/src/main/resources/db/migration/V8__report_chat_seed_knowledge.sql), [합성 샘플](frontend/src/features/sample/sampleReport.ts) |
 
-설계 PDF 6종, DB 파일 3종, 최종 보고서 사본은 [docs/제출물](docs/제출물/README.md)에 정리했습니다. 최종 발표 자료, 지정 이름의 전체 제출 ZIP, lab.ssafy.com 업로드 완료는 [제출 목록](docs/deliverables/README.md)에서 별도로 확인합니다.
+설계 PDF 6종, DB 파일 3종, 발표 PPTX와 최종 보고서 사본은 [docs/제출물](docs/제출물/README.md)에 정리했습니다. 지정 이름의 전체 제출 ZIP, lab.ssafy.com 업로드 완료는 [제출 목록](docs/deliverables/README.md)에서 별도로 확인합니다.
