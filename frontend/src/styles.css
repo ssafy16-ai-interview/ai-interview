@@ -280,7 +280,7 @@ button, a { -webkit-tap-highlight-color: transparent; }
 .header-inner { display: grid; grid-template-columns: auto 1fr auto; column-gap: clamp(24px, 5vw, 72px); }
 .wordmark { display: inline-flex; align-items: center; gap: 9px; }
 .wordmark .brand-name { color: var(--ink); }
-.wordmark .brand-mark { display: grid; place-items: center; width: 31px; height: 31px; margin: 0; border-radius: 7px; background: var(--brand); color: white; font-size: .97rem; line-height: 1; }
+.wordmark .brand-mark { display: block; flex-shrink: 0; width: 44px; height: 34px; object-fit: contain; }
 .main-nav { height: 100%; justify-content: flex-start; }
 .main-nav a { position: relative; height: 100%; padding-inline: 4px; font-size: .94rem; font-weight: 560; }
 .main-nav :is(a, button):hover, .main-nav .router-link-exact-active, .main-nav .nav-current { color: var(--brand); text-decoration: none; }
